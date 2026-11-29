@@ -9,8 +9,8 @@ export const HERO_PREVIEW_TABS = Object.freeze([
     label: 'پیشخوان مدیریت',
     route: 'app.metrogame.ir / dashboard',
     caption: 'نمای یکپارچه وضعیت سالن، میزهای فعال و شاخص‌های روزانه',
-    darkSrc: 'assets/images/landing/preview-overview-dark.png',
-    lightSrc: 'assets/images/landing/preview-overview-light.png',
+    darkSrc: 'assets/images/landing/preview-overview-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-overview-light.jpg',
     alt: 'پیش‌نمایش پیشخوان اصلی پنل مدیریت گیم‌نت مترو گیم',
   },
   {
@@ -18,8 +18,8 @@ export const HERO_PREVIEW_TABS = Object.freeze([
     label: 'میزها و تایمر زنده',
     route: 'app.metrogame.ir / tables',
     caption: 'کنترل لحظه‌ای زمان‌سنج ایستگاه‌ها، وضعیت پرداخت و سفارش بوفه',
-    darkSrc: 'assets/images/landing/preview-tables-dark.png',
-    lightSrc: 'assets/images/landing/preview-tables-light.png',
+    darkSrc: 'assets/images/landing/preview-tables-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tables-light.jpg',
     alt: 'پیش‌نمایش مدیریت میزها و تایمر زنده مترو گیم',
   },
   {
@@ -27,8 +27,8 @@ export const HERO_PREVIEW_TABS = Object.freeze([
     label: 'طراحی سه‌بعدی سالن',
     route: 'app.metrogame.ir / gamenet-3d',
     caption: 'چیدمان تعاملی نقشه سه‌بعدی سالن همراه با تایمر زنده بالای هر ایستگاه',
-    darkSrc: 'assets/images/landing/preview-3d-dark.png',
-    lightSrc: 'assets/images/landing/preview-3d-light.png',
+    darkSrc: 'assets/images/landing/preview-3d-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-3d-light.jpg',
     alt: 'پیش‌نمایش طراح سه‌بعدی سالن گیم‌نت من در مترو گیم',
   },
   {
@@ -36,8 +36,8 @@ export const HERO_PREVIEW_TABS = Object.freeze([
     label: 'شبکه تورنومنت',
     route: 'app.metrogame.ir / tournaments',
     caption: 'برگزاری مسابقات داخلی، ارسال چالش مستقیم و جدول رتبه‌بندی گیم‌نت‌ها',
-    darkSrc: 'assets/images/landing/preview-tournaments-dark.png',
-    lightSrc: 'assets/images/landing/preview-tournaments-light.png',
+    darkSrc: 'assets/images/landing/preview-tournaments-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tournaments-light.jpg',
     alt: 'پیش‌نمایش بخش تورنومنت و رتبه‌بندی گیم‌نت‌ها در مترو گیم',
   },
 ]);
@@ -58,8 +58,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'کنترل لحظه‌ای سشن‌ها',
     calloutMeta: 'تایمر دقیق · محاسبه خودکار تعرفه · تفکیک وضعیت میزها',
-    darkSrc: 'assets/images/landing/preview-tables-dark.png',
-    lightSrc: 'assets/images/landing/preview-tables-light.png',
+    darkSrc: 'assets/images/landing/preview-tables-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tables-light.jpg',
     alt: 'صفحه مدیریت ایستگاه‌های بازی و تایمر زنده در مترو گیم',
   },
   {
@@ -77,8 +77,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'تعرفه‌گذاری هوشمند کنسول‌ها',
     calloutMeta: 'PS4 · PS5 · محاسبه دقیق بر اساس تعداد دسته',
-    darkSrc: 'assets/images/landing/preview-console-dark.png',
-    lightSrc: 'assets/images/landing/preview-console-light.png',
+    darkSrc: 'assets/images/landing/preview-console-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-console-light.jpg',
     alt: 'بخش مدیریت کنسول‌های PS4 و PS5 و تعرفه‌ها در مترو گیم',
   },
   {
@@ -96,8 +96,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'نظارت یکپارچه بر ایستگاه‌های PC',
     calloutMeta: 'نمای زنده پیشخوان · نرخ اختصاصی · اتصال به کیف پول مشتری',
-    darkSrc: 'assets/images/landing/preview-overview-dark.png',
-    lightSrc: 'assets/images/landing/preview-overview-light.png',
+    darkSrc: 'assets/images/landing/preview-overview-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-overview-light.jpg',
     alt: 'نمای پیشخوان و مدیریت سیستم‌های PC در مترو گیم',
   },
   {
@@ -115,8 +115,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'چیدمان سه‌بعدی و میزهای تفریحی',
     calloutMeta: 'بیلیارد · فوتبال‌دستی · همگام با مدیریت میزها',
-    darkSrc: 'assets/images/landing/preview-3d-dark.png',
-    lightSrc: 'assets/images/landing/preview-3d-light.png',
+    darkSrc: 'assets/images/landing/preview-3d-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-3d-light.jpg',
     alt: 'بخش طراحی سه‌بعدی سالن شامل میزهای بیلیارد و فوتبال‌دستی در مترو گیم',
   },
   {
@@ -134,8 +134,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'بوفه متصل به فاکتور میزها',
     calloutMeta: 'ثبت سریع سفارش · مدیریت اقلام · تسویه یکپارچه',
-    darkSrc: 'assets/images/landing/preview-buffet-dark.png',
-    lightSrc: 'assets/images/landing/preview-buffet-light.png',
+    darkSrc: 'assets/images/landing/preview-buffet-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-buffet-light.jpg',
     alt: 'صفحه مدیریت بوفه و ثبت سفارشات در مترو گیم',
   },
   {
@@ -153,8 +153,8 @@ export const FEATURE_STORY_CHAPTERS = Object.freeze([
     ],
     calloutTitle: 'شفافیت کامل مالی و باشگاه مشتریان',
     calloutMeta: 'گزارش درآمد · بدهکاران · شارژ اعتباری مشتریان',
-    darkSrc: 'assets/images/landing/preview-finance-dark.png',
-    lightSrc: 'assets/images/landing/preview-finance-light.png',
+    darkSrc: 'assets/images/landing/preview-finance-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-finance-light.jpg',
     alt: 'صفحه گزارش‌های مالی و مدیریت مشتریان در مترو گیم',
   },
 ]);
@@ -449,8 +449,8 @@ export const PINNED_STORY_STAGES = Object.freeze([
     focusLabel: 'پایش زنده تایمرها و وضعیت ایستگاه‌ها',
     focusBox: { x: 10, y: 20, w: 66, h: 46 },
     focalOrigin: '52% 34%',
-    darkSrc: 'assets/images/landing/preview-tables-dark.png',
-    lightSrc: 'assets/images/landing/preview-tables-light.png',
+    darkSrc: 'assets/images/landing/preview-tables-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tables-light.jpg',
     alt: 'مرحله اول: مدیریت ایستگاه‌ها و کنسول‌ها در مترو گیم',
   },
   {
@@ -469,8 +469,8 @@ export const PINNED_STORY_STAGES = Object.freeze([
     focusLabel: 'منوی بوفه و ثبت سریع سفارش روی میزها',
     focusBox: { x: 14, y: 24, w: 62, h: 48 },
     focalOrigin: '48% 42%',
-    darkSrc: 'assets/images/landing/preview-buffet-dark.png',
-    lightSrc: 'assets/images/landing/preview-buffet-light.png',
+    darkSrc: 'assets/images/landing/preview-buffet-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-buffet-light.jpg',
     alt: 'مرحله دوم: مدیریت بوفه و محصولات در مترو گیم',
   },
   {
@@ -489,8 +489,8 @@ export const PINNED_STORY_STAGES = Object.freeze([
     focusLabel: 'تحلیل درآمد، تفکیک پرداخت‌ها و باشگاه مشتریان',
     focusBox: { x: 12, y: 18, w: 68, h: 50 },
     focalOrigin: '50% 36%',
-    darkSrc: 'assets/images/landing/preview-finance-dark.png',
-    lightSrc: 'assets/images/landing/preview-finance-light.png',
+    darkSrc: 'assets/images/landing/preview-finance-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-finance-light.jpg',
     alt: 'مرحله سوم: مدیریت مشتریان و گزارش‌های مالی در مترو گیم',
   },
   {
@@ -509,8 +509,8 @@ export const PINNED_STORY_STAGES = Object.freeze([
     focusLabel: 'فراخوان‌ها، چالش مستقیم و رتبه‌بندی گیم‌نت‌ها',
     focusBox: { x: 10, y: 22, w: 68, h: 52 },
     focalOrigin: '50% 44%',
-    darkSrc: 'assets/images/landing/preview-tournaments-dark.png',
-    lightSrc: 'assets/images/landing/preview-tournaments-light.png',
+    darkSrc: 'assets/images/landing/preview-tournaments-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tournaments-light.jpg',
     alt: 'مرحله چهارم: شبکه مدیریت تورنومنت در مترو گیم',
   },
 ]);
@@ -757,10 +757,10 @@ export const SOFTWARE_TOUR_STOPS = Object.freeze([
     ],
     route: 'app.metrogame.ir / tables',
     calloutSide: 'right',
-    camera: { zoom: 1.07, panX: -2.2, panY: -1.8 },
+    camera: { zoom: 1.015, panX: -0.4, panY: -0.3 },
     focusBox: { x: 8, y: 18, w: 68, h: 48 },
-    darkSrc: 'assets/images/landing/preview-tables-dark.png',
-    lightSrc: 'assets/images/landing/preview-tables-light.png',
+    darkSrc: 'assets/images/landing/preview-tables-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tables-light.jpg',
     alt: 'نمای واقعی مدیریت ایستگاه‌ها و تایمر زنده در پنل مترو گیم',
   },
   {
@@ -777,10 +777,10 @@ export const SOFTWARE_TOUR_STOPS = Object.freeze([
     ],
     route: 'app.metrogame.ir / customers',
     calloutSide: 'left',
-    camera: { zoom: 1.11, panX: 2.8, panY: -2.6 },
+    camera: { zoom: 1.02, panX: 0.5, panY: -0.4 },
     focusBox: { x: 16, y: 20, w: 64, h: 46 },
-    darkSrc: 'assets/images/landing/preview-overview-dark.png',
-    lightSrc: 'assets/images/landing/preview-overview-light.png',
+    darkSrc: 'assets/images/landing/preview-overview-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-overview-light.jpg',
     alt: 'نمای واقعی پیشخوان و وضعیت مشتریان فعال در مترو گیم',
   },
   {
@@ -797,10 +797,10 @@ export const SOFTWARE_TOUR_STOPS = Object.freeze([
     ],
     route: 'app.metrogame.ir / buffet',
     calloutSide: 'right',
-    camera: { zoom: 1.09, panX: -1.8, panY: 2.1 },
+    camera: { zoom: 1.015, panX: -0.4, panY: 0.4 },
     focusBox: { x: 12, y: 22, w: 66, h: 48 },
-    darkSrc: 'assets/images/landing/preview-buffet-dark.png',
-    lightSrc: 'assets/images/landing/preview-buffet-light.png',
+    darkSrc: 'assets/images/landing/preview-buffet-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-buffet-light.jpg',
     alt: 'نمای واقعی مدیریت بوفه و ثبت سفارشات در مترو گیم',
   },
   {
@@ -817,10 +817,10 @@ export const SOFTWARE_TOUR_STOPS = Object.freeze([
     ],
     route: 'app.metrogame.ir / income',
     calloutSide: 'left',
-    camera: { zoom: 1.12, panX: 2.4, panY: 1.8 },
+    camera: { zoom: 1.02, panX: 0.4, panY: 0.3 },
     focusBox: { x: 10, y: 16, w: 70, h: 52 },
-    darkSrc: 'assets/images/landing/preview-finance-dark.png',
-    lightSrc: 'assets/images/landing/preview-finance-light.png',
+    darkSrc: 'assets/images/landing/preview-finance-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-finance-light.jpg',
     alt: 'نمای واقعی گزارش‌های مالی و تحلیل درآمد در مترو گیم',
   },
   {
@@ -837,10 +837,10 @@ export const SOFTWARE_TOUR_STOPS = Object.freeze([
     ],
     route: 'app.metrogame.ir / tournaments',
     calloutSide: 'right',
-    camera: { zoom: 1.06, panX: 0, panY: -1.4 },
+    camera: { zoom: 1.01, panX: 0, panY: -0.3 },
     focusBox: { x: 11, y: 20, w: 68, h: 50 },
-    darkSrc: 'assets/images/landing/preview-tournaments-dark.png',
-    lightSrc: 'assets/images/landing/preview-tournaments-light.png',
+    darkSrc: 'assets/images/landing/preview-tournaments-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tournaments-light.jpg',
     alt: 'نمای واقعی شبکه تورنومنت و چالش مستقیم مترو گیم',
   },
 ]);
@@ -859,8 +859,8 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
       'ساخت دیوارهای داخلی، اتاق‌های VIP و مدیریت چندطبقه',
     ],
     route: 'app.metrogame.ir / gamenet-3d',
-    darkSrc: 'assets/images/landing/preview-3d-dark.png',
-    lightSrc: 'assets/images/landing/preview-3d-light.png',
+    darkSrc: 'assets/images/landing/preview-3d-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-3d-light.jpg',
     alt: 'طراح سه‌بعدی سالن گیم‌نت من در مترو گیم',
   },
   {
@@ -876,8 +876,8 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
       'پشتیبانی از تغییر تعداد دسته در میانه بازی بدون بستن فاکتور',
     ],
     route: 'app.metrogame.ir / consoles',
-    darkSrc: 'assets/images/landing/preview-console-dark.png',
-    lightSrc: 'assets/images/landing/preview-console-light.png',
+    darkSrc: 'assets/images/landing/preview-console-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-console-light.jpg',
     alt: 'صفحه مدیریت کنسول‌های بازی و تعرفه‌ها در مترو گیم',
   },
   {
@@ -893,8 +893,8 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
       'دسترسی سریع به ثبت میز جدید و عملیات پرتکرار اپراتور',
     ],
     route: 'app.metrogame.ir / dashboard',
-    darkSrc: 'assets/images/landing/preview-overview-dark.png',
-    lightSrc: 'assets/images/landing/preview-overview-light.png',
+    darkSrc: 'assets/images/landing/preview-overview-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-overview-light.jpg',
     alt: 'پیشخوان اصلی و پیست زنده میزها در مترو گیم',
   },
   {
@@ -910,8 +910,8 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
       'امکان فروش مستقیم پیشخوانی در کنار اتصال به فاکتور میز',
     ],
     route: 'app.metrogame.ir / buffet',
-    darkSrc: 'assets/images/landing/preview-buffet-dark.png',
-    lightSrc: 'assets/images/landing/preview-buffet-light.png',
+    darkSrc: 'assets/images/landing/preview-buffet-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-buffet-light.jpg',
     alt: 'بخش مدیریت بوفه و ثبت سفارشات در مترو گیم',
   },
   {
@@ -927,8 +927,8 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
       'مدیریت ساختاریافته باشگاه مشتریان و تسویه شفاف بدهکاران',
     ],
     route: 'app.metrogame.ir / income',
-    darkSrc: 'assets/images/landing/preview-finance-dark.png',
-    lightSrc: 'assets/images/landing/preview-finance-light.png',
+    darkSrc: 'assets/images/landing/preview-finance-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-finance-light.jpg',
     alt: 'صفحه گزارش‌های مالی و تحلیل درآمد در مترو گیم',
   },
 ]);
@@ -941,36 +941,52 @@ export const HORIZONTAL_EXHIBITION_PANELS = Object.freeze([
  */
 export function computeSceneOneReveal(rawProgress) {
   const p = clamp01(rawProgress);
-  const p1 = smoothstep(0.0, 0.28, p);
-  const p2 = smoothstep(0.20, 0.68, p);
-  const p3 = smoothstep(0.65, 1.0, p);
-  const frameClear = smoothstep(0.16, 0.52, p);
+  const p1 = smoothstep(0.0, 0.32, p);
+  const p2 = smoothstep(0.16, 0.72, p);
+  const p3 = smoothstep(0.66, 1.0, p);
+  const frameClear = smoothstep(0.14, 0.48, p);
 
   return {
     progress: p,
     phase: p < 0.25 ? 1 : p < 0.65 ? 2 : 3,
-    line1X: Number(lerp(0, 48, p1).toFixed(2)),
-    line2X: Number(lerp(0, -48, p1).toFixed(2)),
-    copyY: Number(lerp(0, -82, p1).toFixed(2)),
-    copyOpacity: Number(lerp(1, 0, smoothstep(0.04, 0.28, p)).toFixed(3)),
-    copyScale: Number(lerp(1, 0.94, p1).toFixed(4)),
-    floatSpreadX: Number(lerp(0, 96, smoothstep(0.02, 0.44, p)).toFixed(2)),
+    line1X: Number(lerp(0, 32, p1).toFixed(2)),
+    line2X: Number(lerp(0, -32, p1).toFixed(2)),
+    copyY: Number(lerp(0, -64, p1).toFixed(2)),
+    copyOpacity: Number(lerp(1, 0, smoothstep(0.04, 0.34, p)).toFixed(3)),
+    copyScale: Number(lerp(1, 0.96, p1).toFixed(4)),
+    floatSpreadX: Number(lerp(0, 64, smoothstep(0.02, 0.42, p)).toFixed(2)),
     floatOpacity: Number(lerp(1, 0, frameClear).toFixed(3)),
-    focusBeamScale: Number(lerp(0.88, 1.24, p2).toFixed(3)),
-    focusBeamOpacity: Number(lerp(0.52, 0.96, p2).toFixed(3)),
-    stageRotateX: Number(lerp(15, 0, p2).toFixed(2)),
-    stageRotateY: Number(lerp(-1.4, 0, p2).toFixed(2)),
-    stageScale: Number((lerp(0.79, 1.0, p2) + lerp(0, 0.075, p3)).toFixed(4)),
-    stageY: Number((lerp(205, 8, p2) + lerp(0, -12, p3)).toFixed(2)),
-    stageRadius: Number(lerp(24, 14, smoothstep(0.25, 0.85, p)).toFixed(1)),
-    chromeOpacity: Number(lerp(1, 0.28, p3).toFixed(3)),
+    focusBeamScale: Number(lerp(0.92, 1.12, p2).toFixed(3)),
+    focusBeamOpacity: Number(lerp(0.45, 0.78, p2).toFixed(3)),
+    stageRotateX: Number(lerp(10, 0, p2).toFixed(2)),
+    stageRotateY: Number(lerp(-0.8, 0, p2).toFixed(2)),
+    stageScale: Number((lerp(0.9, 0.985, p2) + lerp(0, 0.015, p3)).toFixed(4)),
+    stageY: Number((lerp(156, 4, p2) + lerp(0, -6, p3)).toFixed(2)),
+    stageRadius: Number(lerp(20, 16, smoothstep(0.25, 0.85, p)).toFixed(1)),
+    chromeOpacity: Number(lerp(1, 0.72, p3).toFixed(3)),
     handoffOpacity: Number(lerp(0, 1, smoothstep(0.76, 1.0, p)).toFixed(3)),
   };
 }
 
 /**
+ * Frame-rate-independent exponential smoothing for silky 60/120fps scroll-linked
+ * motion on notched mouse wheels without wheel hijacking.
+ */
+export function stepSmoothValue(current, target, dtMs = 16.67, speed = 14, epsilon = 0.15) {
+  const cur = Number.isFinite(Number(current)) ? Number(current) : 0;
+  const tgt = Number.isFinite(Number(target)) ? Number(target) : 0;
+  const diff = tgt - cur;
+  if (Math.abs(diff) <= epsilon) return tgt;
+  const dtSec = Math.max(0.001, Math.min(0.1, (Number(dtMs) || 16.67) / 1000));
+  const factor = 1 - Math.exp(-dtSec * Math.max(1, Number(speed) || 14));
+  const next = cur + diff * factor;
+  return Math.abs(tgt - next) <= epsilon ? tgt : next;
+}
+
+/**
  * Scene Two — Enter The Software (0..1 scroll progress across 5 camera stops)
- * Uses plateau + crisp clip-path wipe transitions so there is zero double-exposure ghosting.
+ * Uses a razor-sharp plateau + quick GPU-composited transform/opacity transition
+ * so only 1-2 layers are ever visible (zero double-exposure ghosting & zero clip-path repaint lag).
  */
 export function computeSceneTwoSoftware(rawProgress, stopCount = SOFTWARE_TOUR_STOPS.length) {
   const count = Math.max(1, Number(stopCount) || 5);
@@ -980,8 +996,8 @@ export function computeSceneTwoSoftware(rawProgress, stopCount = SOFTWARE_TOUR_S
   const nextIdx = Math.min(count - 1, baseIdx + 1);
   const frac = scaled - baseIdx;
 
-  // Hold each screen razor-sharp until 0.62, then perform a crisp wipe 0.62 -> 0.94
-  const wipeT = baseIdx === nextIdx ? 0 : smoothstep(0.58, 0.94, frac);
+  // Hold each screen razor-sharp until 0.68, then cross-glide briskly 0.68 -> 0.94
+  const wipeT = baseIdx === nextIdx ? 0 : smoothstep(0.68, 0.94, frac);
   const activeIndex = wipeT >= 0.5 ? nextIdx : baseIdx;
 
   const baseStop = SOFTWARE_TOUR_STOPS[baseIdx] || SOFTWARE_TOUR_STOPS[0];
@@ -998,32 +1014,50 @@ export function computeSceneTwoSoftware(rawProgress, stopCount = SOFTWARE_TOUR_S
   const focusW = Number(lerp(baseStop.focusBox.w, nextStop.focusBox.w, wipeT).toFixed(2));
   const focusH = Number(lerp(baseStop.focusBox.h, nextStop.focusBox.h, wipeT).toFixed(2));
 
-  // Per-layer clip-path inset (0 = fully revealed, 100 = hidden off-edge)
+  // Per-layer GPU-composited opacity & subtle glide + legacy clipPct for compatibility
   const layers = [];
   for (let i = 0; i < count; i++) {
     let reveal = 0;
-    if (i === 0) {
+    let opacity = 0;
+    let slideX = 0;
+
+    if (i === baseIdx && i === nextIdx) {
       reveal = 1;
-    } else if (i < baseIdx + 1) {
+      opacity = 1;
+      slideX = 0;
+    } else if (i === baseIdx) {
       reveal = 1;
-    } else if (i === nextIdx && baseIdx !== nextIdx) {
+      opacity = Number((1 - wipeT).toFixed(3));
+      slideX = Number(lerp(0, 18, wipeT).toFixed(2));
+    } else if (i === nextIdx) {
       reveal = wipeT;
+      opacity = Number(wipeT.toFixed(3));
+      slideX = Number(lerp(-18, 0, wipeT).toFixed(2));
+    } else if (i < baseIdx) {
+      reveal = 1;
+      opacity = 0;
+      slideX = 18;
     } else {
       reveal = 0;
+      opacity = 0;
+      slideX = -18;
     }
+
     const clipPct = Number(((1 - reveal) * 100).toFixed(2));
     layers.push({
       index: i,
       reveal: Number(reveal.toFixed(3)),
       clipPct,
-      visible: reveal > 0.001,
+      opacity,
+      slideX,
+      visible: opacity > 0.001,
     });
   }
 
-  // Callout transitions subtly during wipe and settles cleanly on plateau
+  // Callout transitions subtly during cross-glide and settles cleanly on plateau
   const calloutDip = Math.sin(wipeT * Math.PI);
-  const calloutOpacity = Number(lerp(1, 0.24, calloutDip).toFixed(3));
-  const calloutShiftY = Number((calloutDip * 14).toFixed(2));
+  const calloutOpacity = Number(lerp(1, 0.28, calloutDip).toFixed(3));
+  const calloutShiftY = Number((calloutDip * 12).toFixed(2));
 
   return {
     progress: p,
@@ -1090,37 +1124,37 @@ export function computeSceneThreeHorizontal(
  */
 export function computeSceneFourTournament(rawProgress) {
   const p = clamp01(rawProgress);
-  const splitT = smoothstep(0.18, 0.42, p);
-  const vsT = smoothstep(0.24, 0.44, p);
-  const bracketT = smoothstep(0.44, 0.72, p);
-  const championT = smoothstep(0.72, 0.96, p);
+  const splitT = smoothstep(0.10, 0.34, p);
+  const vsT = smoothstep(0.16, 0.38, p);
+  const bracketT = smoothstep(0.32, 0.62, p);
+  const championT = smoothstep(0.60, 0.88, p);
 
   let beatIndex = 0;
-  if (p >= 0.72) beatIndex = 3;
-  else if (p >= 0.44) beatIndex = 2;
-  else if (p >= 0.20) beatIndex = 1;
+  if (p >= 0.66) beatIndex = 3;
+  else if (p >= 0.38) beatIndex = 2;
+  else if (p >= 0.14) beatIndex = 1;
 
   return {
     progress: p,
     beatIndex,
     // In RTL, home card starts centered (negative X shifts left toward center from its right grid column)
     // and settles to 0px in its right-hand H2H slot as splitT -> 1.
-    homeCenterOffsetPct: Number(lerp(-58, 0, splitT).toFixed(2)),
-    homeScale: Number(lerp(1.07, 1.0, splitT).toFixed(4)),
-    challengerOffsetX: Number(lerp(-96, 0, splitT).toFixed(2)),
-    challengerOpacity: Number(lerp(0, 1, smoothstep(0.20, 0.38, p)).toFixed(3)),
-    challengerScale: Number(lerp(0.92, 1.0, splitT).toFixed(4)),
-    vsScale: Number(lerp(0.52, 1.0, vsT).toFixed(3)),
+    homeCenterOffsetPct: Number(lerp(-54, 0, splitT).toFixed(2)),
+    homeScale: Number(lerp(1.03, 1.0, splitT).toFixed(4)),
+    challengerOffsetX: Number(lerp(-64, 0, splitT).toFixed(2)),
+    challengerOpacity: Number(lerp(0, 1, smoothstep(0.12, 0.32, p)).toFixed(3)),
+    challengerScale: Number(lerp(0.96, 1.0, splitT).toFixed(4)),
+    vsScale: Number(lerp(0.68, 1.0, vsT).toFixed(3)),
     vsOpacity: Number(lerp(0, 1, vsT).toFixed(3)),
-    vsDashOffset: Number(lerp(120, 0, smoothstep(0.26, 0.46, p)).toFixed(1)),
-    h2hScale: Number(lerp(1.0, 0.94, bracketT).toFixed(4)),
-    h2hShiftY: Number(lerp(36, 0, bracketT).toFixed(2)),
+    vsDashOffset: Number(lerp(120, 0, smoothstep(0.18, 0.40, p)).toFixed(1)),
+    h2hScale: Number(lerp(1.0, 0.97, bracketT).toFixed(4)),
+    h2hShiftY: Number(lerp(16, 0, bracketT).toFixed(2)),
     bracketOpacity: Number(lerp(0, 1, bracketT).toFixed(3)),
-    bracketY: Number(lerp(44, 0, bracketT).toFixed(2)),
-    bracketScale: Number(lerp(0.94, 1.0, bracketT).toFixed(4)),
-    bracketDashOffset: Number(lerp(240, 0, smoothstep(0.50, 0.78, p)).toFixed(1)),
+    bracketY: Number(lerp(22, 0, bracketT).toFixed(2)),
+    bracketScale: Number(lerp(0.97, 1.0, bracketT).toFixed(4)),
+    bracketDashOffset: Number(lerp(240, 0, smoothstep(0.40, 0.70, p)).toFixed(1)),
     leaderboardOpacity: Number(lerp(0, 1, championT).toFixed(3)),
-    leaderboardY: Number(lerp(40, 0, championT).toFixed(2)),
+    leaderboardY: Number(lerp(20, 0, championT).toFixed(2)),
     championHighlight: Number(lerp(0, 1, championT).toFixed(3)),
   };
 }

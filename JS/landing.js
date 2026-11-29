@@ -16,16 +16,13 @@ import {
   getTierCapabilitiesSummary,
   computeStageTilt,
   computeMagneticOffset,
-  computeAmbientState,
   computeSceneOneReveal,
   computeSceneTwoSoftware,
-  computeSceneThreeHorizontal,
   computeSceneFourTournament,
-  computeSceneFivePricing,
   toggleFaqState,
   validateDemoInquiry,
   clamp01,
-} from './landing-logic.mjs?v=20261128-8';
+} from './landing-logic.mjs?v=20261128-11';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
@@ -45,14 +42,9 @@ const state = {
   openFaqId: 'faq-1',
   modalOpen: false,
   drawerOpen: false,
-  // Pointer state for smooth restrained desktop depth
-  pointerNormX: 0,
-  pointerNormY: 0,
+  // Local pointer state for Scene 1 Dashboard Frame tilt only
   stageTiltX: 0,
   stageTiltY: 0,
-  stageGlintOpacity: 0,
-  stageSpotX: 50,
-  stageSpotY: 30,
 };
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,20 +68,12 @@ const dom = {
   menuToggle: document.getElementById('gdMenuToggle'),
   mobileDrawer: document.getElementById('gdMobileDrawer'),
 
-  // Ambient Canvas
-  orb1: document.getElementById('gdOrb1'),
-  orb2: document.getElementById('gdOrb2'),
-  orb3: document.getElementById('gdOrb3'),
-  ambientMesh: document.getElementById('gdAmbientMesh'),
-
   // Scene 1: Dashboard Reveal
   sceneReveal: document.getElementById('scene-reveal'),
   revealBeam: document.getElementById('gdRevealBeam'),
   revealCopy: document.getElementById('gdRevealCopy'),
   heroLine1: document.getElementById('gdHeroLine1'),
   heroLine2: document.getElementById('gdHeroLine2'),
-  floatRight: document.getElementById('gdRevealFloatRight'),
-  floatLeft: document.getElementById('gdRevealFloatLeft'),
   revealStage: document.getElementById('gdRevealStage'),
   revealChrome: document.getElementById('gdRevealChrome'),
   revealFooter: document.getElementById('gdRevealFooter'),
@@ -99,27 +83,23 @@ const dom = {
   heroTabs: Array.from(document.querySelectorAll('[data-hero-tab]')),
   scrollCue: document.getElementById('gdScrollCue'),
 
-  // Scene 2: Enter The Software
+  // Scene 2: Curated Product Showcase
   sceneSoftware: document.getElementById('scene-software'),
   softwareStepper: document.getElementById('gdSoftwareStepper'),
   softwareCounter: document.getElementById('gdSoftwareCounter'),
   softwareActiveLabel: document.getElementById('gdSoftwareActiveLabel'),
   softwareRoute: document.getElementById('gdSoftwareRoute'),
   softwareCamera: document.getElementById('gdSoftwareCamera'),
-  softwareReticle: document.getElementById('gdSoftwareReticle'),
   softwareCallout: document.getElementById('gdSoftwareCallout'),
   softwareCalloutKicker: document.getElementById('gdSoftwareCalloutKicker'),
   softwareCalloutTitle: document.getElementById('gdSoftwareCalloutTitle'),
   softwareCalloutDesc: document.getElementById('gdSoftwareCalloutDesc'),
   softwareCalloutBullets: document.getElementById('gdSoftwareCalloutBullets'),
 
-  // Scene 3: Horizontal Exhibition
+  // Supporting Curated Feature Gallery (Lightweight Unpinned Spotlight)
   sceneExhibition: document.getElementById('scene-exhibition'),
-  exhibitionViewport: document.getElementById('gdExhibitionViewport'),
-  exhibitionTrack: document.getElementById('gdExhibitionTrack'),
-  exhibitionCounter: document.getElementById('gdExhibitionCounter'),
-  exhibitionProgressFill: document.getElementById('gdExhibitionProgressFill'),
-  exhibitionDots: document.getElementById('gdExhibitionDots'),
+  exhibitionTabs: document.getElementById('gdExhibitionTabs'),
+  exhibitionStage: document.getElementById('gdExhibitionStage'),
 
   // Scene 4: Tournament Transformation
   sceneTournaments: document.getElementById('scene-tournaments'),
@@ -186,11 +166,19 @@ const dom = {
 
 let softwareLayerImgs = [];
 let softwareStepBtns = [];
-let exhibitionPanelEls = [];
-let exhibitionDotEls = [];
+let softwareBulletEls = [];
+let softwareImagesHydrated = false;
+let exhibitionTabBtns = [];
 let pricingCardEls = [];
-let pricingFeatureLists = [];
-let exhibitionMaxTravel = 0;
+let bracketConnectorPaths = [];
+
+const EXHIBITION_SHORT_LABELS = {
+  'hall-3d': 'طراح سه‌بعدی',
+  'console-matrix': 'PS4 و PS5',
+  'command-center': 'پیشخوان زنده',
+  'buffet-flow': 'بوفه و سفارش',
+  'financial-clarity': 'گزارش مالی',
+};
 
 /* ==========================================================================
    INITIAL DOM RENDERING FROM PURE DATA SOURCES
@@ -217,28 +205,58 @@ function renderSoftwareSceneMarkup() {
   if (dom.softwareCamera) {
     dom.softwareCamera.innerHTML = SOFTWARE_TOUR_STOPS.map((stop, idx) => {
       const src = state.theme === 'light' ? stop.lightSrc : stop.darkSrc;
-      const clip = idx === 0 ? 'inset(0% 0% 0% 0%)' : 'inset(0% 0% 0% 100%)';
+      const opacity = idx === 0 ? 1 : 0;
+      const visibility = idx === 0 ? 'visible' : 'hidden';
+      const srcAttr = idx === 0 ? `src="${src}"` : 'data-deferred="1"';
       return `
         <img
           class="gd-software-layer gd-theme-screenshot"
-          src="${src}"
+          ${srcAttr}
           data-dark-src="${stop.darkSrc}"
           data-light-src="${stop.lightSrc}"
           alt="${stop.alt}"
-          width="1440"
-          height="900"
+          width="1280"
+          height="800"
+          decoding="async"
           referrerPolicy="no-referrer"
-          style="z-index:${idx + 1}; clip-path:${clip};"
+          style="z-index:${idx + 1}; opacity:${opacity}; visibility:${visibility}; transform:translate3d(0,0,0);"
         >
       `;
     }).join('');
     softwareLayerImgs = Array.from(dom.softwareCamera.querySelectorAll('.gd-software-layer'));
   }
 
+  // Pre-allocate callout bullet nodes once so scroll stop changes never rebuild DOM via innerHTML
+  if (dom.softwareCalloutBullets) {
+    const maxBullets = Math.max(
+      2,
+      ...SOFTWARE_TOUR_STOPS.map((stop) => (stop.bullets ? stop.bullets.length : 0))
+    );
+    dom.softwareCalloutBullets.innerHTML = Array.from({ length: maxBullets }, () => '<li></li>').join('');
+    softwareBulletEls = Array.from(dom.softwareCalloutBullets.children);
+  }
+
   updateSoftwareCallout(0);
 }
 
+function hydrateDeferredSoftwareImages() {
+  if (softwareImagesHydrated) return;
+  softwareImagesHydrated = true;
+  const isLight = state.theme === 'light';
+  for (let i = 0; i < softwareLayerImgs.length; i++) {
+    const img = softwareLayerImgs[i];
+    if (img.hasAttribute('data-deferred')) {
+      const nextSrc = isLight ? img.dataset.lightSrc : img.dataset.darkSrc;
+      if (nextSrc) img.setAttribute('src', nextSrc);
+      img.removeAttribute('data-deferred');
+    }
+  }
+}
+
 function updateSoftwareCallout(index) {
+  if (index > 0 && !softwareImagesHydrated) {
+    hydrateDeferredSoftwareImages();
+  }
   const stop = SOFTWARE_TOUR_STOPS[index] || SOFTWARE_TOUR_STOPS[0];
   state.softwareStopIdx = index;
 
@@ -260,12 +278,13 @@ function updateSoftwareCallout(index) {
   if (dom.softwareCalloutDesc) {
     dom.softwareCalloutDesc.textContent = stop.description;
   }
-  if (dom.softwareCalloutBullets) {
-    dom.softwareCalloutBullets.innerHTML = stop.bullets.map((b) => `<li>${b}</li>`).join('');
-  }
-  if (dom.softwareCallout) {
-    dom.softwareCallout.classList.toggle('is-side-right', stop.calloutSide === 'right');
-    dom.softwareCallout.classList.toggle('is-side-left', stop.calloutSide === 'left');
+  if (softwareBulletEls.length > 0) {
+    for (let i = 0; i < softwareBulletEls.length; i++) {
+      const text = stop.bullets[i] || '';
+      const li = softwareBulletEls[i];
+      li.textContent = text;
+      li.hidden = !text;
+    }
   }
   softwareStepBtns.forEach((btn, idx) => {
     const active = idx === index;
@@ -275,77 +294,86 @@ function updateSoftwareCallout(index) {
 }
 
 function renderExhibitionMarkup() {
-  if (dom.exhibitionTrack) {
-    dom.exhibitionTrack.innerHTML = HORIZONTAL_EXHIBITION_PANELS.map((panel) => {
-      const src = state.theme === 'light' ? panel.lightSrc : panel.darkSrc;
+  if (dom.exhibitionTabs) {
+    dom.exhibitionTabs.innerHTML = HORIZONTAL_EXHIBITION_PANELS.map((panel, idx) => {
+      const shortLabel = EXHIBITION_SHORT_LABELS[panel.id] || panel.kicker;
       return `
-        <article class="gd-ex-panel is-${panel.layout}" data-ex-panel="${panel.id}">
-          <div class="gd-ex-copy">
-            <div>
-              <div class="gd-ex-index-row">
-                <span class="gd-tabular">${panel.index}</span>
-                <span class="gd-sep" aria-hidden="true">·</span>
-                <span>${panel.kicker}</span>
-              </div>
-              <h3 class="gd-ex-title">${panel.title}</h3>
-            </div>
-            <div>
-              <p class="gd-ex-desc">${panel.description}</p>
-              <ul class="gd-ex-points">
-                ${panel.points.map((pt) => `<li>${pt}</li>`).join('')}
-              </ul>
-            </div>
-          </div>
-          <div class="gd-ex-media">
-            <div class="gd-ex-media-bar">
-              <span class="gd-chrome-url gd-ltr">${panel.route}</span>
-              <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-            </div>
-            <img
-              class="gd-ex-img gd-theme-screenshot"
-              src="${src}"
-              data-dark-src="${panel.darkSrc}"
-              data-light-src="${panel.lightSrc}"
-              alt="${panel.alt}"
-              width="1440"
-              height="900"
-              loading="lazy"
-              referrerPolicy="no-referrer"
-            >
-          </div>
-        </article>
-      `;
-    }).join('');
-    exhibitionPanelEls = Array.from(dom.exhibitionTrack.querySelectorAll('.gd-ex-panel'));
-  }
-
-  if (dom.exhibitionDots) {
-    dom.exhibitionDots.innerHTML = HORIZONTAL_EXHIBITION_PANELS.map(
-      (panel, idx) => `
         <button
           type="button"
-          class="gd-ex-dot ${idx === 0 ? 'is-active' : ''}"
+          class="gd-ex-tab ${idx === 0 ? 'is-active' : ''}"
           role="tab"
           aria-selected="${idx === 0 ? 'true' : 'false'}"
-          aria-label="نمای ${panel.index}: ${panel.kicker}"
-          data-ex-dot="${idx}"
-        ></button>
-      `
-    ).join('');
-    exhibitionDotEls = Array.from(dom.exhibitionDots.querySelectorAll('[data-ex-dot]'));
+          data-ex-tab="${idx}"
+        >
+          <span class="gd-ex-tab-num">${panel.index}</span>
+          <span>${shortLabel}</span>
+        </button>
+      `;
+    }).join('');
+    exhibitionTabBtns = Array.from(dom.exhibitionTabs.querySelectorAll('[data-ex-tab]'));
   }
 
-  measureExhibitionTravel();
+  selectExhibitionPanel(0, false);
 }
 
-function measureExhibitionTravel() {
-  if (!dom.exhibitionTrack || !dom.exhibitionViewport) {
-    exhibitionMaxTravel = 0;
-    return;
+function selectExhibitionPanel(index, animate = true) {
+  const safeIdx = Math.max(0, Math.min(HORIZONTAL_EXHIBITION_PANELS.length - 1, Number(index) || 0));
+  const panel = HORIZONTAL_EXHIBITION_PANELS[safeIdx] || HORIZONTAL_EXHIBITION_PANELS[0];
+  state.exhibitionPanelIdx = safeIdx;
+
+  exhibitionTabBtns.forEach((btn, idx) => {
+    const active = idx === safeIdx;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+
+  if (!dom.exhibitionStage || !panel) return;
+  const src = state.theme === 'light' ? panel.lightSrc : panel.darkSrc;
+  const html = `
+    <article class="gd-ex-spotlight" data-ex-panel="${panel.id}">
+      <div class="gd-ex-copy">
+        <div class="gd-ex-index-row">
+          <span class="gd-tabular">${panel.index}</span>
+          <span class="gd-sep" aria-hidden="true">·</span>
+          <span>${panel.kicker}</span>
+        </div>
+        <h3 class="gd-ex-title">${panel.title}</h3>
+        <p class="gd-ex-desc">${panel.description}</p>
+        <ul class="gd-ex-points">
+          ${panel.points.map((pt) => `<li>${pt}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="gd-ex-media">
+        <div class="gd-ex-media-bar">
+          <span class="gd-chrome-url gd-ltr">${panel.route}</span>
+          <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+        <div class="gd-ex-media-wrap">
+          <img
+            class="gd-ex-img gd-theme-screenshot"
+            src="${src}"
+            data-dark-src="${panel.darkSrc}"
+            data-light-src="${panel.lightSrc}"
+            alt="${panel.alt}"
+            width="1280"
+            height="800"
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+          >
+        </div>
+      </div>
+    </article>
+  `;
+
+  if (animate && !reducedMotionQuery.matches && dom.exhibitionStage.firstElementChild) {
+    dom.exhibitionStage.firstElementChild.classList.add('is-switching');
+    window.setTimeout(() => {
+      dom.exhibitionStage.innerHTML = html;
+    }, 110);
+  } else {
+    dom.exhibitionStage.innerHTML = html;
   }
-  const viewportWidth = dom.exhibitionViewport.clientWidth;
-  const trackWidth = dom.exhibitionTrack.scrollWidth;
-  exhibitionMaxTravel = Math.max(0, trackWidth - viewportWidth);
 }
 
 function renderPricingCards() {
@@ -398,7 +426,6 @@ function renderPricingCards() {
   }).join('');
 
   pricingCardEls = Array.from(dom.pricingGrid.querySelectorAll('[data-tier-card]'));
-  pricingFeatureLists = Array.from(dom.pricingGrid.querySelectorAll('.gd-tier-features'));
 
   pricingCardEls.forEach((card) => {
     card.addEventListener('click', (e) => {
@@ -567,8 +594,9 @@ function applyTheme(rawTheme, persist = false) {
   // Update Hero preview screenshot
   updateHeroTab(state.heroTabId, false);
 
-  // Update all Dark/Light screenshots across Scenes 2 and 3
+  // Update all hydrated Dark/Light screenshots across Scenes 2 and 3
   document.querySelectorAll('.gd-theme-screenshot').forEach((img) => {
+    if (img.hasAttribute('data-deferred')) return;
     const nextSrc = isLight ? img.dataset.lightSrc : img.dataset.darkSrc;
     if (nextSrc && img.getAttribute('src') !== nextSrc) {
       img.setAttribute('src', nextSrc);
@@ -607,27 +635,93 @@ function updateHeroTab(tabId, animate = true) {
 }
 
 /* ==========================================================================
-   UNIFIED 5-SCENE SCROLL & POINTER ENGINE (Single rAF Loop, Zero Wheel Hijack)
+   UNIFIED ZERO-REFLOW 3-SCENE SCROLL ENGINE (Direct 1:1 Coalesced rAF)
+   Only 3 disciplined scroll-linked scenes run (Hero Reveal, Product Showcase,
+   Tournament Highlight) with viewport-range culling so only 1 scene animates
+   at any scroll position. Feature Gallery, Pricing, and FAQ stay lightweight.
    ========================================================================== */
-function getRunwayProgress(el) {
-  if (!el) return 0;
+const layoutMetrics = {
+  vh: 900,
+  maxScroll: 1,
+  reveal: { top: 0, scrollable: 1, height: 900 },
+  software: { top: 0, scrollable: 1, height: 900 },
+  tournaments: { top: 0, scrollable: 1, height: 900 },
+  navStops: [],
+};
+
+const lastCache = {
+  global: -1,
+  headerScrolled: null,
+  s1: -1,
+  s1Phase: -1,
+  s1CopyPE: '',
+  s2: -1,
+  s2Stop: -1,
+  s4: -1,
+  s4Beat: -1,
+  s4VsDash: -1,
+  s4BracketDash: -1,
+  s4ChampLit: null,
+  navId: '',
+};
+
+let rafId = 0;
+let forceNextFrame = true;
+
+function measureRunway(el, scrollNow, vh) {
+  if (!el) return { top: 0, scrollable: 1, height: vh };
   const rect = el.getBoundingClientRect();
-  const scrollable = Math.max(1, rect.height - window.innerHeight);
-  return clamp01((-rect.top) / scrollable);
+  return {
+    top: rect.top + scrollNow,
+    scrollable: Math.max(1, rect.height - vh),
+    height: rect.height,
+  };
 }
 
-function getViewportEnterProgress(el, startRatio = 0.88, endRatio = 0.28) {
-  if (!el) return 1;
-  const rect = el.getBoundingClientRect();
+function measureLayout() {
+  const scrollNow = window.scrollY || window.pageYOffset || 0;
   const vh = window.innerHeight || 900;
-  const startPx = vh * startRatio;
-  const endPx = vh * endRatio;
-  return clamp01((startPx - rect.top) / Math.max(1, startPx - endPx));
+
+  layoutMetrics.vh = vh;
+  layoutMetrics.maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+  layoutMetrics.reveal = measureRunway(dom.sceneReveal, scrollNow, vh);
+  layoutMetrics.software = measureRunway(dom.sceneSoftware, scrollNow, vh);
+  layoutMetrics.tournaments = measureRunway(dom.sceneTournaments, scrollNow, vh);
+
+  layoutMetrics.navStops = [
+    dom.sceneReveal,
+    dom.sceneSoftware,
+    dom.sceneExhibition,
+    dom.sceneTournaments,
+    dom.scenePricing,
+  ]
+    .filter(Boolean)
+    .map((sec) => ({
+      id: sec.id,
+      top: sec.getBoundingClientRect().top + scrollNow,
+    }));
+
+  forceNextFrame = true;
 }
 
-function applySceneOne(progress) {
+function getCachedRunwayProgress(metric, scrollY) {
+  return clamp01((scrollY - metric.top) / metric.scrollable);
+}
+
+function isRunwayNearViewport(metric, scrollY, vh) {
+  const margin = vh * 0.6;
+  return scrollY + vh + margin >= metric.top && scrollY - margin <= metric.top + metric.height;
+}
+
+function applySceneOne(progress, force = false) {
+  if (!force && Math.abs(progress - lastCache.s1) < 0.0004) return;
+  lastCache.s1 = progress;
+
   const s = computeSceneOneReveal(progress);
-  if (dom.sceneReveal) dom.sceneReveal.dataset.phase = String(s.phase);
+  if (dom.sceneReveal && s.phase !== lastCache.s1Phase) {
+    lastCache.s1Phase = s.phase;
+    dom.sceneReveal.dataset.phase = String(s.phase);
+  }
 
   if (dom.heroLine1) {
     dom.heroLine1.style.transform = `translate3d(${s.line1X}px, 0, 0)`;
@@ -638,15 +732,11 @@ function applySceneOne(progress) {
   if (dom.revealCopy) {
     dom.revealCopy.style.transform = `translate3d(0, ${s.copyY}px, 0) scale(${s.copyScale})`;
     dom.revealCopy.style.opacity = String(s.copyOpacity);
-    dom.revealCopy.style.pointerEvents = s.copyOpacity < 0.2 ? 'none' : 'auto';
-  }
-  if (dom.floatRight) {
-    dom.floatRight.style.transform = `translate3d(${s.floatSpreadX}px, -50%, 0)`;
-    dom.floatRight.style.opacity = String(s.floatOpacity);
-  }
-  if (dom.floatLeft) {
-    dom.floatLeft.style.transform = `translate3d(${-s.floatSpreadX}px, -50%, 0)`;
-    dom.floatLeft.style.opacity = String(s.floatOpacity);
+    const nextPE = s.copyOpacity < 0.2 ? 'none' : 'auto';
+    if (nextPE !== lastCache.s1CopyPE) {
+      lastCache.s1CopyPE = nextPE;
+      dom.revealCopy.style.pointerEvents = nextPE;
+    }
   }
   if (dom.revealBeam) {
     dom.revealBeam.style.transform = `scale(${s.focusBeamScale})`;
@@ -657,39 +747,39 @@ function applySceneOne(progress) {
     const ry = Number((s.stageRotateY + state.stageTiltY).toFixed(2));
     dom.revealStage.style.transform =
       `translate3d(0, ${s.stageY}px, 0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${s.stageScale})`;
-    dom.revealStage.style.borderRadius = `${s.stageRadius}px`;
-    dom.revealStage.style.setProperty('--spot-x', `${state.stageSpotX}%`);
-    dom.revealStage.style.setProperty('--spot-y', `${state.stageSpotY}%`);
-    dom.revealStage.style.setProperty('--glint-opacity', String(state.stageGlintOpacity));
   }
   if (dom.revealChrome) {
-    dom.revealChrome.style.opacity = String(Math.max(0.55, s.chromeOpacity));
+    dom.revealChrome.style.opacity = String(Math.max(0.72, s.chromeOpacity));
   }
   if (dom.scrollCue) {
     dom.scrollCue.style.opacity = String(clamp01(1 - progress * 5));
   }
 }
 
-function applySceneTwo(progress) {
+function applySceneTwo(progress, force = false) {
+  if (!force && Math.abs(progress - lastCache.s2) < 0.0004) return;
+  lastCache.s2 = progress;
+
   const s = computeSceneTwoSoftware(progress, SOFTWARE_TOUR_STOPS.length);
-  if (dom.sceneSoftware) dom.sceneSoftware.dataset.activeStop = String(s.activeIndex);
 
   if (dom.softwareCamera) {
     dom.softwareCamera.style.transform =
       `translate3d(${s.cameraX}%, ${s.cameraY}%, 0) scale(${s.cameraScale})`;
   }
 
-  softwareLayerImgs.forEach((img, idx) => {
+  for (let idx = 0; idx < softwareLayerImgs.length; idx++) {
+    const img = softwareLayerImgs[idx];
     const layer = s.layers[idx];
-    if (!layer) return;
-    img.style.clipPath = `inset(0% 0% 0% ${layer.clipPct}%)`;
-  });
-
-  if (dom.softwareReticle) {
-    dom.softwareReticle.style.left = `${s.focusBox.x}%`;
-    dom.softwareReticle.style.top = `${s.focusBox.y}%`;
-    dom.softwareReticle.style.width = `${s.focusBox.w}%`;
-    dom.softwareReticle.style.height = `${s.focusBox.h}%`;
+    if (!layer) continue;
+    if (layer.visible) {
+      img.style.visibility = 'visible';
+      img.style.opacity = String(layer.opacity);
+      img.style.transform = `translate3d(${layer.slideX}px, 0, 0)`;
+    } else if (img.style.visibility !== 'hidden') {
+      img.style.visibility = 'hidden';
+      img.style.opacity = '0';
+      img.style.transform = 'translate3d(0, 0, 0)';
+    }
   }
 
   if (dom.softwareCallout) {
@@ -697,59 +787,25 @@ function applySceneTwo(progress) {
     dom.softwareCallout.style.transform = `translate3d(0, ${s.calloutShiftY}px, 0)`;
   }
 
-  if (s.activeIndex !== state.softwareStopIdx) {
+  if (s.activeIndex !== lastCache.s2Stop) {
+    lastCache.s2Stop = s.activeIndex;
+    if (dom.sceneSoftware) dom.sceneSoftware.dataset.activeStop = String(s.activeIndex);
     updateSoftwareCallout(s.activeIndex);
   }
 }
 
-function applySceneThree(progress) {
-  const s = computeSceneThreeHorizontal(
-    progress,
-    HORIZONTAL_EXHIBITION_PANELS.length,
-    exhibitionMaxTravel
-  );
-  if (dom.sceneExhibition) {
-    dom.sceneExhibition.dataset.activePanel = String(s.activeIndex);
-    dom.sceneExhibition.dataset.travelX = String(s.trackTranslateX);
-  }
+function applySceneFour(progress, force = false) {
+  if (!force && Math.abs(progress - lastCache.s4) < 0.0004) return;
+  lastCache.s4 = progress;
 
-  if (dom.exhibitionTrack) {
-    // RTL flex-direction: row puts upcoming panels to the left; positive +X brings them into view
-    dom.exhibitionTrack.style.transform = `translate3d(${s.trackTranslateX}px, 0, 0)`;
-  }
-
-  if (dom.exhibitionProgressFill) {
-    dom.exhibitionProgressFill.style.transform = `scaleX(${Math.max(0.06, s.easedProgress)})`;
-  }
-
-  exhibitionPanelEls.forEach((panelEl, idx) => {
-    const p = s.panels[idx];
-    if (!p) return;
-    panelEl.style.transform = `translate3d(0, 0, ${p.depthZ}px) rotateY(${p.rotateY}deg) scale(${p.scale})`;
-    panelEl.style.opacity = String(p.opacity);
-  });
-
-  if (s.activeIndex !== state.exhibitionPanelIdx) {
-    state.exhibitionPanelIdx = s.activeIndex;
-    const panelData = HORIZONTAL_EXHIBITION_PANELS[s.activeIndex];
-    if (dom.exhibitionCounter && panelData) {
-      dom.exhibitionCounter.textContent = `${panelData.index} / ۰۵`;
-    }
-    exhibitionDotEls.forEach((dot, idx) => {
-      const active = idx === s.activeIndex;
-      dot.classList.toggle('is-active', active);
-      dot.setAttribute('aria-selected', String(active));
+  const s = computeSceneFourTournament(progress);
+  if (s.beatIndex !== lastCache.s4Beat) {
+    lastCache.s4Beat = s.beatIndex;
+    if (dom.sceneTournaments) dom.sceneTournaments.dataset.beat = String(s.beatIndex);
+    dom.arenaBeats.forEach((beat, idx) => {
+      beat.classList.toggle('is-active', idx <= s.beatIndex);
     });
   }
-}
-
-function applySceneFour(progress) {
-  const s = computeSceneFourTournament(progress);
-  if (dom.sceneTournaments) dom.sceneTournaments.dataset.beat = String(s.beatIndex);
-
-  dom.arenaBeats.forEach((beat, idx) => {
-    beat.classList.toggle('is-active', idx <= s.beatIndex);
-  });
 
   if (dom.h2hStage) {
     dom.h2hStage.style.transform = `translate3d(0, ${s.h2hShiftY}px, 0) scale(${s.h2hScale})`;
@@ -765,20 +821,28 @@ function applySceneFour(progress) {
     dom.vsEmblem.style.transform = `scale(${s.vsScale})`;
     dom.vsEmblem.style.opacity = String(s.vsOpacity);
   }
-  if (dom.vsPathLeft) dom.vsPathLeft.style.strokeDashoffset = String(s.vsDashOffset);
-  if (dom.vsPathRight) dom.vsPathRight.style.strokeDashoffset = String(s.vsDashOffset);
+  if (s.vsDashOffset !== lastCache.s4VsDash) {
+    lastCache.s4VsDash = s.vsDashOffset;
+    const dashStr = String(s.vsDashOffset);
+    if (dom.vsPathLeft) dom.vsPathLeft.style.strokeDashoffset = dashStr;
+    if (dom.vsPathRight) dom.vsPathRight.style.strokeDashoffset = dashStr;
+  }
 
   if (dom.bracketPanel) {
     dom.bracketPanel.style.opacity = String(s.bracketOpacity);
     dom.bracketPanel.style.transform = `translate3d(0, ${s.bracketY}px, 0) scale(${s.bracketScale})`;
   }
-  if (dom.bracketConnector) {
-    dom.bracketConnector.querySelectorAll('path').forEach((path) => {
-      path.style.strokeDashoffset = String(s.bracketDashOffset);
-    });
+  if (s.bracketDashOffset !== lastCache.s4BracketDash) {
+    lastCache.s4BracketDash = s.bracketDashOffset;
+    const brDashStr = String(s.bracketDashOffset);
+    for (let i = 0; i < bracketConnectorPaths.length; i++) {
+      bracketConnectorPaths[i].style.strokeDashoffset = brDashStr;
+    }
   }
-  if (dom.championCard) {
-    dom.championCard.classList.toggle('is-champion-lit', s.championHighlight > 0.55);
+  const champLit = s.championHighlight > 0.55;
+  if (dom.championCard && champLit !== lastCache.s4ChampLit) {
+    lastCache.s4ChampLit = champLit;
+    dom.championCard.classList.toggle('is-champion-lit', champLit);
   }
   if (dom.leaderboardPanel) {
     dom.leaderboardPanel.style.opacity = String(s.leaderboardOpacity);
@@ -786,85 +850,62 @@ function applySceneFour(progress) {
   }
 }
 
-function applySceneFive(progress) {
-  const s = computeSceneFivePricing(progress);
-  if (dom.scenePricing) dom.scenePricing.dataset.settled = String(s.settled);
-
-  pricingCardEls.forEach((card, idx) => {
-    const c = s.cards[idx];
-    if (!c) return;
-    if (s.settled) {
-      card.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
-      card.style.opacity = '1';
-    } else {
-      card.style.transform =
-        `translate3d(${c.offsetX}px, ${c.offsetY}px, 0) rotateY(${c.rotateY}deg) scale(${c.scale})`;
-      card.style.opacity = String(c.opacity);
-    }
-  });
-
-  pricingFeatureLists.forEach((list) => {
-    list.style.opacity = String(s.settled ? 1 : s.featureOpacity);
-  });
-}
-
-function updateActiveNavLink() {
-  const sections = [
-    dom.sceneReveal,
-    dom.sceneSoftware,
-    dom.sceneExhibition,
-    dom.sceneTournaments,
-    dom.scenePricing,
-  ].filter(Boolean);
-
-  const marker = window.innerHeight * 0.35;
+function updateActiveNavLink(scrollY) {
+  const marker = scrollY + layoutMetrics.vh * 0.35;
   let activeId = 'scene-reveal';
-  for (const sec of sections) {
-    const rect = sec.getBoundingClientRect();
-    if (rect.top <= marker) {
-      activeId = sec.id;
+  for (let i = 0; i < layoutMetrics.navStops.length; i++) {
+    const stop = layoutMetrics.navStops[i];
+    if (stop.top <= marker) {
+      activeId = stop.id;
     }
   }
+
+  if (activeId === lastCache.navId) return;
+  lastCache.navId = activeId;
 
   dom.navLinks.forEach((link) => {
     link.classList.toggle('is-active', link.dataset.navTarget === activeId);
   });
 }
 
-let rafId = 0;
+function renderFrame(scrollY, force = false) {
+  const globalProgress = clamp01(scrollY / layoutMetrics.maxScroll);
+
+  const isScrolled = scrollY > 18;
+  if (dom.header && isScrolled !== lastCache.headerScrolled) {
+    lastCache.headerScrolled = isScrolled;
+    dom.header.classList.toggle('is-scrolled', isScrolled);
+  }
+
+  if (force || Math.abs(globalProgress - lastCache.global) >= 0.0002) {
+    lastCache.global = globalProgress;
+    if (dom.scrollProgressBar) {
+      dom.scrollProgressBar.style.transform = `scaleX(${globalProgress.toFixed(4)})`;
+    }
+  }
+
+  if (isPinnedDesktopMode()) {
+    const vh = layoutMetrics.vh;
+    if (force || isRunwayNearViewport(layoutMetrics.reveal, scrollY, vh)) {
+      applySceneOne(getCachedRunwayProgress(layoutMetrics.reveal, scrollY), force);
+    }
+    if (force || isRunwayNearViewport(layoutMetrics.software, scrollY, vh)) {
+      applySceneTwo(getCachedRunwayProgress(layoutMetrics.software, scrollY), force);
+    }
+    if (force || isRunwayNearViewport(layoutMetrics.tournaments, scrollY, vh)) {
+      applySceneFour(getCachedRunwayProgress(layoutMetrics.tournaments, scrollY), force);
+    }
+  }
+
+  updateActiveNavLink(scrollY);
+}
 
 function tick() {
   rafId = 0;
   const scrollY = window.scrollY || window.pageYOffset || 0;
-  const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  const globalProgress = clamp01(scrollY / maxScroll);
-
-  // Header & global progress rail
-  if (dom.header) dom.header.classList.toggle('is-scrolled', scrollY > 18);
-  if (dom.scrollProgressBar) {
-    dom.scrollProgressBar.style.transform = `scaleX(${globalProgress.toFixed(4)})`;
-  }
-
-  // Ambient glass orbs (scroll + restrained pointer depth)
-  if (!reducedMotionQuery.matches) {
-    const amb = computeAmbientState(globalProgress);
-    const px = state.pointerNormX * 14;
-    const py = state.pointerNormY * 10;
-    if (dom.orb1) dom.orb1.style.transform = `translate3d(${amb.orb1X + px}px, ${amb.orb1Y + py}px, 0)`;
-    if (dom.orb2) dom.orb2.style.transform = `translate3d(${amb.orb2X - px * 0.8}px, ${amb.orb2Y - py * 0.6}px, 0)`;
-    if (dom.orb3) dom.orb3.style.transform = `translate3d(${amb.orb3X + px * 0.6}px, ${amb.orb3Y + py * 0.8}px, 0)`;
-    if (dom.ambientMesh) dom.ambientMesh.style.transform = `translate3d(0, ${amb.depthShiftY}px, 0)`;
-  }
-
-  if (isPinnedDesktopMode()) {
-    applySceneOne(getRunwayProgress(dom.sceneReveal));
-    applySceneTwo(getRunwayProgress(dom.sceneSoftware));
-    applySceneThree(getRunwayProgress(dom.sceneExhibition));
-    applySceneFour(getRunwayProgress(dom.sceneTournaments));
-    applySceneFive(getViewportEnterProgress(dom.pricingStage, 0.90, 0.34));
-  }
-
-  updateActiveNavLink();
+  const force = forceNextFrame;
+  forceNextFrame = false;
+  renderFrame(scrollY, force);
 }
 
 function scheduleTick() {
@@ -885,70 +926,80 @@ function scrollToRunwayFraction(runwayEl, fraction) {
 }
 
 function selectMobileSoftwareStop(index) {
-  const stop = SOFTWARE_TOUR_STOPS[index] || SOFTWARE_TOUR_STOPS[0];
+  hydrateDeferredSoftwareImages();
   updateSoftwareCallout(index);
   softwareLayerImgs.forEach((img, i) => {
-    img.style.clipPath = i <= index ? 'inset(0% 0% 0% 0%)' : 'inset(0% 0% 0% 100%)';
+    const active = i === index;
+    img.style.visibility = active ? 'visible' : 'hidden';
+    img.style.opacity = active ? '1' : '0';
+    img.style.transform = 'translate3d(0, 0, 0)';
   });
   if (dom.softwareCamera) {
     dom.softwareCamera.style.transform = 'none';
   }
-  if (dom.softwareReticle) {
-    dom.softwareReticle.style.left = `${stop.focusBox.x}%`;
-    dom.softwareReticle.style.top = `${stop.focusBox.y}%`;
-    dom.softwareReticle.style.width = `${stop.focusBox.w}%`;
-    dom.softwareReticle.style.height = `${stop.focusBox.h}%`;
-  }
 }
 
 /* ==========================================================================
-   POINTER DEPTH & MAGNETIC CTA INTERACTIONS (DESKTOP FINE POINTER ONLY)
+   LOCAL POINTER DEPTH & MAGNETIC CTA INTERACTIONS (ZERO FULL-PAGE RECALC)
    ========================================================================== */
 function initPointerInteractions() {
   if (!finePointerQuery.matches || reducedMotionQuery.matches) return;
 
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      state.pointerNormX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      state.pointerNormY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      scheduleTick();
-    },
-    { passive: true }
-  );
-
-  // Subtle tilt + glass glint on Scene 1 Dashboard Frame
+  // Subtle tilt + glass glint ONLY on Scene 1 Dashboard Frame (never triggers other scenes)
   if (dom.revealStage) {
-    dom.revealStage.addEventListener('pointermove', (e) => {
-      const rect = dom.revealStage.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-      const tilt = computeStageTilt(nx, ny, 2.4);
-      state.stageTiltX = tilt.rotateX;
-      state.stageTiltY = tilt.rotateY;
-      state.stageSpotX = tilt.spotX;
-      state.stageSpotY = tilt.spotY;
-      state.stageGlintOpacity = 1;
-      scheduleTick();
-    });
+    let stageRaf = 0;
+    let pendingSpotX = 50;
+    let pendingSpotY = 30;
+    let pendingGlint = 0;
+
+    const flushStagePointer = () => {
+      stageRaf = 0;
+      dom.revealStage.style.setProperty('--spot-x', `${pendingSpotX}%`);
+      dom.revealStage.style.setProperty('--spot-y', `${pendingSpotY}%`);
+      dom.revealStage.style.setProperty('--glint-opacity', String(pendingGlint));
+      if (isPinnedDesktopMode()) {
+        applySceneOne(lastCache.s1 < 0 ? 0 : lastCache.s1, true);
+      }
+    };
+
+    dom.revealStage.addEventListener(
+      'pointermove',
+      (e) => {
+        const rect = dom.revealStage.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+        const tilt = computeStageTilt(nx, ny, 2.2);
+        state.stageTiltX = tilt.rotateX;
+        state.stageTiltY = tilt.rotateY;
+        pendingSpotX = tilt.spotX;
+        pendingSpotY = tilt.spotY;
+        pendingGlint = 1;
+        if (!stageRaf) stageRaf = window.requestAnimationFrame(flushStagePointer);
+      },
+      { passive: true }
+    );
 
     dom.revealStage.addEventListener('pointerleave', () => {
       state.stageTiltX = 0;
       state.stageTiltY = 0;
-      state.stageGlintOpacity = 0;
-      scheduleTick();
+      pendingGlint = 0;
+      if (!stageRaf) stageRaf = window.requestAnimationFrame(flushStagePointer);
     });
   }
 
   // Subtle magnetic pull on primary CTAs
   document.querySelectorAll('.gd-magnetic').forEach((btn) => {
-    btn.addEventListener('pointermove', (e) => {
-      const rect = btn.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-      const { tx, ty } = computeMagneticOffset(nx, ny, 5.5);
-      btn.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-    });
+    btn.addEventListener(
+      'pointermove',
+      (e) => {
+        const rect = btn.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+        const { tx, ty } = computeMagneticOffset(nx, ny, 5.5);
+        btn.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      },
+      { passive: true }
+    );
 
     btn.addEventListener('pointerleave', () => {
       btn.style.transform = '';
@@ -1016,9 +1067,29 @@ function initScrollReveals() {
         }
       });
     },
-    { threshold: 0.14 }
+    { threshold: 0.01, rootMargin: '0px 0px -30px 0px' }
   );
   revealEls.forEach((el) => io.observe(el));
+}
+
+function initSoftwareImagePreloader() {
+  if (!dom.sceneSoftware || !('IntersectionObserver' in window)) {
+    hydrateDeferredSoftwareImages();
+    return;
+  }
+  const preloader = new IntersectionObserver(
+    (entries) => {
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          hydrateDeferredSoftwareImages();
+          preloader.disconnect();
+          break;
+        }
+      }
+    },
+    { rootMargin: '700px 0px' }
+  );
+  preloader.observe(dom.sceneSoftware);
 }
 
 function bindEvents() {
@@ -1054,19 +1125,11 @@ function bindEvents() {
     });
   });
 
-  // Scene 3 Exhibition Dot Clicks
-  exhibitionDotEls.forEach((dot) => {
-    dot.addEventListener('click', () => {
-      const idx = Number(dot.dataset.exDot) || 0;
-      if (isPinnedDesktopMode()) {
-        const fraction =
-          HORIZONTAL_EXHIBITION_PANELS.length > 1
-            ? 0.04 + (idx / (HORIZONTAL_EXHIBITION_PANELS.length - 1)) * 0.92
-            : 0;
-        scrollToRunwayFraction(dom.sceneExhibition, fraction);
-      } else if (exhibitionPanelEls[idx]) {
-        exhibitionPanelEls[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+  // Curated Feature Gallery Tab Clicks (Instant, Lightweight Spotlight Switch)
+  exhibitionTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.exTab) || 0;
+      selectExhibitionPanel(idx, true);
     });
   });
 
@@ -1163,16 +1226,43 @@ function bindEvents() {
     });
   }
 
-  // Scroll & Resize Listeners
+  // Scroll & Resize Listeners (Passive, Zero Layout Reads on Scroll)
   window.addEventListener('scroll', scheduleTick, { passive: true });
   window.addEventListener(
     'resize',
     () => {
-      measureExhibitionTravel();
+      measureLayout();
       scheduleTick();
     },
     { passive: true }
   );
+  window.addEventListener(
+    'load',
+    () => {
+      measureLayout();
+      scheduleTick();
+    },
+    { once: true }
+  );
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      measureLayout();
+      scheduleTick();
+    });
+  }
+
+  if ('ResizeObserver' in window) {
+    let roTimer = 0;
+    const ro = new ResizeObserver(() => {
+      if (roTimer) window.clearTimeout(roTimer);
+      roTimer = window.setTimeout(() => {
+        measureLayout();
+        scheduleTick();
+      }, 120);
+    });
+    ro.observe(document.body);
+  }
 }
 
 /* ==========================================================================
@@ -1182,6 +1272,10 @@ function init() {
   const initialTheme = document.documentElement.getAttribute('data-theme') || 'dark';
   state.theme = resolveLandingTheme(initialTheme);
 
+  if (dom.bracketConnector) {
+    bracketConnectorPaths = Array.from(dom.bracketConnector.querySelectorAll('path'));
+  }
+
   renderSoftwareSceneMarkup();
   renderExhibitionMarkup();
   renderPricingCards();
@@ -1190,12 +1284,14 @@ function init() {
   applyTheme(state.theme, false);
 
   initScrollReveals();
+  initSoftwareImagePreloader();
   bindEvents();
   initPointerInteractions();
 
-  // Compute initial frame immediately
-  measureExhibitionTravel();
-  tick();
+  // Measure layout once and render initial frame cleanly
+  const initialY = window.scrollY || window.pageYOffset || 0;
+  measureLayout();
+  renderFrame(initialY, true);
 }
 
 if (document.readyState === 'loading') {

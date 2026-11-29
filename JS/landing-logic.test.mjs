@@ -29,6 +29,7 @@ import {
   computeSceneThreeHorizontal,
   computeSceneFourTournament,
   computeSceneFivePricing,
+  stepSmoothValue,
 } from './landing-logic.mjs';
 
 test('resolveLandingTheme defaults safely to dark and accepts light', () => {
@@ -40,9 +41,9 @@ test('resolveLandingTheme defaults safely to dark and accepts light', () => {
 
 test('getPreviewSrc returns matching dark and light product screenshots', () => {
   assert.equal(HERO_PREVIEW_TABS.length, 4);
-  assert.equal(getPreviewSrc('studio3d', 'dark'), 'assets/images/landing/preview-3d-dark.png');
-  assert.equal(getPreviewSrc('studio3d', 'light'), 'assets/images/landing/preview-3d-light.png');
-  assert.equal(getPreviewSrc('unknown', 'light'), 'assets/images/landing/preview-overview-light.png');
+  assert.equal(getPreviewSrc('studio3d', 'dark'), 'assets/images/landing/preview-3d-dark.jpg');
+  assert.equal(getPreviewSrc('studio3d', 'light'), 'assets/images/landing/preview-3d-light.jpg');
+  assert.equal(getPreviewSrc('unknown', 'light'), 'assets/images/landing/preview-overview-light.jpg');
 });
 
 test('FEATURE_STORY_CHAPTERS covers all 6 core product capabilities with real dark/light previews', () => {
@@ -241,7 +242,7 @@ test('Scene One (computeSceneOneReveal) executes 3-phase headline split, frontal
   assert.equal(s0.line1X, 0);
   assert.equal(s0.line2X, 0);
   assert.equal(s0.copyOpacity, 1);
-  assert.ok(s0.stageRotateX >= 14);
+  assert.ok(s0.stageRotateX >= 8 && s0.stageRotateX <= 12);
 
   assert.equal(sMid.phase, 2);
   assert.ok(sMid.line1X > 0 && sMid.line2X < 0);
@@ -251,7 +252,7 @@ test('Scene One (computeSceneOneReveal) executes 3-phase headline split, frontal
   assert.equal(sEnd.phase, 3);
   assert.equal(sEnd.stageRotateX, 0);
   assert.equal(sEnd.copyOpacity, 0);
-  assert.ok(sEnd.stageScale > 1.04);
+  assert.ok(sEnd.stageScale >= 0.99 && sEnd.stageScale <= 1.01);
   assert.equal(sEnd.handoffOpacity, 1);
   assert.deepEqual(computeSceneOneReveal(-2), s0);
   assert.deepEqual(computeSceneOneReveal(4), sEnd);
@@ -346,4 +347,26 @@ test('Scene Five (computeSceneFivePricing) fans converged glass monolith into 4 
     assert.equal(card.scale, 1);
     assert.equal(card.opacity, 1);
   }
+});
+
+test('stepSmoothValue eases smoothly toward target regardless of frame delta and snaps cleanly within epsilon', () => {
+  const step1 = stepSmoothValue(0, 100, 16.67, 14);
+  const step2 = stepSmoothValue(step1, 100, 16.67, 14);
+  assert.ok(step1 > 10 && step1 < 35);
+  assert.ok(step2 > step1 && step2 < 60);
+
+  // Larger frame delta advances further (frame-rate independent)
+  const slowFrame = stepSmoothValue(0, 100, 33.33, 14);
+  assert.ok(slowFrame > step1);
+
+  // Snaps cleanly when within epsilon so rAF loop can stop at rest
+  assert.equal(stepSmoothValue(99.92, 100, 16.67, 14, 0.15), 100);
+  assert.equal(stepSmoothValue(100, 100, 16.67, 14, 0.15), 100);
+
+  // Scene Two keeps inactive layers hidden (opacity 0) for zero wasted GPU overdraw
+  const s2 = computeSceneTwoSoftware(0.5);
+  assert.equal(s2.layers[0].visible, false);
+  assert.equal(s2.layers[2].visible, true);
+  assert.equal(s2.layers[2].opacity, 1);
+  assert.equal(s2.layers[4].visible, false);
 });
