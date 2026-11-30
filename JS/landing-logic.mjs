@@ -1124,10 +1124,10 @@ export function computeSceneThreeHorizontal(
  */
 export function computeSceneFourTournament(rawProgress) {
   const p = clamp01(rawProgress);
-  const splitT = smoothstep(0.10, 0.34, p);
-  const vsT = smoothstep(0.16, 0.38, p);
-  const bracketT = smoothstep(0.32, 0.62, p);
-  const championT = smoothstep(0.60, 0.88, p);
+  const splitT = smoothstep(0.08, 0.30, p);
+  const vsT = smoothstep(0.14, 0.34, p);
+  const bracketT = smoothstep(0.30, 0.56, p);
+  const championT = smoothstep(0.54, 0.78, p);
 
   let beatIndex = 0;
   if (p >= 0.66) beatIndex = 3;
@@ -1243,3 +1243,614 @@ export function validateDemoInquiry(input = {}) {
     },
   };
 }
+
+/**
+ * ============================================================================
+ * COMMERCIAL PRODUCT STORYTELLING & DECISION HELPERS
+ * Grounded exclusively in actual مترو گیم capabilities (zero invented metrics/prices).
+ * ============================================================================
+ */
+
+export const PROBLEM_SOLUTION_ITEMS = Object.freeze([
+  {
+    id: 'stations',
+    index: '۰۱',
+    challengeTitle: 'مدیریت هم‌زمان ایستگاه‌ها و سشن‌ها',
+    beforeNote: 'یادداشت دستی ساعت شروع و تغییر تعداد دسته روی کاغذ یا ذهن متصدی سالن.',
+    afterNote: 'تایمر زنده برای هر میز، تغییر تعداد دسته در میانه بازی و محاسبه خودکار هزینه در یک صفحه.',
+  },
+  {
+    id: 'customers',
+    index: '۰۲',
+    challengeTitle: 'پیگیری مشتریان ثابت و مانده حساب',
+    beforeNote: 'جست‌وجو میان دفترچه‌های پراکنده برای پیدا کردن مانده بدهی یا سابقه بازی مشتری.',
+    afterNote: 'پرونده متمرکز مشتری، کیف پول اعتباری، تخفیف خودکار ساعات بازی و تسویه شفاف بدهکاران.',
+  },
+  {
+    id: 'buffet',
+    index: '۰۳',
+    challengeTitle: 'ثبت فروش بوفه بدون فراموشی',
+    beforeNote: 'ثبت جداگانه خوراکی و نوشیدنی و جمع زدن دستی آن‌ها هنگام خروج بازیکن از سالن.',
+    afterNote: 'افزودن فوری سفارش بوفه مستقیماً به فاکتور میز فعال با تفکیک دقیق از هزینه بازی.',
+  },
+  {
+    id: 'finance',
+    index: '۰۴',
+    challengeTitle: 'بررسی اطلاعات مالی پایان شیفت',
+    beforeNote: 'تطبیق زمان‌بر رسید کارت‌خوان، پول نقد و نسیه در پایان هر روز کاری.',
+    afterNote: 'گزارش یکپارچه درآمد روزانه و ماهانه به تفکیک روش پرداخت، بوفه و بخش‌های سالن.',
+  },
+]);
+
+export const PRODUCT_EXPLORER_MODULES = Object.freeze([
+  {
+    id: 'consoles',
+    index: '۰۱',
+    label: 'ایستگاه‌ها و کنسول‌ها',
+    shortDesc: 'تعرفه‌گذاری مستقل PS4، PS5 و PC',
+    route: 'app.metrogame.ir / consoles',
+    whatItDoes: 'مدیریت لیست کامل کنسول‌ها، سیستم‌های PC و تعریف نرخ ساعتی جداگانه برای هر نسل و تعداد دسته.',
+    taskAddressed: 'هماهنگی نرخ‌های متفاوت میان دستگاه‌های PS4، PS5، سیستم‌های PC و تغییر تعداد بازیکنان.',
+    managerBenefit: 'حذف محاسبات دستی و اطمینان از اعمال دقیق تعرفه مجموعه در هر سشن.',
+    darkSrc: 'assets/images/landing/preview-console-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-console-light.jpg',
+    alt: 'بخش مدیریت کنسول‌ها و تعرفه‌گذاری ایستگاه‌ها در مترو گیم',
+    hotspots: [
+      {
+        id: 'cs-list',
+        label: 'فهرست کنسول‌ها و دستگاه‌ها',
+        detail: 'مشاهده وضعیت تمام کنسول‌های PS4، PS5 و ایستگاه‌های بازی تعریف‌شده در مجموعه.',
+        x: 34,
+        y: 38,
+      },
+      {
+        id: 'cs-tariff',
+        label: 'تعرفه بر اساس تعداد دسته',
+        detail: 'تنظیم نرخ دقیق برای حالت‌های تک‌دسته تا چهاردسته و ساعات مختلف استفاده.',
+        x: 62,
+        y: 44,
+      },
+      {
+        id: 'cs-nav',
+        label: 'دسترسی مستقیم از منوی سالن',
+        detail: 'جابه‌جایی سریع میان مدیریت کنسول‌ها، میزها و طراح سه‌بعدی در یک محیط واحد.',
+        x: 86,
+        y: 48,
+      },
+    ],
+  },
+  {
+    id: 'tables',
+    index: '۰۲',
+    label: 'میزها و سشن‌ها',
+    shortDesc: 'شروع، تایمر زنده، شارژ و تسویه',
+    route: 'app.metrogame.ir / tables',
+    whatItDoes: 'ثبت میز جدید، اجرای تایمر زنده، افزودن زمان، جابه‌جایی میز و ثبت سفارش بوفه روی همان سشن.',
+    taskAddressed: 'کنترل لحظه‌ای میزهای شلوغ بدون تداخل سشن‌ها یا جا افتادن زمان اضافه.',
+    managerBenefit: 'مدیریت سریع پیشخوان سالن حتی در ساعات اوج حضور مشتریان.',
+    darkSrc: 'assets/images/landing/preview-tables-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tables-light.jpg',
+    alt: 'بخش مدیریت میزها و سشن‌های فعال در مترو گیم',
+    hotspots: [
+      {
+        id: 'tb-new',
+        label: 'ثبت سریع میز جدید',
+        detail: 'انتخاب شماره میز، نوع کنسول، تعداد دسته و نوع پرداخت (پیش‌کرایه یا پس‌کرایه) در چند ثانیه.',
+        x: 68,
+        y: 42,
+      },
+      {
+        id: 'tb-charge',
+        label: 'شارژ زمان و تمدید سشن',
+        detail: 'افزودن مبلغ یا زمان اضافه به میز فعال بدون نیاز به بستن فاکتور جاری.',
+        x: 42,
+        y: 42,
+      },
+      {
+        id: 'tb-buffet',
+        label: 'سفارش بوفه متصل به میز',
+        detail: 'ثبت مستقیم نوشیدنی و خوراکی روی فاکتور همان میز فعال هنگام بازی.',
+        x: 19,
+        y: 42,
+      },
+    ],
+  },
+  {
+    id: 'customers',
+    index: '۰۳',
+    label: 'مدیریت مشتریان',
+    shortDesc: 'پیشخوان زنده، اعتبار و باشگاه مشتریان',
+    route: 'app.metrogame.ir / customers',
+    whatItDoes: 'ثبت پرونده مشتریان ثابت، مدیریت شارژ کیف پول، تخفیف پلکانی ساعات بازی و پیگیری بدهکاران.',
+    taskAddressed: 'جلوگیری از گم شدن سوابق اعتباری مشتریان و نبود نظام شفاف برای مشتریان وفادار.',
+    managerBenefit: 'افزایش نظم در حساب مشتریان ثابت و تسویه سریع‌تر هنگام مراجعه مجدد.',
+    darkSrc: 'assets/images/landing/preview-overview-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-overview-light.jpg',
+    alt: 'نمای پیشخوان زنده و دسترسی به باشگاه مشتریان در مترو گیم',
+    hotspots: [
+      {
+        id: 'cu-track',
+        label: 'پیست زنده میزهای فعال',
+        detail: 'پایش بصری تمامی سشن‌های در حال اجرا و زمان باقی‌مانده هر مشتری در یک نگاه.',
+        x: 46,
+        y: 40,
+      },
+      {
+        id: 'cu-kpi',
+        label: 'شاخص‌های لحظه‌ای سالن',
+        detail: 'مشاهده هم‌زمان تعداد میزهای فعال، درصد اشغال سالن و جمع درآمد ثبت‌شده روز.',
+        x: 48,
+        y: 66,
+      },
+      {
+        id: 'cu-menu',
+        label: 'بخش مشتریان و بدهکاران',
+        detail: 'دسترسی یک‌کلیک به فهرست مشتریان، مانده اعتبار و پرونده بدهکاران از نوار کناری.',
+        x: 86,
+        y: 66,
+      },
+    ],
+  },
+  {
+    id: 'buffet',
+    index: '۰۴',
+    label: 'مدیریت بوفه',
+    shortDesc: 'منو، قیمت، موجودی و فروش مستقیم',
+    route: 'app.metrogame.ir / buffet',
+    whatItDoes: 'تعریف کامل اقلام بوفه با قیمت به‌روز، کنترل موجودی کالاها و ثبت فروش مستقیم یا متصل به میز.',
+    taskAddressed: 'هماهنگی فروش نوشیدنی و خوراکی با سشن‌های بازی و جلوگیری از خطا در موجودی.',
+    managerBenefit: 'شفافیت کامل در درآمد بوفه و ثبت سریع سفارش بدون کاغذبازی.',
+    darkSrc: 'assets/images/landing/preview-buffet-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-buffet-light.jpg',
+    alt: 'بخش مدیریت بوفه و اقلام فروش در مترو گیم',
+    hotspots: [
+      {
+        id: 'bf-add',
+        label: 'ثبت و ویرایش اقلام بوفه',
+        detail: 'افزودن محصولات جدید با نام، قیمت واحد و مدیریت آسان لیست بوفه مجموعه.',
+        x: 64,
+        y: 36,
+      },
+      {
+        id: 'bf-list',
+        label: 'فهرست کالاها و قیمت‌های فعال',
+        detail: 'مشاهده سریع تمام نوشیدنی‌ها و خوراکی‌ها برای انتخاب فوری در فاکتور میزها.',
+        x: 34,
+        y: 52,
+      },
+    ],
+  },
+  {
+    id: 'finance',
+    index: '۰۵',
+    label: 'گزارش‌های مالی',
+    shortDesc: 'درآمد روزانه، تفکیک پرداخت و حسابرسی',
+    route: 'app.metrogame.ir / income',
+    whatItDoes: 'نمایش دقیق درآمد روزانه و دوره‌ای با تفکیک سهم بازی، سهم بوفه و روش‌های پرداخت مختلف.',
+    taskAddressed: 'زمان‌بر بودن بررسی دخل پایان روز و نبود تصویر روشن از عملکرد بخش‌های مختلف سالن.',
+    managerBenefit: 'تصمیم‌گیری دقیق‌تر مدیر و تحویل بدون ابهام شیفت‌های کاری.',
+    darkSrc: 'assets/images/landing/preview-finance-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-finance-light.jpg',
+    alt: 'بخش گزارش‌های مالی و تحلیل درآمد در مترو گیم',
+    hotspots: [
+      {
+        id: 'fn-summary',
+        label: 'خلاصه درآمد و تفکیک بخش‌ها',
+        detail: 'نمایش جداگانه درآمد بازی‌ها، فروش بوفه و جمع کل در بازه زمانی انتخابی.',
+        x: 52,
+        y: 30,
+      },
+      {
+        id: 'fn-chart',
+        label: 'روند مالی و جزئیات تراکنش‌ها',
+        detail: 'بررسی دقیق پرداخت‌های نقدی، کارت‌خوان و اعتباری برای تطبیق صندوق پایان شیفت.',
+        x: 42,
+        y: 62,
+      },
+    ],
+  },
+  {
+    id: 'tournaments',
+    index: '۰۶',
+    label: 'شبکه تورنومنت',
+    shortDesc: 'مسابقات داخلی، چالش مستقیم و رتبه‌بندی',
+    route: 'app.metrogame.ir / tournaments',
+    whatItDoes: 'برگزاری مسابقات داخلی باشگاه، معرفی تیم منتخب، ارسال چالش مستقیم به گیم‌نت‌های دیگر و جدول رتبه‌بندی.',
+    taskAddressed: 'هماهنگی پراکنده مسابقات میان باشگاه‌ها و نبود ساختار مشخص برای جدول حذفی و امتیازدهی.',
+    managerBenefit: 'ایجاد جذابیت رقابتی پایدار برای بازیکنان و دیده‌شدن مجموعه در شبکه گیم‌نت‌ها.',
+    darkSrc: 'assets/images/landing/preview-tournaments-dark.jpg',
+    lightSrc: 'assets/images/landing/preview-tournaments-light.jpg',
+    alt: 'بخش شبکه تورنومنت و چالش مستقیم بین گیم‌نت‌ها در مترو گیم',
+    hotspots: [
+      {
+        id: 'tn-challenge',
+        label: 'ارسال چالش و فراخوان رقابت',
+        detail: 'ایجاد مسابقه داخلی یا ارسال چالش مستقیم برای گیم‌نت‌های دیگر در بازی‌های ویدیویی، بیلیارد و فوتبال‌دستی.',
+        x: 62,
+        y: 34,
+      },
+      {
+        id: 'tn-bracket',
+        label: 'جدول حذفی و رتبه‌بندی باشگاه‌ها',
+        detail: 'ثبت نتایج هر مرحله و به‌روزرسانی خودکار امتیاز و جایگاه گیم‌نت‌ها در جدول شبکه.',
+        x: 34,
+        y: 58,
+      },
+    ],
+  },
+]);
+
+export const TOURNAMENT_WORKFLOW_STAGES = Object.freeze([
+  {
+    id: 'invite',
+    step: '۰۱',
+    label: 'دعوت به چالش',
+    headline: 'ارسال دعوت‌نامه رسمی چالش به گیم‌نت مقابل',
+    summary:
+      'مدیر مجموعه پس از انتخاب تیم یا نماینده داخلی، چالش را با مشخصات بازی، تاریخ پیشنهادی، نوع میزبانی و شرایط جایزه برای گیم‌نت هدف ارسال می‌کند.',
+    statusText: 'وضعیت نمونه: دعوت‌نامه ارسال شد · در انتظار بررسی مدیر مقابل',
+    vsState: 'pending',
+    emphasis: 'h2h',
+  },
+  {
+    id: 'accept',
+    step: '۰۲',
+    label: 'پذیرش و توافق',
+    headline: 'پذیرش چالش، تأیید ترکیب تیم و توافق شرایط',
+    summary:
+      'گیم‌نت مقابل دعوت‌نامه را بررسی می‌کند؛ پس از تأیید شرایط یا ثبت پیشنهاد اصلاحی، زمان برگزاری، محل میزبانی و جایزه توافقی نهایی می‌شود.',
+    statusText: 'وضعیت نمونه: چالش پذیرفته شد · شرایط و ترکیب دو تیم قطعی شد',
+    vsState: 'locked',
+    emphasis: 'h2h',
+  },
+  {
+    id: 'compete',
+    step: '۰۳',
+    label: 'برگزاری رقابت',
+    headline: 'اجرای مسابقه و پیشروی در جدول حذفی خودکار',
+    summary:
+      'مسابقه میان نمایندگان دو مجموعه به‌صورت آنلاین یا حضوری با نظارت مدیران برگزار شده و نتایج هر مرحله مستقیم در جدول حذفی ثبت می‌شود.',
+    statusText: 'وضعیت نمونه: مرحله رقابت فعال · به‌روزرسانی خودکار جدول حذفی',
+    vsState: 'active',
+    emphasis: 'bracket',
+  },
+  {
+    id: 'results',
+    step: '۰۴',
+    label: 'ثبت نتایج و رتبه‌بندی',
+    headline: 'تأیید نتیجه نهایی و ارتقای جایگاه در جدول باشگاه‌ها',
+    summary:
+      'پس از ثبت نتیجه فینال و معرفی تیم برتر، امتیاز مسابقه برای هر مجموعه محاسبه شده و جایگاه گیم‌نت در جدول رتبه‌بندی شبکه به‌روزرسانی می‌شود.',
+    statusText: 'وضعیت نمونه: نتیجه ثبت شد · امتیاز در جدول رتبه‌بندی اعمال شد',
+    vsState: 'complete',
+    emphasis: 'leaderboard',
+  },
+]);
+
+export const PLAN_FINDER_NEEDS = Object.freeze([
+  {
+    id: 'core-ops',
+    label: 'مدیریت میزها، بوفه و گزارش مالی',
+    requiredRowIds: ['stations-timers', 'console-tariffs', 'buffet-sync', 'financial-analytics'],
+  },
+  {
+    id: 'loyalty-internal',
+    label: 'باشگاه مشتریان و تورنومنت داخلی',
+    requiredRowIds: ['loyalty-wallet', 'internal-tournaments'],
+  },
+  {
+    id: 'studio3d-network',
+    label: 'طراح سه‌بعدی و شبکه چالش بین گیم‌نت‌ها',
+    requiredRowIds: ['studio-3d', 'direct-challenges'],
+  },
+  {
+    id: 'custom-scale',
+    label: 'پیکربندی اختصاصی و پشتیبانی ویژه',
+    requiredRowIds: ['custom-deployment'],
+  },
+]);
+
+/**
+ * Clamps interactive Before/After comparison split percentage cleanly.
+ */
+export function clampComparisonSplit(value, min = 8, max = 92) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 52;
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  return Number(Math.max(lo, Math.min(hi, num)).toFixed(1));
+}
+
+/**
+ * Resolves a Product Explorer module safely by id or index.
+ */
+export function getExplorerModule(idOrIndex) {
+  if (typeof idOrIndex === 'number') {
+    const idx = Math.max(0, Math.min(PRODUCT_EXPLORER_MODULES.length - 1, Math.floor(idOrIndex)));
+    return PRODUCT_EXPLORER_MODULES[idx];
+  }
+  return (
+    PRODUCT_EXPLORER_MODULES.find((m) => m.id === idOrIndex) ||
+    PRODUCT_EXPLORER_MODULES[0]
+  );
+}
+
+/**
+ * Resolves a Tournament workflow stage safely by id or index.
+ */
+export function getTournamentStage(idOrIndex) {
+  if (typeof idOrIndex === 'number') {
+    const idx = Math.max(0, Math.min(TOURNAMENT_WORKFLOW_STAGES.length - 1, Math.floor(idOrIndex)));
+    return TOURNAMENT_WORKFLOW_STAGES[idx];
+  }
+  return (
+    TOURNAMENT_WORKFLOW_STAGES.find((s) => s.id === idOrIndex) ||
+    TOURNAMENT_WORKFLOW_STAGES[0]
+  );
+}
+
+/**
+ * Filters COMPARISON_ROWS by category and optional "differences only" mode.
+ */
+export function filterComparisonRows({ category = 'all', differencesOnly = false } = {}) {
+  const base = getComparisonRows(category);
+  if (!differencesOnly) return base;
+  return base.filter((row) => {
+    const vals = Object.values(row.tiers);
+    return new Set(vals).size > 1;
+  });
+}
+
+/**
+ * Truthfully matches subscription tiers against selected real capabilities
+ * strictly using COMPARISON_ROWS (never invents unavailable entitlements or prices).
+ */
+export function recommendPlansForNeeds(selectedNeedIds = []) {
+  const selectedSet = new Set(Array.isArray(selectedNeedIds) ? selectedNeedIds : []);
+  const activeNeeds = PLAN_FINDER_NEEDS.filter((need) => selectedSet.has(need.id));
+
+  if (activeNeeds.length === 0) {
+    return {
+      selectedNeedIds: [],
+      matchingTierIds: SUBSCRIPTION_TIERS.map((t) => t.id),
+      primaryTierId: null,
+      summaryText: 'نیازهای مجموعه خود را انتخاب کنید تا پلن‌های منطبق بر اساس جدول امکانات برجسته شوند.',
+    };
+  }
+
+  const requiredRows = new Set();
+  for (const need of activeNeeds) {
+    for (const rowId of need.requiredRowIds) requiredRows.add(rowId);
+  }
+
+  const matchingTierIds = SUBSCRIPTION_TIERS.filter((tier) => {
+    for (const rowId of requiredRows) {
+      const row = COMPARISON_ROWS.find((r) => r.id === rowId);
+      if (!row || row.tiers[tier.id] !== 'included') return false;
+    }
+    return true;
+  }).map((tier) => tier.id);
+
+  const primaryTierId = matchingTierIds[0] || 'ultimate';
+  const primaryTier = SUBSCRIPTION_TIERS.find((t) => t.id === primaryTierId);
+  const matchingNames = SUBSCRIPTION_TIERS.filter((t) => matchingTierIds.includes(t.id))
+    .map((t) => t.persianName)
+    .join('، ');
+
+  const summaryText =
+    matchingTierIds.length === 1
+      ? `بر اساس قابلیت‌های انتخاب‌شده، پلن «${primaryTier.persianName}» تمامی این امکانات را پوشش می‌دهد.`
+      : `بر اساس قابلیت‌های انتخاب‌شده، پلن‌های «${matchingNames}» این نیازها را پوشش می‌دهند (شروع از پلن ${primaryTier.persianName}).`;
+
+  return {
+    selectedNeedIds: activeNeeds.map((n) => n.id),
+    matchingTierIds,
+    primaryTierId,
+    summaryText,
+  };
+}
+
+/**
+ * ============================================================================
+ * RESTORED & ENHANCED SCROLL-LINKED MOTION TIMELINES (COMMERCIAL EDITION)
+ * Zero DOM dependencies — 100% deterministic, reversible, compositor-only.
+ * ============================================================================
+ */
+
+/**
+ * Computes immediate scroll-linked Hero reveal for the commercial layout:
+ * - Splits the Persian headline cleanly into 2 opposing RTL kinetic layers.
+ * - Rotates the floating glass dashboard from angled perspective to frontal showcase.
+ * - Expands scale into commanding viewport presence without becoming oversized.
+ */
+export function computeCommercialHeroMotion(rawProgress) {
+  const p = clamp01(rawProgress);
+  const copyT = smoothstep(0.0, 0.54, p);
+  const stageT = smoothstep(0.04, 0.88, p);
+
+  return {
+    progress: p,
+    line1X: Number(lerp(0, 74, copyT).toFixed(2)),
+    line2X: Number(lerp(0, -74, copyT).toFixed(2)),
+    copyY: Number(lerp(0, -78, copyT).toFixed(2)),
+    copyOpacity: Number(lerp(1, 0, smoothstep(0.06, 0.56, p)).toFixed(3)),
+    copyScale: Number(lerp(1, 0.92, copyT).toFixed(4)),
+    stageRotateX: Number(lerp(14.5, 0, stageT).toFixed(2)),
+    stageRotateY: Number(lerp(-2.4, 0, stageT).toFixed(2)),
+    stageScale: Number(lerp(0.88, 1.03, stageT).toFixed(4)),
+    stageY: Number(lerp(20, -226, stageT).toFixed(2)),
+    backplateY: Number(lerp(16, -240, stageT).toFixed(2)),
+    backplateScale: Number(lerp(0.91, 1.042, stageT).toFixed(4)),
+    spotlightScale: Number(lerp(0.88, 1.32, stageT).toFixed(3)),
+    spotlightOpacity: Number(lerp(0.68, 1.0, stageT).toFixed(3)),
+    rimShiftX: Number(lerp(-35, 115, p).toFixed(1)),
+    scopeOpacity: Number(lerp(0, 1, smoothstep(0.58, 0.88, p)).toFixed(3)),
+  };
+}
+
+/**
+ * Computes scroll-linked perspective settle and dramatic comparison curtain wipe
+ * for the Before / After comparison studio (yields immediately once user interacts).
+ */
+export function computeBeforeAfterMotion(rawProgress, userInteracted = false) {
+  const p = clamp01(rawProgress);
+  const settleT = smoothstep(0.0, 0.58, p);
+  const sweepT = smoothstep(0.14, 0.86, p);
+
+  return {
+    progress: p,
+    studioRotateX: Number(lerp(9.2, 0, settleT).toFixed(2)),
+    studioScale: Number(lerp(0.935, 1.0, settleT).toFixed(4)),
+    studioY: Number(lerp(38, 0, settleT).toFixed(2)),
+    autoSplit: userInteracted ? null : Number(lerp(76, 28, sweepT).toFixed(1)),
+  };
+}
+
+/**
+ * Computes continuous scroll-linked transitions across the 6 Product Explorer modules.
+ * Holds each real product screenshot sharp on a viewing plateau, then performs a
+ * crisp GPU-composited directional glide + optical sweep beam + living virtual camera.
+ */
+export function computeExplorerScrollState(rawProgress, moduleCount = PRODUCT_EXPLORER_MODULES.length) {
+  const count = Math.max(1, Number(moduleCount) || 6);
+  const p = clamp01(rawProgress);
+  const scaled = p * (count - 1);
+  const baseIdx = Math.min(count - 1, Math.floor(scaled));
+  const nextIdx = Math.min(count - 1, baseIdx + 1);
+  const frac = scaled - baseIdx;
+
+  // Razor-sharp full-size plateau until 0.68, brisk GPU directional glide 0.68 -> 0.94 (NEVER shrinks screenshot)
+  const transitionT = baseIdx === nextIdx ? 0 : smoothstep(0.68, 0.94, frac);
+  const activeIndex = transitionT >= 0.5 ? nextIdx : baseIdx;
+
+  // Restrained living camera depth (>= 1.0 so image never shrinks)
+  const localWave = Math.sin(clamp01(frac) * Math.PI);
+  const cameraScale = Number((1.0 + 0.016 * localWave).toFixed(4));
+  const cameraX = Number(((activeIndex % 2 === 0 ? -0.55 : 0.55) * localWave).toFixed(2));
+  const cameraY = Number((-0.35 * localWave).toFixed(2));
+
+  const layers = [];
+  for (let i = 0; i < count; i++) {
+    let opacity = 0;
+    let slideX = 0;
+    const scale = 1;
+
+    if (i === baseIdx && i === nextIdx) {
+      opacity = 1;
+      slideX = 0;
+    } else if (i === baseIdx) {
+      opacity = Number((1 - transitionT).toFixed(3));
+      slideX = Number(lerp(0, 28, transitionT).toFixed(2));
+    } else if (i === nextIdx) {
+      opacity = Number(transitionT.toFixed(3));
+      slideX = Number(lerp(-28, 0, transitionT).toFixed(2));
+    } else {
+      opacity = 0;
+      slideX = i < baseIdx ? 28 : -28;
+    }
+
+    layers.push({
+      index: i,
+      opacity,
+      slideX,
+      scale,
+      visible: opacity > 0.001,
+    });
+  }
+
+  const transitionDip = Math.sin(transitionT * Math.PI);
+  const valueOpacity = Number(lerp(1, 0.34, transitionDip).toFixed(3));
+  const valueShiftY = Number((transitionDip * 12).toFixed(2));
+  const sweepOpacity = Number((transitionDip * 0.72).toFixed(3));
+  const sweepX = Number(lerp(110, -25, transitionT).toFixed(1));
+
+  return {
+    progress: p,
+    activeIndex,
+    transitionProgress: Number(transitionT.toFixed(3)),
+    cameraScale,
+    cameraX,
+    cameraY,
+    valueOpacity,
+    valueShiftY,
+    sweepOpacity,
+    sweepX,
+    layers,
+  };
+}
+
+/**
+ * Computes bounded transform-origin and scale for the interactive detail-view
+ * zoom inspector while strictly preserving the screenshot's natural proportions.
+ */
+export function computeDetailZoomTransform(normX = 0.5, normY = 0.5, zoomScale = 1.75) {
+  const safeScale = Number.isFinite(Number(zoomScale)) ? Math.max(1, Math.min(2.5, Number(zoomScale))) : 1;
+  if (safeScale <= 1.001) {
+    return { scale: 1, originX: 50, originY: 50, zoomed: false };
+  }
+  const cx = Number.isFinite(Number(normX)) ? clamp01(Number(normX)) : 0.5;
+  const cy = Number.isFinite(Number(normY)) ? clamp01(Number(normY)) : 0.5;
+  const originX = Number((10 + cx * 80).toFixed(1));
+  const originY = Number((10 + cy * 80).toFixed(1));
+  return {
+    scale: Number(safeScale.toFixed(2)),
+    originX,
+    originY,
+    zoomed: true,
+  };
+}
+
+/**
+ * Computes scroll-linked 3D perspective settle & dual-layer parallax for the
+ * Capabilities marquee (3D Hall Architect) and staggered editorial pillars.
+ */
+export function computeCapabilitiesMotion(rawProgress, blockCount = 4) {
+  const p = clamp01(rawProgress);
+  const marqueeT = smoothstep(0.0, 0.52, p);
+  const count = Math.max(1, Number(blockCount) || 4);
+
+  const blocks = [];
+  for (let i = 0; i < count; i++) {
+    const start = 0.24 + i * 0.1;
+    const end = Math.min(0.98, start + 0.34);
+    const t = smoothstep(start, end, p);
+    blocks.push({
+      index: i,
+      y: Number(lerp(36, 0, t).toFixed(2)),
+      scale: Number(lerp(0.955, 1, t).toFixed(4)),
+      opacity: Number(lerp(0.18, 1, t).toFixed(3)),
+    });
+  }
+
+  return {
+    progress: p,
+    marqueeRotateX: Number(lerp(7.5, 0, marqueeT).toFixed(2)),
+    marqueeRotateY: Number(lerp(5.2, 0, marqueeT).toFixed(2)),
+    marqueeScale: Number(lerp(0.94, 1, marqueeT).toFixed(4)),
+    marqueeY: Number(lerp(34, 0, marqueeT).toFixed(2)),
+    copyParallaxY: Number(lerp(22, -6, p).toFixed(2)),
+    visualParallaxY: Number(lerp(-18, 8, p).toFixed(2)),
+    blocks,
+  };
+}
+
+/**
+ * Computes a clean, bounded percentage focus reticle box around a Product Explorer
+ * hotspot pin so highlighted interface components stand out without blocking labels.
+ */
+export function computeHotspotFocusBox(hotspot) {
+  const cx = Number.isFinite(Number(hotspot?.x)) ? Number(hotspot.x) : 50;
+  const cy = Number.isFinite(Number(hotspot?.y)) ? Number(hotspot.y) : 50;
+  const w = 26;
+  const h = 24;
+  const x = Math.max(2, Math.min(100 - w - 2, cx - w / 2));
+  const y = Math.max(3, Math.min(100 - h - 3, cy - h / 2));
+  return {
+    x: Number(x.toFixed(1)),
+    y: Number(y.toFixed(1)),
+    w,
+    h,
+  };
+}
+
+

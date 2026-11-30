@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>مترو گیم | مدیریت حرفه‌ای، فراتر از یک گیم‌نت</title>
-  <meta name="description" content="تمام ابزارهای مدیریت مجموعه، کنترل تجهیزات، طراح سه‌بعدی سالن، گزارش‌های مالی و شبکه رقابت بین گیم‌نت‌ها؛ در یک پلتفرم قدرتمند برای مدیران گیم‌نت.">
-  <meta property="og:title" content="مترو گیم | مدیریت حرفه‌ای، فراتر از یک گیم‌نت">
-  <meta property="og:description" content="تمام ابزارهای مدیریت مجموعه، کنترل تجهیزات، طراح سه‌بعدی سالن، گزارش‌های مالی و شبکه رقابت بین گیم‌نت‌ها؛ در یک پلتفرم قدرتمند.">
+  <title>مترو گیم | گیم‌نتت رو حرفه‌ای‌تر از همیشه مدیریت کن</title>
+  <meta name="description" content="کنترل میزها، کنسول‌ها، فروش بوفه، مشتریان، گزارش‌های مالی و شبکه رقابت بین گیم‌نت‌ها؛ همه در یک پلتفرم یکپارچه مدیریت گیم‌نت.">
+  <meta property="og:title" content="مترو گیم | گیم‌نتت رو حرفه‌ای‌تر از همیشه مدیریت کن">
+  <meta property="og:description" content="کنترل میزها، کنسول‌ها، فروش بوفه، مشتریان، گزارش‌های مالی و شبکه رقابت بین گیم‌نت‌ها؛ همه در یک پلتفرم یکپارچه.">
   <link rel="shortcut icon" href="assets/images/landing/metrogame-emblem.jpg" type="image/jpeg">
   <link rel="preload" as="image" href="assets/images/landing/preview-overview-dark.jpg" fetchpriority="high">
 
@@ -27,16 +27,19 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="assets/css/landing.css?v=20261128-11">
+  <link rel="stylesheet" href="assets/css/landing.css?v=20261129-17">
 </head>
 <body class="gd-landing">
-  <!-- Restrained Atmospheric Glass Canvas -->
-  <div class="gd-ambient-canvas" id="gdAmbientCanvas" aria-hidden="true">
+  <!-- Dynamic Scroll-Linked Atmospheric Glass Canvas (GPU-Composited Orbs + Mesh) -->
+  <div class="gd-ambient-canvas" aria-hidden="true">
+    <div class="gd-ambient-orb is-orb-1" id="gdAmbientOrb1"></div>
+    <div class="gd-ambient-orb is-orb-2" id="gdAmbientOrb2"></div>
+    <div class="gd-ambient-orb is-orb-3" id="gdAmbientOrb3"></div>
     <div class="gd-ambient-mesh" id="gdAmbientMesh"></div>
   </div>
 
   <!-- =====================================================================
-       TOP NAVIGATION BAR (3-Zone Contract + Scroll Progress Rail)
+       TOP NAVIGATION BAR (Strict 3-Zone Contract + Scroll Progress Rail)
        ===================================================================== -->
   <header class="gd-header" id="gdHeader">
     <div class="gd-container gd-header-inner">
@@ -45,12 +48,13 @@
         <span>مترو گیم</span>
       </a>
 
-      <nav class="gd-nav" aria-label="ناوبری صفحه فرود">
-        <a href="#scene-reveal" class="gd-nav-link is-active" data-nav-target="scene-reveal">نمای کلی</a>
-        <a href="#scene-software" class="gd-nav-link" data-nav-target="scene-software">داخل نرم‌افزار</a>
-        <a href="#scene-exhibition" class="gd-nav-link" data-nav-target="scene-exhibition">گالری امکانات</a>
-        <a href="#scene-tournaments" class="gd-nav-link" data-nav-target="scene-tournaments">شبکه تورنومنت</a>
+      <nav class="gd-nav" id="gdMainNav" aria-label="ناوبری صفحه فرود">
+        <a href="#problem-solution" class="gd-nav-link" data-nav-target="problem-solution">چرا مترو گیم</a>
+        <a href="#product-explorer" class="gd-nav-link" data-nav-target="product-explorer">محیط نرم‌افزار</a>
+        <a href="#capabilities" class="gd-nav-link" data-nav-target="capabilities">امکانات</a>
+        <a href="#tournament-network" class="gd-nav-link" data-nav-target="tournament-network">شبکه تورنومنت</a>
         <a href="#pricing" class="gd-nav-link" data-nav-target="pricing">پلن‌ها</a>
+        <span class="gd-nav-indicator" id="gdNavIndicator" aria-hidden="true"></span>
       </nav>
 
       <div class="gd-header-actions">
@@ -97,11 +101,11 @@
   <!-- Mobile Navigation Drawer -->
   <div class="gd-mobile-drawer" id="gdMobileDrawer" aria-hidden="true">
     <nav class="gd-mobile-links" aria-label="ناوبری موبایل">
-      <a href="#scene-reveal" data-mobile-link>نمای کلی و پیش‌نمایش زنده</a>
-      <a href="#scene-software" data-mobile-link>کاوش داخل نرم‌افزار</a>
-      <a href="#scene-exhibition" data-mobile-link>گالری امکانات و طراح سه‌بعدی</a>
-      <a href="#scene-tournaments" data-mobile-link>شبکه تورنومنت و رتبه‌بندی</a>
-      <a href="#pricing" data-mobile-link>پلن‌های اشتراک</a>
+      <a href="#problem-solution" data-mobile-link>چرا مترو گیم</a>
+      <a href="#product-explorer" data-mobile-link>کاوش محیط نرم‌افزار</a>
+      <a href="#capabilities" data-mobile-link>امکانات کلیدی و طراح سه‌بعدی</a>
+      <a href="#tournament-network" data-mobile-link>شبکه تورنومنت بین گیم‌نت‌ها</a>
+      <a href="#pricing" data-mobile-link>پلن‌های اشتراک و مقایسه</a>
       <a href="#faq" data-mobile-link>سوالات متداول</a>
     </nav>
     <div class="gd-mobile-actions">
@@ -112,37 +116,27 @@
 
   <main>
     <!-- ===================================================================
-         SCENE ONE — THE DASHBOARD REVEAL (#scene-reveal)
-         Pinned 100vh stage: 0-25% kinetic split, 25-65% frontal rotation &
-         scale, 65-100% near-fullscreen showcase handoff into Scene Two.
+         ACT 1 — ART-DIRECTED HERO & CENTERPIECE SOFTWARE REVEAL (#hero)
          =================================================================== -->
-    <section class="gd-scene-runway gd-scene-reveal-runway" id="scene-reveal" data-scene="reveal">
-      <div class="gd-scene-sticky gd-reveal-sticky" id="gdRevealSticky">
-        <div class="gd-reveal-atmosphere" aria-hidden="true">
-          <div class="gd-reveal-beam" id="gdRevealBeam"></div>
-          <div class="gd-reveal-grid"></div>
-        </div>
+    <section class="gd-hero" id="hero" data-section="hero">
+      <div class="gd-hero-sticky" id="gdHeroSticky">
+        <div class="gd-hero-spotlight" id="gdHeroSpotlight" aria-hidden="true"></div>
 
-        <div class="gd-container gd-reveal-layout">
-          <!-- Kinetic Split-Line Headline & Actions (0-25% Choreography) -->
-          <div class="gd-reveal-copy" id="gdRevealCopy">
+        <div class="gd-container gd-hero-shell">
+          <div class="gd-hero-copy" id="gdHeroCopy">
             <div class="gd-hero-kicker">
-              <strong>پلتفرم جامع مدیریت گیم‌نت</strong>
+              <strong>مترو گیم</strong>
               <span class="gd-sep" aria-hidden="true">·</span>
-              <span>طراحی‌شده برای مدیران باشگاه‌های بازی، بیلیارد و مراکز تفریحی</span>
+              <span>پلتفرم یکپارچه مدیریت گیم‌نت، بیلیارد و مراکز تفریحی</span>
             </div>
 
-            <h1 class="gd-kinetic-title" aria-label="مدیریت حرفه‌ای، فراتر از یک گیم‌نت">
-              <span class="gd-kinetic-mask">
-                <span class="gd-kinetic-line" id="gdHeroLine1">مدیریت حرفه‌ای،</span>
-              </span>
-              <span class="gd-kinetic-mask">
-                <span class="gd-kinetic-line is-accent" id="gdHeroLine2">فراتر از یک گیم‌نت</span>
-              </span>
+            <h1 class="gd-hero-title" id="gdHeroTitle">
+              <span class="gd-hero-line" id="gdHeroLine1">گیم‌نتت رو حرفه‌ای‌تر</span>
+              <span class="gd-hero-line" id="gdHeroLine2">از همیشه مدیریت کن</span>
             </h1>
 
             <p class="gd-hero-lead">
-              تمام ابزارهای مدیریت مجموعه، کنترل تجهیزات، طراح سه‌بعدی سالن، گزارش‌های مالی و شبکه رقابت بین گیم‌نت‌ها؛ در یک محیط یکپارچه و دقیق.
+              کنترل میزها، کنسول‌ها، فروش بوفه، مشتریان و گزارش‌های مالی؛ همه در یک پلتفرم یکپارچه.
             </p>
 
             <div class="gd-hero-cta">
@@ -152,344 +146,671 @@
                   <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
                 </svg>
               </a>
-              <a href="#scene-software" class="gd-btn gd-btn-secondary gd-btn-lg">
-                <span>ورود به محیط نرم‌افزار</span>
+              <a href="#product-explorer" class="gd-btn gd-btn-secondary gd-btn-lg">
+                <span>تجربه محیط نرم‌افزار</span>
               </a>
             </div>
-
-            <div class="gd-scroll-cue" id="gdScrollCue" aria-hidden="true">
-              <span class="gd-scroll-cue-line"></span>
-              <span>اسکرول کنید برای ورود به محیط نرم‌افزار</span>
-              <span class="gd-scroll-cue-line"></span>
-            </div>
           </div>
 
-          <!-- Perspective-Transforming Real Dashboard Showcase -->
-          <div class="gd-reveal-stage-wrap" id="gdRevealStageWrap">
-            <div class="gd-reveal-stage" id="gdRevealStage">
-              <div class="gd-stage-chrome" id="gdRevealChrome">
-                <div class="gd-stage-tabs" role="tablist" aria-label="پیش‌نمایش بخش‌های داشبورد">
-                  <button type="button" class="gd-stage-tab is-active" role="tab" aria-selected="true" data-hero-tab="overview">پیشخوان مدیریت</button>
-                  <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="tables">میزها و تایمر زنده</button>
-                  <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="studio3d">طراحی سه‌بعدی سالن</button>
-                  <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="tournaments">شبکه تورنومنت</button>
+          <!-- Art-Directed Layered Dashboard Presentation -->
+          <div class="gd-hero-stage-outer" id="gdHeroStageOuter">
+            <div class="gd-hero-backplate" id="gdHeroBackplate" aria-hidden="true"></div>
+
+            <div class="gd-hero-stage" id="gdHeroStage">
+              <div class="gd-stage-rim" id="gdHeroRim" aria-hidden="true"></div>
+              <div class="gd-stage-chrome">
+              <div class="gd-stage-tabs gd-seg-group" role="tablist" aria-label="پیش‌نمایش بخش‌های داشبورد مترو گیم">
+                <span class="gd-seg-indicator" aria-hidden="true"></span>
+                <button type="button" class="gd-stage-tab is-active" role="tab" aria-selected="true" data-hero-tab="overview">پیشخوان مدیریت</button>
+                <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="tables">میزها و تایمر زنده</button>
+                <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="studio3d">طراحی سه‌بعدی سالن</button>
+                <button type="button" class="gd-stage-tab" role="tab" aria-selected="false" data-hero-tab="tournaments">شبکه تورنومنت</button>
+              </div>
+
+              <div class="gd-chrome-meta">
+                <span class="gd-chrome-url gd-ltr" id="gdHeroRoute">app.metrogame.ir / dashboard</span>
+                <div class="gd-chrome-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
                 </div>
-
-                <div class="gd-chrome-meta">
-                  <span class="gd-chrome-url gd-ltr" id="gdHeroRoute">app.metrogame.ir / dashboard</span>
-                  <div class="gd-chrome-dots" aria-hidden="true">
-                    <span></span><span></span><span></span>
-                  </div>
-                </div>
               </div>
+            </div>
 
-              <div class="gd-stage-viewport">
-                <img
-                  id="gdHeroPreviewImg"
-                  class="gd-stage-img"
-                  src="assets/images/landing/preview-overview-dark.jpg"
-                  alt="پیش‌نمایش پیشخوان اصلی پنل مدیریت گیم‌نت مترو گیم"
-                  width="1280"
-                  height="800"
-                  fetchpriority="high"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                >
-                <div class="gd-stage-glint" aria-hidden="true"></div>
-              </div>
+            <div class="gd-stage-viewport">
+              <img
+                id="gdHeroPreviewImg"
+                class="gd-stage-img"
+                src="assets/images/landing/preview-overview-dark.jpg"
+                alt="پیش‌نمایش پیشخوان اصلی پنل مدیریت گیم‌نت مترو گیم"
+                width="1280"
+                height="800"
+                fetchpriority="high"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              >
+              <div class="gd-stage-glint" aria-hidden="true"></div>
+            </div>
 
-              <div class="gd-stage-footer" id="gdRevealFooter">
-                <span id="gdHeroCaption">نمای یکپارچه وضعیت سالن، میزهای فعال و شاخص‌های روزانه</span>
-                <a href="/" class="gd-stage-footer-link">
-                  <span>ورود مستقیم به پنل زنده</span>
-                  <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
-                  </svg>
-                </a>
-              </div>
+            <div class="gd-stage-footer">
+              <span id="gdHeroCaption">نمای یکپارچه وضعیت سالن، میزهای فعال و شاخص‌های روزانه</span>
+              <a href="/" class="gd-stage-footer-link">
+                <span>ورود مستقیم به پنل زنده</span>
+                <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
+                </svg>
+              </a>
             </div>
           </div>
         </div>
+
+        <!-- Quiet Operational Scope Anchor -->
+        <div class="gd-hero-scope-strip" id="gdHeroScope" aria-label="بخش‌های تحت پوشش نرم‌افزار">
+          <span>PS4، PS5 و سیستم‌های PC</span>
+          <span class="gd-sep" aria-hidden="true">·</span>
+          <span>میزهای بیلیارد و فوتبال‌دستی</span>
+          <span class="gd-sep" aria-hidden="true">·</span>
+          <span>بوفه و حسابرسی شیفت</span>
+          <span class="gd-sep" aria-hidden="true">·</span>
+          <span>طراح سه‌بعدی سالن</span>
+          <span class="gd-sep" aria-hidden="true">·</span>
+          <span>شبکه تورنومنت بین گیم‌نت‌ها</span>
+        </div>
+      </div>
       </div>
     </section>
 
     <!-- ===================================================================
-         SCENE TWO — CURATED PRODUCT SHOWCASE (#scene-software)
-         Balanced side-by-side editorial layout: compact explanatory rail on
-         the right + unobstructed 16:10 dashboard preview on the left.
+         ACT 2 — PROBLEM TO SOLUTION STORY + INTERACTIVE BEFORE/AFTER SLIDER
          =================================================================== -->
-    <section class="gd-scene-runway gd-scene-software-runway" id="scene-software" data-scene="software">
-      <div class="gd-scene-sticky gd-software-sticky" id="gdSoftwareSticky">
-        <div class="gd-container gd-software-shell">
-          <div class="gd-software-topbar">
-            <div class="gd-software-heading-group">
-              <span class="gd-eyebrow">کاوش درون نرم‌افزار</span>
-              <h2 class="gd-scene-title">پنج ستون اجرایی در یک نمای زنده و یکپارچه</h2>
-            </div>
-
-            <div class="gd-software-stepper" id="gdSoftwareStepper" role="tablist" aria-label="مراحل کاوش داخل نرم‌افزار">
-              <!-- Populated from SOFTWARE_TOUR_STOPS -->
-            </div>
-          </div>
-
-          <!-- Curated 2-Column Editorial Showcase (Zero Overlay Blocking the UI) -->
-          <div class="gd-software-canvas">
-            <aside class="gd-software-callout" id="gdSoftwareCallout" aria-live="polite">
-              <div class="gd-callout-meta">
-                <span class="gd-software-counter gd-tabular" id="gdSoftwareCounter">۰۱ / ۰۵</span>
-                <span class="gd-sep" aria-hidden="true">·</span>
-                <span class="gd-callout-kicker" id="gdSoftwareCalloutKicker">کنترل زنده سالن</span>
-              </div>
-              <h3 class="gd-callout-title" id="gdSoftwareCalloutTitle">مدیریت دقیق ایستگاه‌ها، کنسول‌های PS4/PS5 و سیستم‌های PC</h3>
-              <p class="gd-callout-desc" id="gdSoftwareCalloutDesc">
-                وضعیت هر میز، تایمر زنده، تغییر تعداد دسته‌ها در میانه سشن و نرخ اختصاصی هر نسل دستگاه به‌صورت یکپارچه و بدون خطا ثبت می‌شود.
-              </p>
-              <ul class="gd-callout-bullets" id="gdSoftwareCalloutBullets"></ul>
-            </aside>
-
-            <div class="gd-software-frame" id="gdSoftwareFrame">
-              <div class="gd-software-frame-bar">
-                <span class="gd-software-active-label" id="gdSoftwareActiveLabel">ایستگاه‌ها و کنسول‌ها</span>
-                <div class="gd-chrome-meta">
-                  <span class="gd-chrome-url gd-ltr" id="gdSoftwareRoute">app.metrogame.ir / tables</span>
-                  <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                </div>
-              </div>
-
-              <div class="gd-software-viewport" id="gdSoftwareViewport">
-                <div class="gd-software-camera" id="gdSoftwareCamera">
-                  <!-- 5 unobstructed 16:10 real dashboard screenshots populated from SOFTWARE_TOUR_STOPS -->
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ===================================================================
-         SUPPORTING CURATED FEATURE GALLERY (#scene-exhibition)
-         Lightweight normal-flow interactive tabbed spotlight (zero pinning).
-         =================================================================== -->
-    <section class="gd-section gd-exhibition-section" id="scene-exhibition" data-scene="exhibition">
+    <section class="gd-section gd-section-alt" id="problem-solution" data-section="problem-solution">
       <div class="gd-container">
-        <div class="gd-exhibition-header gd-reveal">
+        <div class="gd-section-split-head gd-reveal">
           <div>
-            <span class="gd-eyebrow">گالری امکانات</span>
-            <h2 class="gd-section-title">جزئیات مهندسی‌شده برای مدیریت بدون وقفه</h2>
+            <span class="gd-eyebrow">چالش روزمره مدیران گیم‌نت</span>
+            <h2 class="gd-section-title">از مدیریت پراکنده به یک پیشخوان منظم و شفاف</h2>
+            <p class="gd-section-desc">
+              وقتی ساعت میزها، سفارش بوفه، اعتبار مشتریان و گزارش پایان روز در چند ابزار یا یادداشت جداگانه ثبت می‌شوند، کنترل سالن در ساعات شلوغ دشوار می‌شود. اسلایدر زیر را بکشید و تفاوت را ببینید.
+            </p>
           </div>
 
-          <div class="gd-exhibition-nav" id="gdExhibitionTabs" role="tablist" aria-label="انتخاب قابلیت برای مشاهده جزئیات">
-            <!-- Populated from HORIZONTAL_EXHIBITION_PANELS -->
+          <div class="gd-ba-modes gd-seg-group" role="tablist" aria-label="حالت نمایش مقایسه قبل و بعد">
+            <span class="gd-seg-indicator" aria-hidden="true"></span>
+            <button type="button" class="gd-ba-mode-btn is-active" role="tab" aria-selected="true" data-ba-mode="split">مقایسه کشویی</button>
+            <button type="button" class="gd-ba-mode-btn" role="tab" aria-selected="false" data-ba-mode="before">قبل (پراکنده)</button>
+            <button type="button" class="gd-ba-mode-btn" role="tab" aria-selected="false" data-ba-mode="after">بعد (مترو گیم)</button>
           </div>
         </div>
 
-        <div class="gd-exhibition-stage gd-reveal" id="gdExhibitionStage">
-          <!-- Curated active feature panel populated cleanly in JS -->
+        <!-- Interactive Before / After Comparison Studio -->
+        <div class="gd-ba-studio-wrap">
+        <div class="gd-ba-studio" id="gdBaStudio" style="--ba-split: 50%;">
+          <div class="gd-ba-topbar">
+            <span class="gd-ba-side-tag is-after">بعد · یکپارچه در مترو گیم</span>
+            <span class="gd-ba-topbar-hint">اسلایدر وسط را بکشید</span>
+            <span class="gd-ba-side-tag is-before">قبل · یادداشت‌ها و ابزارهای جداگانه</span>
+          </div>
+
+          <div class="gd-ba-viewport" id="gdBaViewport">
+            <!-- AFTER LAYER (Full Unified Real مترو گیم Dashboard) -->
+            <div class="gd-ba-layer gd-ba-after" aria-label="نمای پس از استفاده از مترو گیم">
+              <img
+                id="gdBaAfterImg"
+                class="gd-ba-after-img"
+                src="assets/images/landing/preview-overview-dark.jpg"
+                alt="مدیریت یکپارچه سالن، میزها، بوفه و درآمد در پیشخوان مترو گیم"
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              >
+            </div>
+
+            <!-- BEFORE LAYER (Conceptual Fragmented Management Desk — Clipped by Split) -->
+            <div class="gd-ba-layer gd-ba-before" id="gdBaBeforeLayer" aria-label="نمای مدیریت پراکنده پیش از مترو گیم">
+              <div class="gd-chaos-board">
+                <div class="gd-chaos-card is-note-1">
+                  <div class="gd-chaos-head">
+                    <span>برگه زمان میزها</span>
+                    <span class="gd-chaos-tag">یادداشت دستی</span>
+                  </div>
+                  <ul class="gd-chaos-lines">
+                    <li>میز ۳ (PS5) — شروع ۱۴:۲۰ · دو دسته ← ساعت ۱۵:۰۰ شد چهار دسته؟</li>
+                    <li>میز ۶ (PC) — تمدید ۳۰ دقیقه · پرداخت نشده</li>
+                    <li>میز بیلیارد ۱ — یادآوری زمان پایان روی موبایل</li>
+                  </ul>
+                </div>
+
+                <div class="gd-chaos-card is-note-2">
+                  <div class="gd-chaos-head">
+                    <span>لیست فروش بوفه</span>
+                    <span class="gd-chaos-tag">جدای از فاکتور</span>
+                  </div>
+                  <ul class="gd-chaos-lines">
+                    <li>۲ عدد نوشابه + چیپس — مربوط به میز ۳ یا ۴؟</li>
+                    <li>۳ عدد قهوه — جمع دستی هنگام تسویه</li>
+                    <li>موجودی باقی‌مانده مشخص نیست</li>
+                  </ul>
+                </div>
+
+                <div class="gd-chaos-card is-note-3">
+                  <div class="gd-chaos-head">
+                    <span>دفترچه حساب مشتریان</span>
+                    <span class="gd-chaos-tag">پرونده کاغذی</span>
+                  </div>
+                  <ul class="gd-chaos-lines">
+                    <li>آقای رضایی — مانده اعتبار هفته گذشته چقدر بود؟</li>
+                    <li>بدهی سشن قبلی در صفحه دیگر نوشته شده</li>
+                    <li>نبود تخفیف خودکار برای مشتریان ثابت</li>
+                  </ul>
+                </div>
+
+                <div class="gd-chaos-card is-note-4">
+                  <div class="gd-chaos-head">
+                    <span>حسابرسی پایان شیفت</span>
+                    <span class="gd-chaos-tag">تطبیق دستی</span>
+                  </div>
+                  <ul class="gd-chaos-lines">
+                    <li>جمع رسید کارت‌خوان + نقدی + نسیه با ماشین‌حساب</li>
+                    <li>سهم فروش بوفه از درآمد بازی تفکیک نشده</li>
+                    <li>تحویل شیفت بعدی همراه با ابهام مالی</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Divider Handle -->
+            <div class="gd-ba-divider" id="gdBaDivider" aria-hidden="true">
+              <div class="gd-ba-handle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 7l-5 5 5 5M15 7l5 5-5 5"></path>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Accessible Range Overlay (Mouse, Touch & Keyboard Arrows) -->
+            <input
+              type="range"
+              id="gdBaRange"
+              class="gd-ba-range"
+              min="8"
+              max="92"
+              value="50"
+              aria-label="اسلایدر مقایسه مدیریت پراکنده با مترو گیم"
+            >
+          </div>
+
+          <div class="gd-ba-caption-bar">
+            <span>برای مقایسه، دستگیره وسط را به چپ یا راست بکشید</span>
+            <span class="gd-ba-caption-meta">نمای «بعد» تصویر واقعی پنل مترو گیم است</span>
+          </div>
         </div>
-      </div>
-    </section>
+        </div>
 
-    <!-- ===================================================================
-         SCENE THREE — TOURNAMENT NETWORK HIGHLIGHT (#scene-tournaments)
-         Focused, compact scroll-linked sequence: Club -> H2H -> Bracket -> Leaderboard.
-         =================================================================== -->
-    <section class="gd-scene-runway gd-scene-arena-runway" id="scene-tournaments" data-scene="tournaments">
-      <div class="gd-scene-sticky gd-arena-sticky" id="gdArenaSticky">
-        <div class="gd-arena-grid-bg" aria-hidden="true"></div>
-
-        <div class="gd-container gd-arena-shell">
-          <!-- Stage Header + Slim Progress Strip + Discipline Tabs -->
-          <div class="gd-arena-top">
-            <div class="gd-arena-title-row">
-              <div>
-                <span class="gd-eyebrow">شبکه رقابت بین گیم‌نت‌ها</span>
-                <h2 class="gd-scene-title">از یک گیم‌نت مستقل تا قهرمانی در شبکه باشگاه‌ها</h2>
-              </div>
-
-              <div class="gd-arena-controls">
-                <div class="gd-discipline-bar" role="tablist" aria-label="انتخاب رشته رقابتی">
-                  <button type="button" class="gd-discipline-btn is-active" role="tab" aria-selected="true" data-discipline="video">بازی‌های ویدیویی</button>
-                  <button type="button" class="gd-discipline-btn" role="tab" aria-selected="false" data-discipline="billiards">بیلیارد</button>
-                  <button type="button" class="gd-discipline-btn" role="tab" aria-selected="false" data-discipline="foosball">فوتبال‌دستی</button>
-                </div>
-                <span class="gd-discipline-sub" id="gdDisciplineSubtitle">EA Sports FC · Counter-Strike 2 · Tekken · Valorant</span>
-              </div>
-            </div>
-
-            <ol class="gd-arena-beats" id="gdArenaBeats" aria-label="مراحل تحول رقابت بین گیم‌نت‌ها">
-              <li class="gd-arena-beat is-active" data-beat-idx="0">
-                <span class="gd-arena-beat-num">۰۱</span>
-                <span>معرفی باشگاه</span>
-              </li>
-              <li class="gd-arena-beat" data-beat-idx="1">
-                <span class="gd-arena-beat-num">۰۲</span>
-                <span>چالش مستقیم VS</span>
-              </li>
-              <li class="gd-arena-beat" data-beat-idx="2">
-                <span class="gd-arena-beat-num">۰۳</span>
-                <span>جدول حذفی زنده</span>
-              </li>
-              <li class="gd-arena-beat" data-beat-idx="3">
-                <span class="gd-arena-beat-num">۰۴</span>
-                <span>قهرمانی و رتبه‌بندی</span>
-              </li>
-            </ol>
-          </div>
-
-          <!-- Single Continuous Transformation Arena Canvas -->
-          <div class="gd-arena-canvas" id="gdArenaCanvas">
-            <!-- Phase 1 -> 2: Centered Card Splitting into Head-to-Head Matchup -->
-            <div class="gd-h2h-stage" id="gdH2hStage">
-              <div class="gd-h2h-grid">
-                <div class="gd-club-card is-home" id="gdClubACard">
-                  <div class="gd-club-top">
-                    <div class="gd-club-monogram gd-ltr" id="gdClubAMono">MG</div>
-                    <div>
-                      <div class="gd-club-name" id="gdClubAName">مترو گیم</div>
-                      <div class="gd-club-city" id="gdClubACity">تهران</div>
-                    </div>
-                  </div>
-                  <div class="gd-club-roster" id="gdClubARoster">تیم منتخب پنج‌نفره · رتبه ۱ جدول</div>
-                  <div class="gd-club-record gd-tabular" id="gdClubARecord">۲۴ برد · ۵ باخت</div>
-                </div>
-
-                <div class="gd-vs-hub" id="gdVsHub" aria-hidden="true">
-                  <svg class="gd-vs-lines" viewBox="0 0 146 82" fill="none">
-                    <path class="gd-vs-path" id="gdVsPathLeft" d="M2 41 H43" />
-                    <path class="gd-vs-path" id="gdVsPathRight" d="M144 41 H103" />
-                  </svg>
-                  <div class="gd-vs-emblem gd-ltr" id="gdVsEmblem">VS</div>
-                </div>
-
-                <div class="gd-club-card is-challenger" id="gdClubBCard">
-                  <div class="gd-club-top">
-                    <div class="gd-club-monogram gd-ltr" id="gdClubBMono">NA</div>
-                    <div>
-                      <div class="gd-club-name gd-ltr" id="gdClubBName">Nexus Arena</div>
-                      <div class="gd-club-city" id="gdClubBCity">اصفهان</div>
-                    </div>
-                  </div>
-                  <div class="gd-club-roster" id="gdClubBRoster">تیم اول مجموعه · رتبه ۲ جدول</div>
-                  <div class="gd-club-record gd-tabular" id="gdClubBRecord">۲۱ برد · ۷ باخت</div>
-                </div>
-              </div>
-
-              <div class="gd-h2h-meta-strip">
-                <strong id="gdArenaFormat">تورنومنت بین گیم‌نت‌ها · تیمی ۵ نفره</strong>
-                <span class="gd-sep" aria-hidden="true">·</span>
-                <span id="gdArenaMode">آنلاین / حضوری با داوری مدیران</span>
-                <span class="gd-sep" aria-hidden="true">·</span>
-                <span id="gdArenaPrize">جایزه توافقی: شارژ VIP و ساعت بازی رایگان</span>
-              </div>
-            </div>
-
-            <!-- Phase 3 -> 4: Live Knockout Bracket + Champion Highlight + Leaderboard -->
-            <div class="gd-arena-lower" id="gdArenaLower">
-              <div class="gd-arena-panel" id="gdBracketPanel">
-                <div class="gd-panel-head">
-                  <h3 class="gd-panel-title">ساختار جدول حذفی خودکار</h3>
-                  <span class="gd-panel-sub">از پذیرش چالش تا ثبت نتیجه قهرمانی</span>
-                </div>
-
-                <div class="gd-bracket-layout">
-                  <div class="gd-bracket-col">
-                    <div class="gd-bracket-match">
-                      <div class="gd-bracket-row is-winner">
-                        <span id="gdBrS1A">مترو گیم</span>
-                        <span class="gd-bracket-score gd-tabular" id="gdBrS1SA">۲</span>
-                      </div>
-                      <div class="gd-bracket-row">
-                        <span class="gd-ltr" id="gdBrS1B">Vortex Club</span>
-                        <span class="gd-bracket-score gd-tabular" id="gdBrS1SB">۰</span>
-                      </div>
-                    </div>
-
-                    <div class="gd-bracket-match">
-                      <div class="gd-bracket-row is-winner">
-                        <span class="gd-ltr" id="gdBrS2A">Nexus Arena</span>
-                        <span class="gd-bracket-score gd-tabular" id="gdBrS2SA">۲</span>
-                      </div>
-                      <div class="gd-bracket-row">
-                        <span class="gd-ltr" id="gdBrS2B">Pixel Hub</span>
-                        <span class="gd-bracket-score gd-tabular" id="gdBrS2SB">۱</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <svg class="gd-bracket-connector" id="gdBracketConnector" viewBox="0 0 48 146" aria-hidden="true">
-                    <path class="is-accent" d="M48 34 H24 V73 H0" />
-                    <path d="M48 112 H24 V73 H0" />
-                  </svg>
-
-                  <div class="gd-bracket-col">
-                    <div class="gd-bracket-match is-final" id="gdChampionCard">
-                      <div class="gd-champion-kicker">فینال شبکه · قهرمان برتر</div>
-                      <div class="gd-bracket-row is-winner">
-                        <span id="gdBrFinalA">مترو گیم</span>
-                        <span class="gd-bracket-score">رتبه ۱</span>
-                      </div>
-                      <div class="gd-bracket-row">
-                        <span class="gd-ltr" id="gdBrFinalB">Nexus Arena</span>
-                        <span class="gd-bracket-score">فینالیست</span>
-                      </div>
-                      <div class="gd-bracket-final-note" id="gdBrFinalStatus">چالش نهایی · آماده برگزاری</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="gd-arena-panel" id="gdLeaderboardPanel">
-                <div class="gd-panel-head">
-                  <h3 class="gd-panel-title">رتبه‌بندی گیم‌نت‌ها</h3>
-                  <a href="/tournaments.html" class="gd-panel-link">مشاهده در پنل ←</a>
-                </div>
-
-                <table class="gd-lb-table">
-                  <thead>
-                    <tr>
-                      <th>رتبه و مجموعه</th>
-                      <th>امتیاز</th>
-                      <th>برد / باخت</th>
-                      <th>نرخ برد</th>
-                    </tr>
-                  </thead>
-                  <tbody id="gdLeaderboardBody">
-                    <!-- Populated from active discipline -->
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+        <!-- 4-Row Problem -> Solution Ledger (Hairline Editorial Rows, Not Generic Cards) -->
+        <div class="gd-ps-ledger gd-reveal" id="gdPsLedger">
+          <!-- Populated from PROBLEM_SOLUTION_ITEMS -->
         </div>
       </div>
     </section>
 
     <!-- ===================================================================
-         PRICING & SUBSCRIPTION COMPARISON (#pricing)
-         Clean, stationary, immediately readable 4-tier grid + inspector.
+         ACT 3 — INTERACTIVE PRODUCT EXPLORER (IMAGE-DRIVEN SHOWCASE)
+         Full-Scale Natural Aspect Screenshots + Compact Adjacent Navigation + Detail Zoom
          =================================================================== -->
-    <section class="gd-section gd-pricing-scene" id="pricing" data-scene="pricing">
-      <div class="gd-container">
-        <div class="gd-section-header is-centered gd-reveal">
-          <span class="gd-eyebrow">پلن‌های اشتراک</span>
-          <h2 class="gd-section-title">چهار سطح اشتراک، متناسب با ابعاد و اهداف مجموعه شما</h2>
+    <section class="gd-section gd-explorer-section" id="product-explorer" data-section="product-explorer">
+      <div class="gd-container gd-explorer-wide">
+        <div class="gd-section-header gd-explorer-header gd-reveal">
+          <span class="gd-eyebrow">کاوش تعاملی محیط نرم‌افزار</span>
+          <h2 class="gd-section-title">هر بخش از پنل را پیش از خرید از نزدیک بررسی کنید</h2>
           <p class="gd-section-desc">
-            تعرفه و شرایط هر پلن بر اساس تعداد تجهیزات و ساختار باشگاه شما در جلسه مشاوره نهایی می‌شود؛ بدون هزینه‌های پنهان و بدون پیچیدگی.
+            از منوی کناری یا با اسکرول، شش بخش اصلی مترو گیم را بررسی کنید. برای مشاهده جزئیات با بزرگ‌نمایی دقیق‌تر، روی تصویر پنل کلیک کنید.
           </p>
         </div>
 
-        <div class="gd-pricing-stage gd-reveal" id="gdPricingStage">
-          <div class="gd-pricing-grid" id="gdPricingGrid">
-            <!-- Rendered from pure SUBSCRIPTION_TIERS source of truth -->
+        <div class="gd-explorer-runway" id="gdExplorerRunway">
+          <div class="gd-explorer-sticky" id="gdExplorerSticky">
+            <div class="gd-explorer-workbench" id="gdExplorerWorkbench">
+              <!-- Right Compact Feature Navigation Rail (Secondary to Preview) -->
+              <div class="gd-explorer-rail-wrap">
+                <div class="gd-explorer-progress-track" aria-hidden="true">
+                  <div class="gd-explorer-progress-fill" id="gdExplorerProgressFill"></div>
+                </div>
+                <div class="gd-explorer-nav" id="gdExplorerNav" role="tablist" aria-label="انتخاب بخش نرم‌افزار برای بررسی">
+                  <span class="gd-ex-nav-indicator" id="gdExNavIndicator" aria-hidden="true"></span>
+                  <!-- Populated from PRODUCT_EXPLORER_MODULES with inline active description -->
+                </div>
+              </div>
+
+              <!-- Tablet / Mobile Compact Active Module Summary (Hidden on Desktop where inline nav shows it) -->
+              <div class="gd-ex-compact-summary" id="gdExCompactSummary" aria-live="polite">
+                <p id="gdExCompactDesc"></p>
+              </div>
+
+              <!-- Left Dominant Image-Driven Software Preview (Adapts to Natural 16:10 Dimensions) -->
+              <div class="gd-explorer-stage">
+                <div class="gd-explorer-frame" id="gdExplorerFrame">
+                  <div class="gd-explorer-frame-bar">
+                    <div class="gd-explorer-frame-title">
+                      <span class="gd-explorer-step-num gd-tabular" id="gdExActiveNum">۰۱</span>
+                      <strong id="gdExActiveLabel">ایستگاه‌ها و کنسول‌ها</strong>
+                    </div>
+                    <div class="gd-chrome-meta">
+                      <button type="button" class="gd-ex-zoom-btn" id="gdExZoomBtn" aria-label="بزرگ‌نمایی و بررسی جزئیات تصویر">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="9" cy="9" r="5.5"></circle>
+                          <path d="M13.2 13.2 17 17M9 6.5v5M6.5 9h5"></path>
+                        </svg>
+                        <span>بزرگ‌نمایی</span>
+                      </button>
+                      <span class="gd-chrome-url gd-ltr" id="gdExRoute">app.metrogame.ir / consoles</span>
+                      <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                    </div>
+                  </div>
+
+                  <div class="gd-explorer-viewport" id="gdExViewport">
+                    <!-- Natural-aspect sizer image drives exact viewport height (width: 100%, height: auto, ZERO side gutters) -->
+                    <img
+                      id="gdExSizer"
+                      class="gd-ex-sizer"
+                      src="assets/images/landing/preview-console-dark.jpg"
+                      alt=""
+                      width="1280"
+                      height="800"
+                      aria-hidden="true"
+                    >
+                    <!-- GPU-Composited Stacked Screenshot Layers -->
+                    <div class="gd-explorer-camera" id="gdExCamera">
+                      <div class="gd-explorer-layers" id="gdExLayers">
+                        <!-- Rendered from PRODUCT_EXPLORER_MODULES -->
+                      </div>
+                    </div>
+                    <!-- Optical Sweep Beam during Scroll Transitions -->
+                    <div class="gd-ex-sweep-beam" id="gdExSweepBeam" aria-hidden="true"></div>
+                    <!-- Subtle hover-only click target for opening enlarged detail preview -->
+                    <button
+                      type="button"
+                      class="gd-ex-viewport-trigger"
+                      id="gdExViewportTrigger"
+                      aria-label="باز کردن نمای بزرگ‌تر و بررسی جزئیات بخش فعال"
+                    >
+                      <span class="gd-ex-hover-cue">برای بزرگ‌نمایی کلیک کنید</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Interactive Selected-Plan Capability Inspector + Comparison Matrix -->
+        <!-- Contextual Decision Strip after Product Exploration -->
+        <div class="gd-inline-cta gd-reveal">
+          <div>
+            <strong>می‌خواهید همین محیط را به‌صورت زنده امتحان کنید؟</strong>
+            <span>نسخه فعال پنل مدیریت مترو گیم آماده بررسی مستقیم شماست.</span>
+          </div>
+          <div class="gd-inline-cta-actions">
+            <a href="/" class="gd-btn gd-btn-primary">
+              <span>ورود به محیط نرم‌افزار</span>
+              <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
+              </svg>
+            </a>
+            <a href="#pricing" class="gd-btn gd-btn-ghost">مقایسه امکانات در پلن‌ها</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ACT 4 — PRACTICAL CAPABILITIES IN VARIED ASYMMETRIC EDITORIAL LAYOUT
+         Marquee 3D Hall Designer + Asymmetric 4-Pillar Architectural Ledger
+         =================================================================== -->
+    <section class="gd-section gd-section-alt" id="capabilities" data-section="capabilities">
+      <div class="gd-container">
+        <div class="gd-section-header gd-reveal">
+          <span class="gd-eyebrow">عمق کاربردی پلتفرم</span>
+          <h2 class="gd-section-title">طراحی‌شده بر اساس واقعیت کار در سالن‌های بازی</h2>
+          <p class="gd-section-desc">
+            هر قابلیت در مترو گیم پاسخ مستقیم به یک نیاز واقعی در اداره روزانه گیم‌نت، سالن بیلیارد یا مجموعه تفریحی چندبخشی است.
+          </p>
+        </div>
+
+        <!-- Marquee Feature Spotlight: 3D Hall Designer (Asymmetric Wide Layout) -->
+        <article class="gd-marquee-feature" id="gdMarqueeCard">
+          <div class="gd-marquee-copy" id="gdMarqueeCopy">
+            <span class="gd-eyebrow">طراحی فضایی و معماری سالن · گیم‌نت من</span>
+            <h3 class="gd-marquee-title">نقشه سه‌بعدی سالن واقعی خود را بسازید و زنده مدیریت کنید</h3>
+            <p class="gd-marquee-lead">
+              چیدمان سالن خود را از صفر با دیوارهای داخلی، اتاق‌های VIP و چند طبقه طراحی کنید. میزهای کنسول، سیستم‌های PC، بیلیارد و فوتبال‌دستی را دقیقاً در جای واقعی خود بچینید تا وضعیت و تایمر زنده بالای هر دستگاه نمایش داده شود.
+            </p>
+            <dl class="gd-marquee-facts">
+              <div>
+                <dt>چه کاری انجام می‌دهد</dt>
+                <dd>ساخت نقشه سه‌بعدی تعاملی سالن با قابلیت دیوارکشی، افزودن طبقه و جانمایی تمام تجهیزات.</dd>
+              </div>
+              <div>
+                <dt>کدام دغدغه را حل می‌کند</dt>
+                <dd>تسلط بصری سریع بر وضعیت سالن‌های بزرگ، اتاق‌های مجزا و مجموعه‌های چندطبقه.</dd>
+              </div>
+              <div>
+                <dt>کمک عملی به مدیر</dt>
+                <dd>همگام‌سازی مستقیم میزهای چیده‌شده با بخش تایمرها بدون نیاز به ثبت دوباره ایستگاه‌ها.</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="gd-marquee-visual gd-tilt-card" id="gdMarqueeVisual">
+            <div class="gd-marquee-chrome">
+              <span class="gd-chrome-url gd-ltr">app.metrogame.ir / gamenet-3d</span>
+              <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            </div>
+            <div class="gd-marquee-img-wrap">
+              <img
+                id="gdStudio3dImg"
+                src="assets/images/landing/preview-3d-dark.jpg"
+                alt="طراح سه‌بعدی سالن گیم‌نت من شامل دیوارکشی، طبقات، کنسول، PC، بیلیارد و فوتبال‌دستی"
+                width="1280"
+                height="800"
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              >
+              <div class="gd-glass-glint" aria-hidden="true"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Asymmetric Architectural Editorial Ledger (Scroll-Linked Staggered Depth) -->
+        <div class="gd-editorial-grid" id="gdEditorialGrid">
+          <article class="gd-editorial-block is-wide">
+            <div class="gd-editorial-num gd-tabular">۰۱</div>
+            <div class="gd-editorial-body">
+              <h3>تعرفه‌گذاری مستقل PS4، PS5، PC و میزهای تفریحی</h3>
+              <p>
+                برای هر نسل کنسول و هر تعداد دسته (تک‌نفره تا چهارنفره)، سیستم‌های PC، اتاق‌های VIP و میزهای بیلیارد و فوتبال‌دستی نرخ اختصاصی تعریف کنید. اگر در میانه سشن تعداد دسته‌ها تغییر کند، محاسبه هزینه به‌صورت خودکار ادامه پیدا می‌کند.
+              </p>
+              <div class="gd-editorial-outcome">
+                <strong>کاربرد عملی:</strong> جلوگیری از خطای محاسبه در تغییر ناگهانی تعداد بازیکنان هنگام سشن.
+              </div>
+            </div>
+          </article>
+
+          <article class="gd-editorial-block">
+            <div class="gd-editorial-num gd-tabular">۰۲</div>
+            <div class="gd-editorial-body">
+              <h3>بوفه متصل به فاکتور هر میز</h3>
+              <p>
+                نوشیدنی‌ها و اقلام بوفه را یک‌بار با قیمت تعریف کنید و هر سفارش را مستقیم روی فاکتور میز فعال یا به‌صورت فروش مستقیم ثبت نمایید.
+              </p>
+              <div class="gd-editorial-outcome">
+                <strong>کاربرد عملی:</strong> تفکیک دقیق درآمد بوفه از هزینه بازی هنگام تسویه نهایی.
+              </div>
+            </div>
+          </article>
+
+          <article class="gd-editorial-block">
+            <div class="gd-editorial-num gd-tabular">۰۳</div>
+            <div class="gd-editorial-body">
+              <h3>باشگاه مشتریان، شارژ اعتباری و بدهکاران</h3>
+              <p>
+                برای مشتریان ثابت کیف پول اعتباری ایجاد کنید، پس از ساعات بازی مشخص تخفیف خودکار اعمال نمایید و مانده بدهی هر بازیکن را شفاف پیگیری کنید.
+              </p>
+              <div class="gd-editorial-outcome">
+                <strong>کاربرد عملی:</strong> حذف دفترچه‌های کاغذی و تسویه سریع‌تر در مراجعات بعدی مشتری.
+              </div>
+            </div>
+          </article>
+
+          <article class="gd-editorial-block is-wide">
+            <div class="gd-editorial-num gd-tabular">۰۴</div>
+            <div class="gd-editorial-body">
+              <h3>گزارش‌های مالی روشن برای بستن سریع شیفت کاری</h3>
+              <p>
+                جمع کل فروش روزانه و دوره‌ای را با تفکیک دقیق پرداخت نقدی، کارت‌خوان، اعتبار مشتری و سهم هر بخش مشاهده کنید تا در پایان هر شیفت بدون نیاز به محاسبات دستی، تصویر روشنی از عملکرد مجموعه داشته باشید.
+              </p>
+              <div class="gd-editorial-outcome">
+                <strong>کاربرد عملی:</strong> تحویل دقیق صندوق بین شیفت‌ها و شفافیت مالی برای مالک مجموعه.
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ACT 5 — DISTINCTIVE TOURNAMENT NETWORK SPOTLIGHT (#tournament-network)
+         Interactive 4-Stage Workflow + 3 Disciplines + H2H + Bracket + Rankings
+         =================================================================== -->
+    <section class="gd-section gd-arena-section" id="tournament-network" data-section="tournament-network">
+      <div class="gd-arena-backdrop" aria-hidden="true"></div>
+
+      <div class="gd-container gd-arena-shell">
+        <div class="gd-arena-header gd-reveal">
+          <div class="gd-arena-heading">
+            <span class="gd-eyebrow">شبکه رقابت بین گیم‌نت‌ها</span>
+            <h2 class="gd-arena-title">فقط مدیریت نکن؛ وارد رقابت شو.</h2>
+            <p class="gd-arena-lead">
+              با گیم‌نت‌های دیگه چالش برگزار کن، تیم‌های منتخب مجموعه‌ات رو معرفی کن و در رقابت‌های مشترک شرکت کن.
+            </p>
+            <p class="gd-arena-demo-note">
+              نمایش تعاملی مراحل برگزاری چالش در پلتفرم مترو گیم (نمونه نمایشی جهت آشنایی با روند کار)
+            </p>
+          </div>
+
+          <div class="gd-arena-disciplines">
+            <div class="gd-discipline-bar gd-seg-group" role="tablist" aria-label="انتخاب رشته رقابتی">
+              <span class="gd-seg-indicator" aria-hidden="true"></span>
+              <button type="button" class="gd-discipline-btn is-active" role="tab" aria-selected="true" data-discipline="video">بازی‌های ویدیویی</button>
+              <button type="button" class="gd-discipline-btn" role="tab" aria-selected="false" data-discipline="billiards">بیلیارد</button>
+              <button type="button" class="gd-discipline-btn" role="tab" aria-selected="false" data-discipline="foosball">فوتبال‌دستی</button>
+            </div>
+            <span class="gd-discipline-sub" id="gdDisciplineSubtitle">EA Sports FC · Counter-Strike 2 · Tekken · Valorant</span>
+          </div>
+        </div>
+
+        <!-- Compact Desktop Sticky Arena Choreography Runway -->
+        <div class="gd-arena-runway" id="gdArenaRunway">
+          <div class="gd-arena-sticky" id="gdArenaSticky">
+            <!-- Interactive 4-Stage Challenge Workflow Stepper -->
+            <div class="gd-workflow-bar">
+          <div class="gd-workflow-steps" id="gdWorkflowSteps" role="tablist" aria-label="مراحل اجرای چالش بین گیم‌نت‌ها">
+            <!-- Populated from TOURNAMENT_WORKFLOW_STAGES -->
+          </div>
+          <div class="gd-workflow-arrows">
+            <button type="button" class="gd-step-arrow-btn" id="gdStagePrev" aria-label="مرحله قبلی">قبلی</button>
+            <button type="button" class="gd-step-arrow-btn" id="gdStageNext" aria-label="مرحله بعدی">مرحله بعد</button>
+          </div>
+          <div class="gd-workflow-progress-track" aria-hidden="true">
+            <div class="gd-workflow-progress-fill" id="gdWorkflowProgressFill"></div>
+          </div>
+        </div>
+
+        <!-- Active Stage Narrative Banner -->
+        <div class="gd-stage-narrative" id="gdStageNarrative" aria-live="polite">
+          <div class="gd-stage-narrative-main">
+            <strong id="gdStageHeadline">ارسال دعوت‌نامه رسمی چالش به گیم‌نت مقابل</strong>
+            <p id="gdStageSummary"></p>
+          </div>
+          <div class="gd-stage-narrative-status" id="gdStageStatus"></div>
+        </div>
+
+        <!-- Head-to-Head Competitive Stage (Scroll-Driven Card Entry, VS Scale & Connector Draw) -->
+        <div class="gd-h2h-stage" id="gdH2hStage" data-vs-state="pending">
+          <div class="gd-h2h-grid">
+            <div class="gd-club-card is-home gd-glint-surface" id="gdClubACard">
+              <div class="gd-club-top">
+                <div class="gd-club-monogram gd-ltr" id="gdClubAMono">MG</div>
+                <div>
+                  <div class="gd-club-name" id="gdClubAName">مترو گیم</div>
+                  <div class="gd-club-city" id="gdClubACity">تهران · مجموعه میزبان نمونه</div>
+                </div>
+              </div>
+              <div class="gd-club-roster" id="gdClubARoster">تیم منتخب پنج‌نفره · رتبه ۱ جدول</div>
+              <div class="gd-club-record gd-tabular" id="gdClubARecord">۲۴ برد · ۵ باخت</div>
+              <div class="gd-glass-glint" aria-hidden="true"></div>
+            </div>
+
+            <div class="gd-vs-hub" id="gdVsHub" aria-hidden="true">
+              <svg class="gd-vs-lines" viewBox="0 0 146 82" fill="none">
+                <path class="gd-vs-path" id="gdVsPathRight" d="M2 41 H43" />
+                <path class="gd-vs-path" id="gdVsPathLeft" d="M144 41 H103" />
+              </svg>
+              <div class="gd-vs-emblem gd-ltr" id="gdVsEmblem">VS</div>
+            </div>
+
+            <div class="gd-club-card is-challenger gd-glint-surface" id="gdClubBCard">
+              <div class="gd-club-top">
+                <div class="gd-club-monogram gd-ltr" id="gdClubBMono">NA</div>
+                <div>
+                  <div class="gd-club-name gd-ltr" id="gdClubBName">Nexus Arena</div>
+                  <div class="gd-club-city" id="gdClubBCity">اصفهان · گیم‌نت مقابل نمونه</div>
+                </div>
+              </div>
+              <div class="gd-club-roster" id="gdClubBRoster">تیم اول مجموعه · رتبه ۲ جدول</div>
+              <div class="gd-club-record gd-tabular" id="gdClubBRecord">۲۱ برد · ۷ باخت</div>
+              <div class="gd-glass-glint" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="gd-h2h-meta-strip">
+            <strong id="gdArenaFormat">تورنومنت بین گیم‌نت‌ها · تیمی ۵ نفره</strong>
+            <span class="gd-sep" aria-hidden="true">·</span>
+            <span id="gdArenaMode">آنلاین / حضوری با داوری مدیران</span>
+            <span class="gd-sep" aria-hidden="true">·</span>
+            <span id="gdArenaPrize">جایزه توافقی: شارژ VIP و ساعت بازی رایگان</span>
+          </div>
+        </div>
+
+        <!-- Bracket & Leaderboard Split (Scroll-Linked Progression & SVG Bracket Draw) -->
+        <div class="gd-arena-lower">
+          <div class="gd-arena-panel" id="gdBracketPanel">
+            <div class="gd-panel-head">
+              <h3 class="gd-panel-title">ساختار جدول حذفی خودکار</h3>
+              <span class="gd-panel-sub">نمونه جریان نیمه‌نهایی تا فینال</span>
+            </div>
+
+            <div class="gd-bracket-layout">
+              <div class="gd-bracket-col">
+                <div class="gd-bracket-match">
+                  <div class="gd-bracket-row is-winner">
+                    <span id="gdBrS1A">مترو گیم</span>
+                    <span class="gd-bracket-score gd-tabular" id="gdBrS1SA">۲</span>
+                  </div>
+                  <div class="gd-bracket-row">
+                    <span class="gd-ltr" id="gdBrS1B">Vortex Club</span>
+                    <span class="gd-bracket-score gd-tabular" id="gdBrS1SB">۰</span>
+                  </div>
+                </div>
+
+                <div class="gd-bracket-match">
+                  <div class="gd-bracket-row is-winner">
+                    <span class="gd-ltr" id="gdBrS2A">Nexus Arena</span>
+                    <span class="gd-bracket-score gd-tabular" id="gdBrS2SA">۲</span>
+                  </div>
+                  <div class="gd-bracket-row">
+                    <span class="gd-ltr" id="gdBrS2B">Pixel Hub</span>
+                    <span class="gd-bracket-score gd-tabular" id="gdBrS2SB">۱</span>
+                  </div>
+                </div>
+              </div>
+
+              <svg class="gd-bracket-connector" id="gdBracketSvg" viewBox="0 0 48 146" aria-hidden="true">
+                <path class="gd-bracket-path is-accent" d="M48 34 H24 V73 H0" />
+                <path class="gd-bracket-path" d="M48 112 H24 V73 H0" />
+              </svg>
+
+              <div class="gd-bracket-col">
+                <div class="gd-bracket-match is-final" id="gdChampionCard">
+                  <div class="gd-champion-kicker">فینال شبکه · نمونه نتیجه</div>
+                  <div class="gd-bracket-row is-winner">
+                    <span id="gdBrFinalA">مترو گیم</span>
+                    <span class="gd-bracket-score">رتبه ۱</span>
+                  </div>
+                  <div class="gd-bracket-row">
+                    <span class="gd-ltr" id="gdBrFinalB">Nexus Arena</span>
+                    <span class="gd-bracket-score">فینالیست</span>
+                  </div>
+                  <div class="gd-bracket-final-note" id="gdBrFinalStatus">چالش نهایی · آماده برگزاری</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="gd-arena-panel" id="gdLeaderboardPanel">
+            <div class="gd-panel-head">
+              <h3 class="gd-panel-title">جدول رتبه‌بندی گیم‌نت‌ها (نمونه)</h3>
+              <a href="/tournaments.html" class="gd-panel-link">مشاهده بخش تورنومنت در پنل ←</a>
+            </div>
+
+            <table class="gd-lb-table">
+              <thead>
+                <tr>
+                  <th>رتبه و مجموعه</th>
+                  <th>امتیاز</th>
+                  <th>برد / باخت</th>
+                  <th>نرخ برد</th>
+                </tr>
+              </thead>
+              <tbody id="gdLeaderboardBody">
+                <!-- Populated from active discipline -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+          </div>
+        </div>
+
+        <!-- Contextual Decision CTA after Tournament Network -->
+        <div class="gd-arena-cta gd-reveal">
+          <span>شبکه رقابت بین گیم‌نت‌ها، چالش مستقیم و جدول رتبه‌بندی در پلن‌های پیشرفته مترو گیم فعال است.</span>
+          <button type="button" class="gd-btn gd-btn-secondary" id="gdJumpToNetworkPricing">
+            <span>بررسی پلن‌های دارای شبکه تورنومنت</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ACT 6 — DECISION-FOCUSED SUBSCRIPTION & PRICING SYSTEM (#pricing)
+         Find Your Plan Helper + 4 Tiers + Diff-Highlight Comparison Matrix
+         =================================================================== -->
+    <section class="gd-section" id="pricing" data-section="pricing">
+      <div class="gd-container">
+        <div class="gd-section-header is-centered gd-reveal">
+          <span class="gd-eyebrow">پلن‌های اشتراک مترو گیم</span>
+          <h2 class="gd-section-title">پلن متناسب با ساختار و اهداف مجموعه خود را انتخاب کنید</h2>
+          <p class="gd-section-desc">
+            هر چهار پلن بر اساس مجموعه امکانات واقعی تفکیک شده‌اند. تعرفه، دوره اشتراک و شرایط اختصاصی هر پلن قابل تنظیم بوده و متناسب با نیاز باشگاه نهایی می‌شود.
+          </p>
+        </div>
+
+        <!-- Compact "Find Your Plan" Capability Matcher -->
+        <div class="gd-finder-panel gd-reveal" id="gdPlanFinder">
+          <div class="gd-finder-head">
+            <div>
+              <h3 class="gd-finder-title">پیدا کردن پلن مناسب مجموعه شما</h3>
+              <p class="gd-finder-summary" id="gdFinderSummary">
+                نیازهای مجموعه خود را انتخاب کنید تا پلن‌های منطبق بر اساس جدول امکانات برجسته شوند.
+              </p>
+            </div>
+            <button type="button" class="gd-finder-reset" id="gdFinderReset" hidden>پاک کردن انتخاب‌ها</button>
+          </div>
+
+          <div class="gd-finder-options" id="gdFinderOptions" role="group" aria-label="انتخاب قابلیت‌های مورد نیاز مجموعه">
+            <!-- Populated from PLAN_FINDER_NEEDS -->
+          </div>
+        </div>
+
+        <!-- 4 Subscription Cards (عادی، نقره‌ای، طلایی، ویژه) with Scroll Fan-Out -->
+        <div class="gd-pricing-grid" id="gdPricingGrid">
+          <!-- Rendered from pure SUBSCRIPTION_TIERS -->
+        </div>
+
+        <!-- Interactive Comparison Matrix with Diff Toggle & Tier Spotlight -->
         <div class="gd-compare-wrap gd-reveal">
-          <div class="gd-plan-inspector" id="gdPlanInspector">
+          <div class="gd-plan-inspector">
             <div class="gd-plan-inspector-info">
-              <span class="gd-plan-inspector-kicker">پلن انتخابی برای مقایسه</span>
+              <span class="gd-plan-inspector-kicker">پلن انتخابی برای تمرکز در جدول</span>
               <div class="gd-plan-inspector-title-row">
                 <strong id="gdInspectorPlanName">پلن ویژه</strong>
                 <span class="gd-sep" aria-hidden="true">·</span>
@@ -497,7 +818,8 @@
               </div>
             </div>
 
-            <div class="gd-plan-switcher" role="tablist" aria-label="انتخاب پلن برای بررسی امکانات">
+            <div class="gd-plan-switcher gd-seg-group" role="tablist" aria-label="انتخاب پلن برای تمرکز در مقایسه">
+              <span class="gd-seg-indicator" aria-hidden="true"></span>
               <button type="button" class="gd-plan-switch-btn" role="tab" aria-selected="false" data-select-tier="standard">عادی</button>
               <button type="button" class="gd-plan-switch-btn" role="tab" aria-selected="false" data-select-tier="silver">نقره‌ای</button>
               <button type="button" class="gd-plan-switch-btn" role="tab" aria-selected="false" data-select-tier="gold">طلایی</button>
@@ -506,12 +828,19 @@
           </div>
 
           <div class="gd-compare-head">
-            <h3 class="gd-compare-title">مقایسه دقیق امکانات پلن‌ها</h3>
-            <div class="gd-compare-tabs" role="tablist" aria-label="فیلتر دسته‌بندی مقایسه">
-              <button type="button" class="gd-compare-tab is-active" role="tab" aria-selected="true" data-compare-cat="all">همه امکانات</button>
-              <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="operations">تجهیزات و سالن</button>
-              <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="finance">بوفه و مالی</button>
-              <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="network">سه‌بعدی و تورنومنت</button>
+            <h3 class="gd-compare-title">مقایسه شفاف قابلیت‌ها در پلن‌ها</h3>
+            <div class="gd-compare-controls">
+              <div class="gd-compare-tabs gd-seg-group" role="tablist" aria-label="فیلتر دسته‌بندی مقایسه">
+                <span class="gd-seg-indicator" aria-hidden="true"></span>
+                <button type="button" class="gd-compare-tab is-active" role="tab" aria-selected="true" data-compare-cat="all">همه امکانات</button>
+                <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="operations">تجهیزات و سالن</button>
+                <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="finance">بوفه و مالی</button>
+                <button type="button" class="gd-compare-tab" role="tab" aria-selected="false" data-compare-cat="network">سه‌بعدی و تورنومنت</button>
+              </div>
+
+              <button type="button" class="gd-diff-toggle" id="gdDiffToggle" aria-pressed="false">
+                فقط تفاوت‌ها
+              </button>
             </div>
           </div>
 
@@ -527,81 +856,128 @@
                 </tr>
               </thead>
               <tbody id="gdCompareBody">
-                <!-- Populated from pure COMPARISON_ROWS source of truth -->
+                <!-- Populated from pure COMPARISON_ROWS -->
               </tbody>
             </table>
           </div>
 
           <div class="gd-compare-footnote">
-            مبالغ اشتراک، دوره پرداخت و محدودیت‌های اختصاصی هر پلن به‌صورت جایگاه قابل ویرایش در نظر گرفته شده‌اند تا پیش از انتشار نهایی مطابق سیاست فروش مجموعه تکمیل شوند.
+            جایگاه مبالغ اشتراک، دوره پرداخت و محدودیت‌های اختصاصی هر پلن به‌صورت قابل ویرایش مشخص شده است تا بدون اطلاعات فرضی، بر اساس شرایط واقعی مجموعه شما در مشاوره تعیین شود.
           </div>
         </div>
       </div>
     </section>
 
     <!-- ===================================================================
-         FAQ ACCORDION (#faq)
+         ACT 7 — REAL PRODUCT EVIDENCE & FAQ (#trust-faq)
+         Zero fake testimonials, zero invented counts — pure product clarity.
          =================================================================== -->
-    <section class="gd-section gd-section-alt" id="faq">
+    <section class="gd-section gd-section-alt" id="faq" data-section="faq">
       <div class="gd-container">
-        <div class="gd-section-header is-centered gd-reveal">
-          <span class="gd-eyebrow">سوالات متداول</span>
-          <h2 class="gd-section-title">پاسخ به پرسش‌های کلیدی مدیران گیم‌نت</h2>
+        <div class="gd-evidence-strip gd-reveal">
+          <div class="gd-evidence-head">
+            <span class="gd-eyebrow">شفافیت پیش از تصمیم</span>
+            <h2 class="gd-section-title">اعتماد بر پایه مشاهده واقعی نرم‌افزار</h2>
+          </div>
+
+          <div class="gd-evidence-grid">
+            <div class="gd-evidence-item">
+              <span class="gd-evidence-num gd-tabular">۰۱</span>
+              <h3>محیط زنده قابل بررسی</h3>
+              <p>تمامی تصاویر این صفحه از محیط واقعی پنل مترو گیم تهیه شده‌اند و می‌توانید پیش از ثبت درخواست، خود پنل را مستقیم بررسی کنید.</p>
+            </div>
+            <div class="gd-evidence-item">
+              <span class="gd-evidence-num gd-tabular">۰۲</span>
+              <h3>یکپارچه برای سالن‌های ترکیبی</h3>
+              <p>مدیریت کنسول‌های PS4 و PS5، سیستم‌های PC، بیلیارد و فوتبال‌دستی در یک سامانه واحد بدون نیاز به نرم‌افزارهای جداگانه.</p>
+            </div>
+            <div class="gd-evidence-item">
+              <span class="gd-evidence-num gd-tabular">۰۳</span>
+              <h3>تفکیک روشن پلن‌ها</h3>
+              <p>در جدول مقایسه، دقیقاً مشخص است هر قابلیت در کدام پلن قرار دارد و پلن ویژه دسترسی کامل به تمام امکانات پلتفرم را ارائه می‌دهد.</p>
+            </div>
+            <div class="gd-evidence-item">
+              <span class="gd-evidence-num gd-tabular">۰۴</span>
+              <h3>اختصاصی برای مدیر مجموعه</h3>
+              <p>رابط کاربری سریع و فارسی برای کار روزانه پیشخوان، تحویل شفاف شیفت‌ها و هماهنگی مسابقات میان مدیران گیم‌نت‌ها.</p>
+            </div>
+          </div>
         </div>
 
-        <div class="gd-faq-list gd-reveal" id="gdFaqList">
-          <div class="gd-faq-item is-open" data-faq-id="faq-1">
-            <button type="button" class="gd-faq-trigger" aria-expanded="true">
-              <span>آیا مترو گیم علاوه بر کنسول و PC از بیلیارد و فوتبال‌دستی هم پشتیبانی می‌کند؟</span>
-              <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M10 4v12M4 10h12"></path>
-              </svg>
-            </button>
-            <div class="gd-faq-answer-wrap">
-              <div class="gd-faq-answer">
-                <p>بله. سیستم مدیریت میزها، طراح سه‌بعدی سالن و شبکه تورنومنت هر سه به‌طور کامل از بازی‌های ویدیویی (PS4، PS5 و PC) و فعالیت‌های فیزیکی مانند بیلیارد و فوتبال‌دستی پشتیبانی می‌کنند.</p>
-              </div>
-            </div>
+        <div class="gd-faq-block gd-reveal">
+          <div class="gd-section-header is-centered">
+            <span class="gd-eyebrow">سوالات متداول</span>
+            <h2 class="gd-section-title">پاسخ به پرسش‌های کلیدی پیش از انتخاب پلن</h2>
           </div>
 
-          <div class="gd-faq-item" data-faq-id="faq-2">
-            <button type="button" class="gd-faq-trigger" aria-expanded="false">
-              <span>شبکه تورنومنت و چالش مستقیم دقیقاً چگونه کار می‌کند؟</span>
-              <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M10 4v12M4 10h12"></path>
-              </svg>
-            </button>
-            <div class="gd-faq-answer-wrap">
-              <div class="gd-faq-answer">
-                <p>مدیر هر گیم‌نت می‌تواند پس از برگزاری رقابت داخلی و انتخاب نماینده یا تیم برتر، فراخوان عمومی منتشر کند یا چالش مستقیم برای یک گیم‌نت مشخص بفرستد. پس از توافق روی تاریخ، میزبانی و جایزه، جدول مسابقه و امتیازدهی در رتبه‌بندی ثبت می‌شود.</p>
+          <div class="gd-faq-list" id="gdFaqList">
+            <div class="gd-faq-item is-open" data-faq-id="faq-1">
+              <button type="button" class="gd-faq-trigger" aria-expanded="true">
+                <span>آیا مترو گیم علاوه بر کنسول و PC از بیلیارد و فوتبال‌دستی هم پشتیبانی می‌کند؟</span>
+                <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12"></path>
+                </svg>
+              </button>
+              <div class="gd-faq-answer-wrap">
+                <div class="gd-faq-answer">
+                  <p>بله. مدیریت میزها، طراح سه‌بعدی سالن و شبکه تورنومنت هر سه به‌طور کامل از بازی‌های ویدیویی (PS4، PS5 و PC) و میزهای فیزیکی مانند بیلیارد و فوتبال‌دستی پشتیبانی می‌کنند.</p>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="gd-faq-item" data-faq-id="faq-3">
-            <button type="button" class="gd-faq-trigger" aria-expanded="false">
-              <span>آیا مشتریان یا بازیکنان هم به این پنل دسترسی دارند؟</span>
-              <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M10 4v12M4 10h12"></path>
-              </svg>
-            </button>
-            <div class="gd-faq-answer-wrap">
-              <div class="gd-faq-answer">
-                <p>خیر. مترو گیم یک پلتفرم کاملاً مدیریتی است که اختصاصاً در اختیار مالک و مدیران گیم‌نت قرار می‌گیرد. ثبت بازیکنان، مدیریت شارژها، فاکتور بوفه و هماهنگی تورنومنت‌ها تماماً از طریق پنل مدیریت انجام می‌شود.</p>
+            <div class="gd-faq-item" data-faq-id="faq-2">
+              <button type="button" class="gd-faq-trigger" aria-expanded="false">
+                <span>شبکه تورنومنت و چالش مستقیم دقیقاً چگونه اجرا می‌شود؟</span>
+                <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12"></path>
+                </svg>
+              </button>
+              <div class="gd-faq-answer-wrap">
+                <div class="gd-faq-answer">
+                  <p>مدیر هر مجموعه می‌تواند تیم یا نماینده برتر خود را انتخاب کند، برای یک گیم‌نت مشخص دعوت‌نامه چالش بفرستد یا فراخوان عمومی منتشر کند. پس از پذیرش و توافق بر سر زمان، میزبانی و جایزه، روند مسابقه در جدول حذفی ثبت شده و امتیاز آن در جدول رتبه‌بندی اعمال می‌شود.</p>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="gd-faq-item" data-faq-id="faq-4">
-            <button type="button" class="gd-faq-trigger" aria-expanded="false">
-              <span>تفاوت پلن ویژه با سایر پلن‌ها چیست و چگونه اشتراک تهیه کنیم؟</span>
-              <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M10 4v12M4 10h12"></path>
-              </svg>
-            </button>
-            <div class="gd-faq-answer-wrap">
-              <div class="gd-faq-answer">
-                <p>پلن ویژه کامل‌ترین نسخه پلتفرم شامل طراح سه‌بعدی پیشرفته، دسترسی کامل به شبکه رقابت و رتبه‌بندی و پیکربندی اختصاصی متناسب با مجموعه شماست. برای دریافت مشاوره و برآورد دقیق، کافی است درخواست مشاوره را ثبت کنید.</p>
+            <div class="gd-faq-item" data-faq-id="faq-3">
+              <button type="button" class="gd-faq-trigger" aria-expanded="false">
+                <span>آیا بازیکنان یا مشتریان هم وارد این پنل می‌شوند؟</span>
+                <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12"></path>
+                </svg>
+              </button>
+              <div class="gd-faq-answer-wrap">
+                <div class="gd-faq-answer">
+                  <p>خیر. مترو گیم یک سامانه کاملاً مدیریتی است که اختصاصاً در اختیار مالک و متصدیان گیم‌نت قرار می‌گیرد. ثبت میزها، فروش بوفه، شارژ حساب مشتریان و هماهنگی رقابت‌ها تماماً توسط مدیر مجموعه کنترل می‌شود.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="gd-faq-item" data-faq-id="faq-4">
+              <button type="button" class="gd-faq-trigger" aria-expanded="false">
+                <span>طراح سه‌بعدی سالن چه کمکی به مدیریت روزانه می‌کند؟</span>
+                <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12"></path>
+                </svg>
+              </button>
+              <div class="gd-faq-answer-wrap">
+                <div class="gd-faq-answer">
+                  <p>در بخش گیم‌نت من می‌توانید نقشه واقعی سالن را با دیوارها، اتاق‌های VIP و طبقات مختلف بسازید و دستگاه‌ها را دقیقاً مطابق چیدمان سالن قرار دهید. هر میز با تایمر زنده همگام است و وضعیت اشغال یا آزاد بودن سالن را در یک نگاه نشان می‌دهد.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="gd-faq-item" data-faq-id="faq-5">
+              <button type="button" class="gd-faq-trigger" aria-expanded="false">
+                <span>تفاوت پلن ویژه با سایر پلن‌ها چیست و تعرفه‌ها چگونه مشخص می‌شود؟</span>
+                <svg class="gd-faq-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12"></path>
+                </svg>
+              </button>
+              <div class="gd-faq-answer-wrap">
+                <div class="gd-faq-answer">
+                  <p>پلن ویژه نسخه کامل و همه‌جانبه مترو گیم است که تمامی ابزارهای مدیریت سالن، طراح سه‌بعدی پیشرفته، شبکه کامل تورنومنت و پیکربندی اختصاصی را شامل می‌شود. تعرفه نهایی هر پلن پس از ثبت درخواست مشاوره و بررسی ساختار مجموعه شما اعلام می‌گردد.</p>
+                </div>
               </div>
             </div>
           </div>
@@ -610,23 +986,24 @@
     </section>
 
     <!-- ===================================================================
-         CINEMATIC CLOSING CTA BAND
+         CLOSING DECISION BAND
          =================================================================== -->
     <section class="gd-cta-band">
       <div class="gd-container">
         <div class="gd-cta-stage gd-reveal">
-          <h2>آماده‌اید مدیریت گیم‌نت خود را به سطحی بالاتر ببرید؟</h2>
+          <span class="gd-eyebrow">گام بعدی</span>
+          <h2>آماده‌اید مدیریت گیم‌نت خود را منظم‌تر و حرفه‌ای‌تر کنید؟</h2>
           <p>
-            هم‌اکنون محیط زنده پنل مدیریت مترو گیم را بررسی کنید یا برای انتخاب پلن مناسب با ظرفیت باشگاهتان مشاوره بگیرید.
+            محیط زنده نرم‌افزار را مستقیم بررسی کنید یا درخواست مشاوره ثبت کنید تا پلن هماهنگ با ابعاد و امکانات مجموعه شما معرفی شود.
           </p>
           <div class="gd-hero-cta">
             <button type="button" class="gd-btn gd-btn-primary gd-btn-lg gd-magnetic" data-open-inquiry="ultimate">
-              <span>درخواست دمو و مشاوره</span>
+              <span>درخواست مشاوره و دمو</span>
               <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
               </svg>
             </button>
-            <a href="/" class="gd-btn gd-btn-secondary gd-btn-lg">ورود به پنل مدیریت</a>
+            <a href="/" class="gd-btn gd-btn-secondary gd-btn-lg">تجربه محیط نرم‌افزار</a>
           </div>
         </div>
       </div>
@@ -644,10 +1021,10 @@
       </a>
 
       <nav class="gd-footer-links" aria-label="پیوندهای فوتر">
-        <a href="#scene-reveal">نمای کلی</a>
-        <a href="#scene-software">داخل نرم‌افزار</a>
-        <a href="#scene-exhibition">گالری امکانات</a>
-        <a href="#scene-tournaments">شبکه تورنومنت</a>
+        <a href="#problem-solution">چرا مترو گیم</a>
+        <a href="#product-explorer">محیط نرم‌افزار</a>
+        <a href="#capabilities">امکانات</a>
+        <a href="#tournament-network">شبکه تورنومنت</a>
         <a href="#pricing">پلن‌ها</a>
         <a href="#faq">سوالات متداول</a>
         <a href="/">پنل مدیریت</a>
@@ -665,7 +1042,7 @@
       <div class="gd-modal-head">
         <div>
           <h3 id="gdModalTitle">درخواست دمو و مشاوره اشتراک</h3>
-          <p>مشخصات مجموعه خود را ثبت کنید تا بر اساس ظرفیت سالن، پلن مناسب پیشنهاد شود.</p>
+          <p>مشخصات مجموعه خود را ثبت کنید تا بر اساس تجهیزات سالن، جزئیات و تعرفه پلن متناسب ارائه شود.</p>
         </div>
         <button type="button" id="gdCloseModal" class="gd-icon-btn" aria-label="بستن پنجره">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -699,7 +1076,7 @@
             <option value="standard">پلن عادی</option>
             <option value="silver">پلن نقره‌ای</option>
             <option value="gold">پلن طلایی</option>
-            <option value="ultimate" selected>پلن ویژه (پیشنهاد پرچم‌دار)</option>
+            <option value="ultimate" selected>پلن ویژه (دسترسی کامل به تمام امکانات)</option>
           </select>
         </div>
 
@@ -719,6 +1096,50 @@
     </div>
   </div>
 
-  <script type="module" src="JS/landing.js?v=20261128-11"></script>
+  <!-- =====================================================================
+       ENLARGED PRODUCT SCREENSHOT DETAIL VIEWER (ZOOM & OVERVIEW)
+       ===================================================================== -->
+  <div class="gd-lightbox-backdrop" id="gdPreviewLightbox" role="dialog" aria-modal="true" aria-labelledby="gdLightboxTitle" aria-hidden="true">
+    <div class="gd-lightbox-dialog">
+      <div class="gd-lightbox-head">
+        <div class="gd-lightbox-title-wrap">
+          <span class="gd-explorer-step-num gd-tabular" id="gdLightboxNum">۰۱</span>
+          <h3 id="gdLightboxTitle">ایستگاه‌ها و کنسول‌ها</h3>
+          <span class="gd-chrome-url gd-ltr" id="gdLightboxRoute">app.metrogame.ir / consoles</span>
+        </div>
+
+        <div class="gd-lightbox-controls">
+          <button type="button" class="gd-lightbox-btn" id="gdLightboxPrev" aria-label="بخش قبلی">قبلی</button>
+          <button type="button" class="gd-lightbox-btn" id="gdLightboxNext" aria-label="بخش بعدی">بعدی</button>
+          <button type="button" class="gd-lightbox-btn is-accent" id="gdLightboxZoomToggle" aria-pressed="false">بزرگ‌نمایی جزئیات</button>
+          <button type="button" class="gd-icon-btn" id="gdCloseLightbox" aria-label="بستن پیش‌نمایش بزرگ">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 5l10 10M15 5 5 15"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="gd-lightbox-stage" id="gdLightboxStage" title="برای بزرگ‌نمایی یا بازگشت به نمای کامل کلیک کنید">
+        <img
+          id="gdLightboxImg"
+          class="gd-lightbox-img"
+          src="assets/images/landing/preview-console-dark.jpg"
+          alt="نمای بزرگ بخش فعال پنل مترو گیم"
+          width="1280"
+          height="800"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        >
+      </div>
+
+      <div class="gd-lightbox-foot">
+        <p id="gdLightboxCaption"></p>
+        <span class="gd-lightbox-hint" id="gdLightboxHint">برای بزرگ‌نمایی روی هر بخش تصویر کلیک کنید</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="JS/landing.js?v=20261129-16"></script>
 </body>
 </html>

@@ -159,7 +159,7 @@ const SPA_SECTIONS = {
     title: 'گیم نت من',
     docTitle: 'مترو گیم | طراح سه‌بعدی گیم‌نت من',
     tip: 'طراحی سه‌بعدی محیط سالن، ابعاد و نورپردازی و چیدمان میزها، صندلی‌ها و سیستم‌های بازی',
-    url: 'index.html#my-gamenet',
+    url: 'index.html',
   },
   tournaments: {
     key: 'tournaments',
@@ -256,39 +256,44 @@ function resolveSectionKeyFromHref(href = '') {
   return null;
 }
 
+function isBrowserReloadNavigation() {
+  try {
+    const entries = performance.getEntriesByType && performance.getEntriesByType('navigation');
+    if (entries && entries.length > 0 && entries[0].type === 'reload') {
+      return true;
+    }
+    if (performance.navigation && performance.navigation.type === 1) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+function normalizeOverviewUrl() {
+  try {
+    if (window.location.hash) {
+      const cleanPath = window.location.pathname || '/';
+      history.replaceState({ spaSection: 'overview' }, '', cleanPath);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function detectInitialSectionKey() {
   const path = (window.location.pathname || '').toLowerCase();
   const hash = (window.location.hash || '').toLowerCase();
+  const isReload = isBrowserReloadNavigation();
+
   if (path.includes('tournaments.html') || hash === '#tournaments') return 'tournaments';
   if (path.includes('console.html')) return 'console';
   if (path.includes('buffet.html')) return 'buffet';
   if (path.includes('acounts.html')) return 'accounts';
   if (path.includes('debtors.html')) return 'debtors';
   if (path.includes('income.html')) return 'income';
-  if (hash === '#my-gamenet') {
-    try {
-      sessionStorage.removeItem('mg_return_to_tables');
-    } catch {
-      // ignore
-    }
-    return 'my-gamenet';
-  }
-  if (hash === '#tables-section' || hash === '#tables') {
-    try {
-      sessionStorage.removeItem('mg_return_to_tables');
-    } catch {
-      // ignore
-    }
-    return 'tables';
-  }
-  if (hash === '#overview') {
-    try {
-      sessionStorage.removeItem('mg_return_to_tables');
-    } catch {
-      // ignore
-    }
-    return 'overview';
-  }
+
   try {
     if (sessionStorage.getItem('mg_return_to_tables') === '1') {
       sessionStorage.removeItem('mg_return_to_tables');
@@ -296,6 +301,19 @@ function detectInitialSectionKey() {
     }
   } catch {
     // ignore
+  }
+
+  // Always boot into main Dashboard (پیشخوان) on reload or lingering #my-gamenet hash
+  if (hash === '#my-gamenet' || isReload) {
+    normalizeOverviewUrl();
+    return 'overview';
+  }
+
+  if (hash === '#tables-section' || hash === '#tables') {
+    return 'tables';
+  }
+  if (hash === '#overview') {
+    return 'overview';
   }
   return 'overview';
 }

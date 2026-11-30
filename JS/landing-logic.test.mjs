@@ -30,6 +30,21 @@ import {
   computeSceneFourTournament,
   computeSceneFivePricing,
   stepSmoothValue,
+  PROBLEM_SOLUTION_ITEMS,
+  PRODUCT_EXPLORER_MODULES,
+  TOURNAMENT_WORKFLOW_STAGES,
+  PLAN_FINDER_NEEDS,
+  clampComparisonSplit,
+  getExplorerModule,
+  getTournamentStage,
+  filterComparisonRows,
+  recommendPlansForNeeds,
+  computeCommercialHeroMotion,
+  computeBeforeAfterMotion,
+  computeExplorerScrollState,
+  computeDetailZoomTransform,
+  computeCapabilitiesMotion,
+  computeHotspotFocusBox,
 } from './landing-logic.mjs';
 
 test('resolveLandingTheme defaults safely to dark and accepts light', () => {
@@ -370,3 +385,168 @@ test('stepSmoothValue eases smoothly toward target regardless of frame delta and
   assert.equal(s2.layers[2].opacity, 1);
   assert.equal(s2.layers[4].visible, false);
 });
+
+test('PROBLEM_SOLUTION_ITEMS and clampComparisonSplit model authentic before/after flow without invented claims', () => {
+  assert.equal(PROBLEM_SOLUTION_ITEMS.length, 4);
+  for (const item of PROBLEM_SOLUTION_ITEMS) {
+    assert.ok(item.challengeTitle.length > 5);
+    assert.ok(item.beforeNote.length > 10);
+    assert.ok(item.afterNote.length > 10);
+  }
+  assert.equal(clampComparisonSplit(50), 50);
+  assert.equal(clampComparisonSplit(-10), 8);
+  assert.equal(clampComparisonSplit(120), 92);
+  assert.equal(clampComparisonSplit(0, 0, 100), 0);
+  assert.equal(clampComparisonSplit(100, 0, 100), 100);
+  assert.equal(clampComparisonSplit(NaN), 52);
+});
+
+test('PRODUCT_EXPLORER_MODULES covers all 6 requested modules with authentic dark/light previews and hotspots', () => {
+  assert.equal(PRODUCT_EXPLORER_MODULES.length, 6);
+  const ids = PRODUCT_EXPLORER_MODULES.map((m) => m.id);
+  assert.deepEqual(ids, ['consoles', 'tables', 'customers', 'buffet', 'finance', 'tournaments']);
+  for (const mod of PRODUCT_EXPLORER_MODULES) {
+    assert.ok(mod.darkSrc.startsWith('assets/images/landing/preview-'));
+    assert.ok(mod.lightSrc.startsWith('assets/images/landing/preview-'));
+    assert.ok(mod.whatItDoes.length > 10);
+    assert.ok(mod.taskAddressed.length > 10);
+    assert.ok(mod.managerBenefit.length > 10);
+    assert.ok(Array.isArray(mod.hotspots) && mod.hotspots.length >= 2);
+  }
+  assert.equal(getExplorerModule('buffet').id, 'buffet');
+  assert.equal(getExplorerModule(5).id, 'tournaments');
+  assert.equal(getExplorerModule('unknown').id, 'consoles');
+});
+
+test('TOURNAMENT_WORKFLOW_STAGES covers Challenge invitation -> Acceptance -> Competition -> Results', () => {
+  assert.equal(TOURNAMENT_WORKFLOW_STAGES.length, 4);
+  assert.deepEqual(
+    TOURNAMENT_WORKFLOW_STAGES.map((s) => s.id),
+    ['invite', 'accept', 'compete', 'results']
+  );
+  assert.equal(getTournamentStage('compete').step, '۰۳');
+  assert.equal(getTournamentStage(3).id, 'results');
+  assert.equal(getTournamentStage('invalid').id, 'invite');
+});
+
+test('recommendPlansForNeeds and filterComparisonRows strictly reflect defined COMPARISON_ROWS entitlements', () => {
+  assert.equal(PLAN_FINDER_NEEDS.length, 4);
+
+  const empty = recommendPlansForNeeds([]);
+  assert.equal(empty.primaryTierId, null);
+  assert.equal(empty.matchingTierIds.length, 4);
+
+  const coreOnly = recommendPlansForNeeds(['core-ops']);
+  assert.equal(coreOnly.primaryTierId, 'standard');
+  assert.deepEqual(coreOnly.matchingTierIds, ['standard', 'silver', 'gold', 'ultimate']);
+
+  const loyalty = recommendPlansForNeeds(['loyalty-internal']);
+  assert.equal(loyalty.primaryTierId, 'silver');
+  assert.deepEqual(loyalty.matchingTierIds, ['silver', 'gold', 'ultimate']);
+
+  const network3d = recommendPlansForNeeds(['studio3d-network']);
+  assert.equal(network3d.primaryTierId, 'gold');
+  assert.deepEqual(network3d.matchingTierIds, ['gold', 'ultimate']);
+
+  const customOnly = recommendPlansForNeeds(['custom-scale']);
+  assert.equal(customOnly.primaryTierId, 'ultimate');
+  assert.deepEqual(customOnly.matchingTierIds, ['ultimate']);
+
+  const diffRows = filterComparisonRows({ category: 'all', differencesOnly: true });
+  assert.ok(diffRows.length > 0 && diffRows.length < COMPARISON_ROWS.length);
+  for (const row of diffRows) {
+    assert.ok(new Set(Object.values(row.tiers)).size > 1);
+  }
+});
+
+test('computeCommercialHeroMotion splits headline, flattens perspective, expands scale, and reverses cleanly', () => {
+  const start = computeCommercialHeroMotion(0);
+  const mid = computeCommercialHeroMotion(0.45);
+  const end = computeCommercialHeroMotion(1);
+
+  assert.equal(start.line1X, 0);
+  assert.equal(start.line2X, 0);
+  assert.equal(start.copyOpacity, 1);
+  assert.ok(start.stageRotateX >= 8.5);
+  assert.ok(start.stageScale < 0.95);
+
+  assert.ok(mid.line1X > 0 && mid.line2X < 0);
+  assert.ok(mid.stageRotateX < start.stageRotateX && mid.stageRotateX > end.stageRotateX);
+  assert.ok(mid.stageScale > start.stageScale && mid.stageScale < end.stageScale);
+
+  assert.equal(end.stageRotateX, 0);
+  assert.equal(end.stageRotateY, 0);
+  assert.ok(end.stageScale > 1.0 && end.stageScale <= 1.04);
+  assert.ok(end.rimShiftX > start.rimShiftX);
+  assert.deepEqual(computeCommercialHeroMotion(-1), start);
+  assert.deepEqual(computeCommercialHeroMotion(2), end);
+});
+
+test('computeBeforeAfterMotion settles perspective and yields autoSplit once user interacts', () => {
+  const s0 = computeBeforeAfterMotion(0, false);
+  const sMid = computeBeforeAfterMotion(0.5, false);
+  const sEnd = computeBeforeAfterMotion(1, false);
+  const sUser = computeBeforeAfterMotion(0.5, true);
+
+  assert.ok(s0.studioRotateX >= 8 && sEnd.studioRotateX === 0);
+  assert.ok(s0.autoSplit > sMid.autoSplit && sMid.autoSplit > sEnd.autoSplit);
+  assert.equal(sUser.autoSplit, null);
+});
+
+test('computeExplorerScrollState drives 6 reversible GPU layers, sweep beam, and bounded hotspot focus boxes', () => {
+  const e0 = computeExplorerScrollState(0);
+  const eMid = computeExplorerScrollState(0.4);
+  const eEnd = computeExplorerScrollState(1);
+
+  assert.equal(e0.activeIndex, 0);
+  assert.equal(e0.layers[0].opacity, 1);
+  assert.equal(e0.layers[0].visible, true);
+  assert.equal(e0.layers[0].scale, 1);
+  assert.equal(e0.layers[5].visible, false);
+
+  assert.equal(eMid.activeIndex, 2);
+  assert.equal(eMid.layers[2].visible, true);
+  assert.equal(eMid.layers[2].scale, 1);
+  assert.ok(eMid.cameraScale >= 1.0 && eMid.cameraScale <= 1.02);
+
+  assert.equal(eEnd.activeIndex, 5);
+  assert.equal(eEnd.layers[5].opacity, 1);
+  assert.equal(eEnd.layers[5].scale, 1);
+  assert.equal(eEnd.layers[0].visible, false);
+
+  // Detail-view zoom inspector stays bounded and preserves natural aspect ratio
+  const zOverview = computeDetailZoomTransform(0.5, 0.5, 1);
+  assert.deepEqual(zOverview, { scale: 1, originX: 50, originY: 50, zoomed: false });
+  const zEdge = computeDetailZoomTransform(0, 1, 1.75);
+  assert.equal(zEdge.zoomed, true);
+  assert.equal(zEdge.scale, 1.75);
+  assert.equal(zEdge.originX, 10);
+  assert.equal(zEdge.originY, 90);
+  const zCenter = computeDetailZoomTransform(0.5, 0.5, 2.0);
+  assert.equal(zCenter.originX, 50);
+  assert.equal(zCenter.originY, 50);
+
+  const boxEdge = computeHotspotFocusBox({ x: 96, y: 4 });
+  assert.ok(boxEdge.x >= 2 && boxEdge.x + boxEdge.w <= 98);
+  assert.ok(boxEdge.y >= 3 && boxEdge.y + boxEdge.h <= 97);
+});
+
+test('computeCapabilitiesMotion settles 3D marquee perspective and staggers reversible editorial blocks', () => {
+  const c0 = computeCapabilitiesMotion(0, 4);
+  const cMid = computeCapabilitiesMotion(0.5, 4);
+  const cEnd = computeCapabilitiesMotion(1, 4);
+
+  assert.ok(c0.marqueeRotateX > 5 && cEnd.marqueeRotateX === 0);
+  assert.ok(c0.marqueeRotateY > 3 && cEnd.marqueeRotateY === 0);
+  assert.ok(c0.copyParallaxY > cEnd.copyParallaxY);
+  assert.ok(c0.visualParallaxY < cEnd.visualParallaxY);
+  assert.equal(cMid.blocks.length, 4);
+  assert.ok(cMid.blocks[0].opacity > cMid.blocks[3].opacity);
+  for (const b of cEnd.blocks) {
+    assert.equal(b.opacity, 1);
+    assert.equal(b.y, 0);
+    assert.equal(b.scale, 1);
+  }
+});
+
+

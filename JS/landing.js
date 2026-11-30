@@ -1,65 +1,113 @@
-/**
- * مترو گیم — 5-Scene Scroll-Driven Cinematic Landing Engine (/landing)
- * Native browser scrolling (zero wheel hijacking), deterministic reversible timelines,
- * pointer-responsive depth, and full Dark/Light + Mobile parity.
- */
 import {
   HERO_PREVIEW_TABS,
-  SOFTWARE_TOUR_STOPS,
-  HORIZONTAL_EXHIBITION_PANELS,
   TOURNAMENT_DISCIPLINES,
   SUBSCRIPTION_TIERS,
+  PROBLEM_SOLUTION_ITEMS,
+  PRODUCT_EXPLORER_MODULES,
+  TOURNAMENT_WORKFLOW_STAGES,
+  PLAN_FINDER_NEEDS,
   resolveLandingTheme,
   getPreviewSrc,
   getTournamentDiscipline,
-  getComparisonRows,
   getTierCapabilitiesSummary,
   computeStageTilt,
   computeMagneticOffset,
-  computeSceneOneReveal,
-  computeSceneTwoSoftware,
+  computeAmbientState,
+  computeCommercialHeroMotion,
+  computeBeforeAfterMotion,
+  computeExplorerScrollState,
+  computeDetailZoomTransform,
+  computeCapabilitiesMotion,
   computeSceneFourTournament,
+  computeSceneFivePricing,
   toggleFaqState,
   validateDemoInquiry,
+  clampComparisonSplit,
+  getExplorerModule,
+  getTournamentStage,
+  filterComparisonRows,
+  recommendPlansForNeeds,
   clamp01,
-} from './landing-logic.mjs?v=20261128-11';
+  lerp,
+  smoothstep,
+} from './landing-logic.mjs?v=20261129-16';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
-const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-
-function toPersianDigits(value) {
-  return String(value).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)] || d);
-}
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const finePointerQuery = window.matchMedia('(pointer: fine) and (min-width: 721px)');
 
 const state = {
-  theme: 'dark',
+  theme: resolveLandingTheme(document.documentElement.getAttribute('data-theme')),
   heroTabId: 'overview',
-  softwareStopIdx: 0,
-  exhibitionPanelIdx: 0,
+  baSplit: 50,
+  baMode: 'split',
+  baUserInteracted: false,
+  explorerModuleIndex: 0,
+  lightboxOpen: false,
+  lightboxModuleIndex: 0,
+  lightboxZoomed: false,
   disciplineId: 'video',
+  tournamentStageIdx: 0,
+  tournamentManualLockY: null,
   selectedTierId: 'ultimate',
   compareCategory: 'all',
+  differencesOnly: false,
+  selectedNeeds: new Set(),
   openFaqId: 'faq-1',
+  mobileMenuOpen: false,
   modalOpen: false,
-  drawerOpen: false,
-  // Local pointer state for Scene 1 Dashboard Frame tilt only
-  stageTiltX: 0,
-  stageTiltY: 0,
+  lastFocusedEl: null,
+  activeNavTarget: null,
 };
 
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-const finePointerQuery = window.matchMedia('(pointer: fine) and (hover: hover)');
-const mobileQuery = window.matchMedia('(max-width: 1024px)');
+// Cached scroll-linked states to prevent redundant DOM writes & compose cleanly with pointer tilt
+const motionCache = {
+  heroScroll: computeCommercialHeroMotion(0),
+  heroPointer: { rotateX: 0, rotateY: 0 },
+  lastDocRatio: -1,
+  lastHeroP: -1,
+  lastPsP: -1,
+  lastExP: -1,
+  lastCapP: -1,
+  lastArenaP: -1,
+  lastPricingP: -1,
+};
 
-function isPinnedDesktopMode() {
-  return !reducedMotionQuery.matches && !mobileQuery.matches;
-}
+// Pre-measured layout metrics (updated ONLY on init & resize — ZERO getBoundingClientRect in scroll rAF!)
+const metrics = {
+  vw: window.innerWidth || 1440,
+  vh: window.innerHeight || 900,
+  docMax: 1,
+  heroTop: 0,
+  heroH: 900,
+  heroStickyH: 900,
+  psTop: 900,
+  psH: 900,
+  explorerTop: 1800,
+  explorerRunwayH: 2200,
+  explorerStickyH: 720,
+  capTop: 4000,
+  capH: 1000,
+  arenaTop: 5000,
+  arenaH: 1000,
+  arenaRunwayTop: 5000,
+  arenaRunwayH: 1800,
+  arenaStickyH: 740,
+  pricingTop: 6000,
+  pricingH: 800,
+};
 
-/* ==========================================================================
-   DOM REFERENCES
-   ========================================================================== */
 const dom = {
+  // Ambient Canvas
+  ambientOrb1: document.getElementById('gdAmbientOrb1'),
+  ambientOrb2: document.getElementById('gdAmbientOrb2'),
+  ambientOrb3: document.getElementById('gdAmbientOrb3'),
+  ambientMesh: document.getElementById('gdAmbientMesh'),
+
+  // Header & Nav
   header: document.getElementById('gdHeader'),
+  mainNav: document.getElementById('gdMainNav'),
+  navIndicator: document.getElementById('gdNavIndicator'),
   scrollProgressBar: document.getElementById('gdScrollProgressBar'),
   navLinks: Array.from(document.querySelectorAll('.gd-nav-link')),
   themeToggle: document.getElementById('gdThemeToggle'),
@@ -68,47 +116,95 @@ const dom = {
   menuToggle: document.getElementById('gdMenuToggle'),
   mobileDrawer: document.getElementById('gdMobileDrawer'),
 
-  // Scene 1: Dashboard Reveal
-  sceneReveal: document.getElementById('scene-reveal'),
-  revealBeam: document.getElementById('gdRevealBeam'),
-  revealCopy: document.getElementById('gdRevealCopy'),
+  // Hero
+  heroSection: document.getElementById('hero'),
+  heroSticky: document.getElementById('gdHeroSticky'),
+  heroSpotlight: document.getElementById('gdHeroSpotlight'),
+  heroCopy: document.getElementById('gdHeroCopy'),
   heroLine1: document.getElementById('gdHeroLine1'),
   heroLine2: document.getElementById('gdHeroLine2'),
-  revealStage: document.getElementById('gdRevealStage'),
-  revealChrome: document.getElementById('gdRevealChrome'),
-  revealFooter: document.getElementById('gdRevealFooter'),
+  heroBackplate: document.getElementById('gdHeroBackplate'),
+  heroStageOuter: document.getElementById('gdHeroStageOuter'),
+  heroStage: document.getElementById('gdHeroStage'),
+  heroRim: document.getElementById('gdHeroRim'),
+  heroScope: document.getElementById('gdHeroScope'),
   heroPreviewImg: document.getElementById('gdHeroPreviewImg'),
   heroRoute: document.getElementById('gdHeroRoute'),
   heroCaption: document.getElementById('gdHeroCaption'),
   heroTabs: Array.from(document.querySelectorAll('[data-hero-tab]')),
-  scrollCue: document.getElementById('gdScrollCue'),
 
-  // Scene 2: Curated Product Showcase
-  sceneSoftware: document.getElementById('scene-software'),
-  softwareStepper: document.getElementById('gdSoftwareStepper'),
-  softwareCounter: document.getElementById('gdSoftwareCounter'),
-  softwareActiveLabel: document.getElementById('gdSoftwareActiveLabel'),
-  softwareRoute: document.getElementById('gdSoftwareRoute'),
-  softwareCamera: document.getElementById('gdSoftwareCamera'),
-  softwareCallout: document.getElementById('gdSoftwareCallout'),
-  softwareCalloutKicker: document.getElementById('gdSoftwareCalloutKicker'),
-  softwareCalloutTitle: document.getElementById('gdSoftwareCalloutTitle'),
-  softwareCalloutDesc: document.getElementById('gdSoftwareCalloutDesc'),
-  softwareCalloutBullets: document.getElementById('gdSoftwareCalloutBullets'),
+  // Before / After Studio
+  psSection: document.getElementById('problem-solution'),
+  baStudio: document.getElementById('gdBaStudio'),
+  baRange: document.getElementById('gdBaRange'),
+  baAfterImg: document.getElementById('gdBaAfterImg'),
+  baModeBtns: Array.from(document.querySelectorAll('[data-ba-mode]')),
+  psLedger: document.getElementById('gdPsLedger'),
 
-  // Supporting Curated Feature Gallery (Lightweight Unpinned Spotlight)
-  sceneExhibition: document.getElementById('scene-exhibition'),
-  exhibitionTabs: document.getElementById('gdExhibitionTabs'),
-  exhibitionStage: document.getElementById('gdExhibitionStage'),
+  // Scroll-Driven Product Explorer (Image-Driven + Compact Nav + Detail Lightbox)
+  explorerRunway: document.getElementById('gdExplorerRunway'),
+  explorerSticky: document.getElementById('gdExplorerSticky'),
+  explorerProgressFill: document.getElementById('gdExplorerProgressFill'),
+  explorerNav: document.getElementById('gdExplorerNav'),
+  exNavIndicator: document.getElementById('gdExNavIndicator'),
+  exCompactDesc: document.getElementById('gdExCompactDesc'),
+  explorerFrame: document.getElementById('gdExplorerFrame'),
+  exActiveNum: document.getElementById('gdExActiveNum'),
+  exActiveLabel: document.getElementById('gdExActiveLabel'),
+  exRoute: document.getElementById('gdExRoute'),
+  exZoomBtn: document.getElementById('gdExZoomBtn'),
+  exSizer: document.getElementById('gdExSizer'),
+  exViewportTrigger: document.getElementById('gdExViewportTrigger'),
+  exCamera: document.getElementById('gdExCamera'),
+  exLayers: document.getElementById('gdExLayers'),
+  exSweepBeam: document.getElementById('gdExSweepBeam'),
 
-  // Scene 4: Tournament Transformation
-  sceneTournaments: document.getElementById('scene-tournaments'),
+  // Enlarged Screenshot Detail Lightbox
+  lightboxBackdrop: document.getElementById('gdPreviewLightbox'),
+  lightboxNum: document.getElementById('gdLightboxNum'),
+  lightboxTitle: document.getElementById('gdLightboxTitle'),
+  lightboxRoute: document.getElementById('gdLightboxRoute'),
+  lightboxPrev: document.getElementById('gdLightboxPrev'),
+  lightboxNext: document.getElementById('gdLightboxNext'),
+  lightboxZoomToggle: document.getElementById('gdLightboxZoomToggle'),
+  closeLightboxBtn: document.getElementById('gdCloseLightbox'),
+  lightboxStage: document.getElementById('gdLightboxStage'),
+  lightboxImg: document.getElementById('gdLightboxImg'),
+  lightboxCaption: document.getElementById('gdLightboxCaption'),
+  lightboxHint: document.getElementById('gdLightboxHint'),
+
+  // Capabilities
+  capabilitiesSection: document.getElementById('capabilities'),
+  marqueeCard: document.getElementById('gdMarqueeCard'),
+  marqueeCopy: document.getElementById('gdMarqueeCopy'),
+  marqueeVisual: document.getElementById('gdMarqueeVisual'),
+  editorialGrid: document.getElementById('gdEditorialGrid'),
+  editorialBlocks: Array.from(document.querySelectorAll('#gdEditorialGrid .gd-editorial-block')),
+  studio3dImg: document.getElementById('gdStudio3dImg'),
+
+  // Tournament Spotlight
+  arenaSection: document.getElementById('tournament-network'),
+  arenaRunway: document.getElementById('gdArenaRunway'),
+  arenaSticky: document.getElementById('gdArenaSticky'),
   disciplineBtns: Array.from(document.querySelectorAll('[data-discipline]')),
   disciplineSubtitle: document.getElementById('gdDisciplineSubtitle'),
-  arenaBeats: Array.from(document.querySelectorAll('[data-beat-idx]')),
+  workflowSteps: document.getElementById('gdWorkflowSteps'),
+  workflowProgressFill: document.getElementById('gdWorkflowProgressFill'),
+  stagePrev: document.getElementById('gdStagePrev'),
+  stageNext: document.getElementById('gdStageNext'),
+  stageHeadline: document.getElementById('gdStageHeadline'),
+  stageSummary: document.getElementById('gdStageSummary'),
+  stageStatus: document.getElementById('gdStageStatus'),
   h2hStage: document.getElementById('gdH2hStage'),
   clubACard: document.getElementById('gdClubACard'),
   clubBCard: document.getElementById('gdClubBCard'),
+  vsEmblem: document.getElementById('gdVsEmblem'),
+  vsPathRight: document.getElementById('gdVsPathRight'),
+  vsPathLeft: document.getElementById('gdVsPathLeft'),
+  bracketPanel: document.getElementById('gdBracketPanel'),
+  bracketSvg: document.getElementById('gdBracketSvg'),
+  championCard: document.getElementById('gdChampionCard'),
+  leaderboardPanel: document.getElementById('gdLeaderboardPanel'),
   clubAMono: document.getElementById('gdClubAMono'),
   clubAName: document.getElementById('gdClubAName'),
   clubACity: document.getElementById('gdClubACity'),
@@ -119,17 +215,9 @@ const dom = {
   clubBCity: document.getElementById('gdClubBCity'),
   clubBRoster: document.getElementById('gdClubBRoster'),
   clubBRecord: document.getElementById('gdClubBRecord'),
-  vsEmblem: document.getElementById('gdVsEmblem'),
-  vsPathLeft: document.getElementById('gdVsPathLeft'),
-  vsPathRight: document.getElementById('gdVsPathRight'),
   arenaFormat: document.getElementById('gdArenaFormat'),
   arenaMode: document.getElementById('gdArenaMode'),
   arenaPrize: document.getElementById('gdArenaPrize'),
-  bracketPanel: document.getElementById('gdBracketPanel'),
-  bracketConnector: document.getElementById('gdBracketConnector'),
-  championCard: document.getElementById('gdChampionCard'),
-  leaderboardPanel: document.getElementById('gdLeaderboardPanel'),
-  leaderboardBody: document.getElementById('gdLeaderboardBody'),
   brS1A: document.getElementById('gdBrS1A'),
   brS1B: document.getElementById('gdBrS1B'),
   brS1SA: document.getElementById('gdBrS1SA'),
@@ -141,15 +229,20 @@ const dom = {
   brFinalA: document.getElementById('gdBrFinalA'),
   brFinalB: document.getElementById('gdBrFinalB'),
   brFinalStatus: document.getElementById('gdBrFinalStatus'),
+  leaderboardBody: document.getElementById('gdLeaderboardBody'),
+  jumpToNetworkPricing: document.getElementById('gdJumpToNetworkPricing'),
 
-  // Scene 5: Pricing Transformation + Inspector + Matrix
-  scenePricing: document.getElementById('pricing'),
-  pricingStage: document.getElementById('gdPricingStage'),
+  // Pricing & Plan Finder
+  pricingSection: document.getElementById('pricing'),
+  finderOptions: document.getElementById('gdFinderOptions'),
+  finderSummary: document.getElementById('gdFinderSummary'),
+  finderReset: document.getElementById('gdFinderReset'),
   pricingGrid: document.getElementById('gdPricingGrid'),
   inspectorPlanName: document.getElementById('gdInspectorPlanName'),
   inspectorPlanCount: document.getElementById('gdInspectorPlanCount'),
   planSwitchBtns: Array.from(document.querySelectorAll('[data-select-tier]')),
   compareTabs: Array.from(document.querySelectorAll('[data-compare-cat]')),
+  diffToggle: document.getElementById('gdDiffToggle'),
   compareTable: document.getElementById('gdCompareTable'),
   compareBody: document.getElementById('gdCompareBody'),
 
@@ -164,346 +257,513 @@ const dom = {
   successDoneBtn: document.getElementById('gdSuccessDoneBtn'),
 };
 
-let softwareLayerImgs = [];
-let softwareStepBtns = [];
-let softwareBulletEls = [];
-let softwareImagesHydrated = false;
-let exhibitionTabBtns = [];
-let pricingCardEls = [];
-let bracketConnectorPaths = [];
+let exLayerEls = [];
+let tierCardEls = [];
+let bracketPaths = [];
+let heroSwapTimer = null;
+let scrollRafId = null;
+let resizeRafId = null;
 
-const EXHIBITION_SHORT_LABELS = {
-  'hall-3d': 'طراح سه‌بعدی',
-  'console-matrix': 'PS4 و PS5',
-  'command-center': 'پیشخوان زنده',
-  'buffet-flow': 'بوفه و سفارش',
-  'financial-clarity': 'گزارش مالی',
-};
+function toPersianDigit(num) {
+  const map = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  return String(num).replace(/\d/g, (d) => map[Number(d)] || d);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function isDesktopMotionActive() {
+  return metrics.vw > 1080 && !reducedMotionQuery.matches;
+}
+
+function isMotionAllowed() {
+  return !reducedMotionQuery.matches;
+}
 
 /* ==========================================================================
-   INITIAL DOM RENDERING FROM PURE DATA SOURCES
+   SHARED-ELEMENT SLIDING INDICATORS (Nav + Segmented Control Groups)
    ========================================================================== */
-function renderSoftwareSceneMarkup() {
-  if (dom.softwareStepper) {
-    dom.softwareStepper.innerHTML = SOFTWARE_TOUR_STOPS.map(
-      (stop, idx) => `
-        <button
-          type="button"
-          class="gd-step-btn ${idx === 0 ? 'is-active' : ''}"
-          role="tab"
-          aria-selected="${idx === 0 ? 'true' : 'false'}"
-          data-software-stop="${idx}"
-        >
-          <span class="gd-step-num">${stop.step}</span>
-          <span>${stop.shortLabel}</span>
-        </button>
-      `
-    ).join('');
-    softwareStepBtns = Array.from(dom.softwareStepper.querySelectorAll('[data-software-stop]'));
+function syncNavIndicator(activeLink) {
+  if (!dom.mainNav || !dom.navIndicator) return;
+  if (!activeLink || metrics.vw <= 960) {
+    dom.navIndicator.classList.remove('is-ready');
+    return;
+  }
+  const navRect = dom.mainNav.getBoundingClientRect();
+  const linkRect = activeLink.getBoundingClientRect();
+  if (!linkRect.width) return;
+  const x = linkRect.left - navRect.left;
+  dom.navIndicator.style.width = `${linkRect.width.toFixed(1)}px`;
+  dom.navIndicator.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+  dom.navIndicator.classList.add('is-ready');
+}
+
+function syncSegIndicator(groupEl) {
+  if (!groupEl) return;
+  const indicator = groupEl.querySelector('.gd-seg-indicator');
+  const activeBtn = groupEl.querySelector('button.is-active');
+  if (!indicator || !activeBtn) return;
+
+  const left = activeBtn.offsetLeft;
+  const width = activeBtn.offsetWidth;
+  if (!width) return;
+
+  indicator.style.width = `${width}px`;
+  indicator.style.transform = `translate3d(${left}px, 0, 0)`;
+  groupEl.classList.add('has-indicator');
+}
+
+function syncAllSegIndicators() {
+  document.querySelectorAll('.gd-seg-group').forEach(syncSegIndicator);
+  const activeLink = dom.navLinks.find((l) => l.classList.contains('is-active'));
+  syncNavIndicator(activeLink);
+}
+
+/* ==========================================================================
+   1. THEME MANAGEMENT (Dark & Calm Light Mode Parity Across All Layers)
+   ========================================================================== */
+function syncThemedImages() {
+  const isLight = state.theme === 'light';
+
+  if (dom.heroPreviewImg) {
+    const targetHero = getPreviewSrc(state.heroTabId, state.theme);
+    if (dom.heroPreviewImg.getAttribute('src') !== targetHero) {
+      dom.heroPreviewImg.src = targetHero;
+    }
+  }
+  if (dom.baAfterImg) {
+    const targetBa = isLight
+      ? 'assets/images/landing/preview-overview-light.jpg'
+      : 'assets/images/landing/preview-overview-dark.jpg';
+    if (dom.baAfterImg.getAttribute('src') !== targetBa) {
+      dom.baAfterImg.src = targetBa;
+    }
+  }
+  if (dom.studio3dImg) {
+    const target3d = isLight
+      ? 'assets/images/landing/preview-3d-light.jpg'
+      : 'assets/images/landing/preview-3d-dark.jpg';
+    if (dom.studio3dImg.getAttribute('src') !== target3d) {
+      dom.studio3dImg.src = target3d;
+    }
+  }
+  exLayerEls.forEach((layerEl, idx) => {
+    const mod = PRODUCT_EXPLORER_MODULES[idx];
+    const img = layerEl.querySelector('img');
+    if (img && mod) {
+      const targetSrc = isLight ? mod.lightSrc : mod.darkSrc;
+      if (img.getAttribute('src') !== targetSrc) {
+        img.src = targetSrc;
+      }
+    }
+  });
+  const activeMod = getExplorerModule(state.explorerModuleIndex);
+  if (dom.exSizer && activeMod) {
+    const sizerSrc = isLight ? activeMod.lightSrc : activeMod.darkSrc;
+    if (dom.exSizer.getAttribute('src') !== sizerSrc) {
+      dom.exSizer.src = sizerSrc;
+    }
+  }
+  if (state.lightboxOpen) {
+    renderLightboxModule(state.lightboxModuleIndex);
+  }
+}
+
+function applyTheme(nextTheme, persist = true) {
+  state.theme = resolveLandingTheme(nextTheme);
+  document.documentElement.setAttribute('data-theme', state.theme);
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, state.theme);
+    } catch {
+      // Ignore storage failures
+    }
   }
 
-  if (dom.softwareCamera) {
-    dom.softwareCamera.innerHTML = SOFTWARE_TOUR_STOPS.map((stop, idx) => {
-      const src = state.theme === 'light' ? stop.lightSrc : stop.darkSrc;
-      const opacity = idx === 0 ? 1 : 0;
-      const visibility = idx === 0 ? 'visible' : 'hidden';
-      const srcAttr = idx === 0 ? `src="${src}"` : 'data-deferred="1"';
-      return `
+  const isLight = state.theme === 'light';
+  if (dom.sunIcon) dom.sunIcon.hidden = isLight;
+  if (dom.moonIcon) dom.moonIcon.hidden = !isLight;
+  if (dom.themeToggle) {
+    const label = isLight ? 'تغییر به حالت تاریک' : 'تغییر به حالت روشن';
+    dom.themeToggle.setAttribute('aria-label', label);
+    dom.themeToggle.setAttribute('title', label);
+  }
+
+  syncThemedImages();
+}
+
+/* ==========================================================================
+   2. HERO LIVE PREVIEW SWITCHER & COMPOSITED STAGE TRANSFORM
+   ========================================================================== */
+function applyHeroStageTransform() {
+  if (!dom.heroStage) return;
+  if (metrics.vw <= 720 || reducedMotionQuery.matches) {
+    dom.heroStage.style.transform = '';
+    return;
+  }
+  const s = motionCache.heroScroll;
+  const pt = motionCache.heroPointer;
+  const rx = (s.stageRotateX + pt.rotateX).toFixed(2);
+  const ry = (s.stageRotateY + pt.rotateY).toFixed(2);
+  dom.heroStage.style.transform =
+    `perspective(1800px) rotateX(${rx}deg) rotateY(${ry}deg) translate3d(0, ${s.stageY}px, 0) scale(${s.stageScale})`;
+}
+
+function setHeroTab(tabId, animate = true) {
+  const tab = HERO_PREVIEW_TABS.find((t) => t.id === tabId) || HERO_PREVIEW_TABS[0];
+  state.heroTabId = tab.id;
+
+  dom.heroTabs.forEach((btn) => {
+    const active = btn.dataset.heroTab === tab.id;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  syncSegIndicator(dom.heroTabs[0]?.closest('.gd-seg-group'));
+
+  if (dom.heroRoute) dom.heroRoute.textContent = tab.route;
+  if (dom.heroCaption) dom.heroCaption.textContent = tab.caption;
+
+  const nextSrc = getPreviewSrc(tab.id, state.theme);
+  if (!dom.heroPreviewImg) return;
+
+  if (!animate || reducedMotionQuery.matches) {
+    dom.heroPreviewImg.src = nextSrc;
+    dom.heroPreviewImg.alt = tab.alt;
+    return;
+  }
+
+  clearTimeout(heroSwapTimer);
+  dom.heroPreviewImg.classList.add('is-swapping');
+  heroSwapTimer = window.setTimeout(() => {
+    dom.heroPreviewImg.src = nextSrc;
+    dom.heroPreviewImg.alt = tab.alt;
+    dom.heroPreviewImg.classList.remove('is-swapping');
+  }, 105);
+}
+
+/* ==========================================================================
+   3. PROBLEM -> SOLUTION LEDGER & INTERACTIVE BEFORE/AFTER STUDIO
+   ========================================================================== */
+function renderProblemSolutionLedger() {
+  if (!dom.psLedger) return;
+  dom.psLedger.innerHTML = PROBLEM_SOLUTION_ITEMS.map(
+    (item) => `
+      <div class="gd-ps-row">
+        <span class="gd-ps-num gd-tabular">${escapeHtml(item.index)}</span>
+        <h3 class="gd-ps-title">${escapeHtml(item.challengeTitle)}</h3>
+        <div class="gd-ps-col is-before">
+          <span class="gd-ps-col-label">مدیریت پراکنده</span>
+          <p>${escapeHtml(item.beforeNote)}</p>
+        </div>
+        <div class="gd-ps-col is-after">
+          <span class="gd-ps-col-label">سازمان‌دهی در مترو گیم</span>
+          <p>${escapeHtml(item.afterNote)}</p>
+        </div>
+      </div>
+    `
+  ).join('');
+}
+
+function updateBeforeAfter(splitPct, mode = state.baMode, fromUser = false) {
+  if (fromUser) state.baUserInteracted = true;
+  const min = mode === 'split' ? 8 : 0;
+  const max = mode === 'split' ? 92 : 100;
+  const clamped = clampComparisonSplit(splitPct, min, max);
+  state.baSplit = clamped;
+  state.baMode = mode;
+
+  if (dom.baStudio) {
+    dom.baStudio.style.setProperty('--ba-split', `${clamped}%`);
+  }
+  if (dom.baRange && mode === 'split') {
+    dom.baRange.value = String(Math.round(clamped));
+  }
+
+  dom.baModeBtns.forEach((btn) => {
+    const active = btn.dataset.baMode === mode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  syncSegIndicator(dom.baModeBtns[0]?.closest('.gd-seg-group'));
+}
+
+/* ==========================================================================
+   4. SCROLL-DRIVEN & INTERACTIVE PRODUCT EXPLORER (IMAGE-DRIVEN + LIGHTBOX)
+   ========================================================================== */
+function renderExplorerLayers() {
+  if (!dom.exLayers) return;
+  const isLight = state.theme === 'light';
+  dom.exLayers.innerHTML = PRODUCT_EXPLORER_MODULES.map((mod, idx) => {
+    const visible = idx === state.explorerModuleIndex;
+    return `
+      <div class="gd-ex-layer${visible ? ' is-visible' : ''}" data-ex-layer="${idx}" style="opacity: ${visible ? 1 : 0}; transform: translate3d(0, 0, 0);">
         <img
-          class="gd-software-layer gd-theme-screenshot"
-          ${srcAttr}
-          data-dark-src="${stop.darkSrc}"
-          data-light-src="${stop.lightSrc}"
-          alt="${stop.alt}"
+          src="${escapeHtml(isLight ? mod.lightSrc : mod.darkSrc)}"
+          alt="${escapeHtml(mod.alt)}"
           width="1280"
           height="800"
+          loading="eager"
           decoding="async"
           referrerPolicy="no-referrer"
-          style="z-index:${idx + 1}; opacity:${opacity}; visibility:${visibility}; transform:translate3d(0,0,0);"
         >
-      `;
-    }).join('');
-    softwareLayerImgs = Array.from(dom.softwareCamera.querySelectorAll('.gd-software-layer'));
-  }
-
-  // Pre-allocate callout bullet nodes once so scroll stop changes never rebuild DOM via innerHTML
-  if (dom.softwareCalloutBullets) {
-    const maxBullets = Math.max(
-      2,
-      ...SOFTWARE_TOUR_STOPS.map((stop) => (stop.bullets ? stop.bullets.length : 0))
-    );
-    dom.softwareCalloutBullets.innerHTML = Array.from({ length: maxBullets }, () => '<li></li>').join('');
-    softwareBulletEls = Array.from(dom.softwareCalloutBullets.children);
-  }
-
-  updateSoftwareCallout(0);
-}
-
-function hydrateDeferredSoftwareImages() {
-  if (softwareImagesHydrated) return;
-  softwareImagesHydrated = true;
-  const isLight = state.theme === 'light';
-  for (let i = 0; i < softwareLayerImgs.length; i++) {
-    const img = softwareLayerImgs[i];
-    if (img.hasAttribute('data-deferred')) {
-      const nextSrc = isLight ? img.dataset.lightSrc : img.dataset.darkSrc;
-      if (nextSrc) img.setAttribute('src', nextSrc);
-      img.removeAttribute('data-deferred');
-    }
-  }
-}
-
-function updateSoftwareCallout(index) {
-  if (index > 0 && !softwareImagesHydrated) {
-    hydrateDeferredSoftwareImages();
-  }
-  const stop = SOFTWARE_TOUR_STOPS[index] || SOFTWARE_TOUR_STOPS[0];
-  state.softwareStopIdx = index;
-
-  if (dom.softwareCounter) {
-    dom.softwareCounter.textContent = `${stop.step} / ۰۵`;
-  }
-  if (dom.softwareActiveLabel) {
-    dom.softwareActiveLabel.textContent = stop.shortLabel;
-  }
-  if (dom.softwareRoute) {
-    dom.softwareRoute.textContent = stop.route;
-  }
-  if (dom.softwareCalloutKicker) {
-    dom.softwareCalloutKicker.textContent = stop.kicker;
-  }
-  if (dom.softwareCalloutTitle) {
-    dom.softwareCalloutTitle.textContent = stop.title;
-  }
-  if (dom.softwareCalloutDesc) {
-    dom.softwareCalloutDesc.textContent = stop.description;
-  }
-  if (softwareBulletEls.length > 0) {
-    for (let i = 0; i < softwareBulletEls.length; i++) {
-      const text = stop.bullets[i] || '';
-      const li = softwareBulletEls[i];
-      li.textContent = text;
-      li.hidden = !text;
-    }
-  }
-  softwareStepBtns.forEach((btn, idx) => {
-    const active = idx === index;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
-}
-
-function renderExhibitionMarkup() {
-  if (dom.exhibitionTabs) {
-    dom.exhibitionTabs.innerHTML = HORIZONTAL_EXHIBITION_PANELS.map((panel, idx) => {
-      const shortLabel = EXHIBITION_SHORT_LABELS[panel.id] || panel.kicker;
-      return `
-        <button
-          type="button"
-          class="gd-ex-tab ${idx === 0 ? 'is-active' : ''}"
-          role="tab"
-          aria-selected="${idx === 0 ? 'true' : 'false'}"
-          data-ex-tab="${idx}"
-        >
-          <span class="gd-ex-tab-num">${panel.index}</span>
-          <span>${shortLabel}</span>
-        </button>
-      `;
-    }).join('');
-    exhibitionTabBtns = Array.from(dom.exhibitionTabs.querySelectorAll('[data-ex-tab]'));
-  }
-
-  selectExhibitionPanel(0, false);
-}
-
-function selectExhibitionPanel(index, animate = true) {
-  const safeIdx = Math.max(0, Math.min(HORIZONTAL_EXHIBITION_PANELS.length - 1, Number(index) || 0));
-  const panel = HORIZONTAL_EXHIBITION_PANELS[safeIdx] || HORIZONTAL_EXHIBITION_PANELS[0];
-  state.exhibitionPanelIdx = safeIdx;
-
-  exhibitionTabBtns.forEach((btn, idx) => {
-    const active = idx === safeIdx;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
-
-  if (!dom.exhibitionStage || !panel) return;
-  const src = state.theme === 'light' ? panel.lightSrc : panel.darkSrc;
-  const html = `
-    <article class="gd-ex-spotlight" data-ex-panel="${panel.id}">
-      <div class="gd-ex-copy">
-        <div class="gd-ex-index-row">
-          <span class="gd-tabular">${panel.index}</span>
-          <span class="gd-sep" aria-hidden="true">·</span>
-          <span>${panel.kicker}</span>
-        </div>
-        <h3 class="gd-ex-title">${panel.title}</h3>
-        <p class="gd-ex-desc">${panel.description}</p>
-        <ul class="gd-ex-points">
-          ${panel.points.map((pt) => `<li>${pt}</li>`).join('')}
-        </ul>
       </div>
-      <div class="gd-ex-media">
-        <div class="gd-ex-media-bar">
-          <span class="gd-chrome-url gd-ltr">${panel.route}</span>
-          <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-        </div>
-        <div class="gd-ex-media-wrap">
-          <img
-            class="gd-ex-img gd-theme-screenshot"
-            src="${src}"
-            data-dark-src="${panel.darkSrc}"
-            data-light-src="${panel.lightSrc}"
-            alt="${panel.alt}"
-            width="1280"
-            height="800"
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-          >
-        </div>
-      </div>
-    </article>
-  `;
-
-  if (animate && !reducedMotionQuery.matches && dom.exhibitionStage.firstElementChild) {
-    dom.exhibitionStage.firstElementChild.classList.add('is-switching');
-    window.setTimeout(() => {
-      dom.exhibitionStage.innerHTML = html;
-    }, 110);
-  } else {
-    dom.exhibitionStage.innerHTML = html;
-  }
-}
-
-function renderPricingCards() {
-  if (!dom.pricingGrid) return;
-  dom.pricingGrid.innerHTML = SUBSCRIPTION_TIERS.map((tier) => {
-    const isSelected = tier.id === state.selectedTierId;
-    return `
-      <article
-        class="gd-tier-card ${tier.featured ? 'is-featured' : ''} ${isSelected ? 'is-selected' : ''}"
-        data-tier-card="${tier.id}"
-        tabindex="0"
-        role="button"
-        aria-pressed="${isSelected ? 'true' : 'false'}"
-      >
-        <div class="gd-tier-head">
-          <span class="gd-tier-kicker">${tier.featured ? 'پیشنهاد پرچم‌دار' : 'سطح اشتراک'}</span>
-          <h3 class="gd-tier-name">${tier.persianName}</h3>
-          <p class="gd-tier-sub">${tier.subtitle}</p>
-        </div>
-
-        <div class="gd-tier-pricing-box">
-          <div class="gd-tier-price-slot">${tier.pricePlaceholder}</div>
-          <div class="gd-tier-term-slot">${tier.termPlaceholder}</div>
-        </div>
-
-        <p class="gd-tier-summary">${tier.summary}</p>
-
-        <ul class="gd-tier-features">
-          ${tier.highlights
-            .map(
-              (item) => `
-            <li class="${item.included ? '' : 'is-excluded'}">
-              <span class="gd-tier-icon" aria-hidden="true">${item.included ? '✓' : '—'}</span>
-              <span>${item.label}</span>
-            </li>
-          `
-            )
-            .join('')}
-        </ul>
-
-        <button
-          type="button"
-          class="gd-btn ${tier.featured ? 'gd-btn-primary' : 'gd-btn-secondary'}"
-          data-open-inquiry="${tier.id}"
-        >
-          ${tier.ctaLabel}
-        </button>
-      </article>
     `;
   }).join('');
-
-  pricingCardEls = Array.from(dom.pricingGrid.querySelectorAll('[data-tier-card]'));
-
-  pricingCardEls.forEach((card) => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('[data-open-inquiry]')) return;
-      selectPricingTier(card.dataset.tierCard);
-    });
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        if (e.target.closest('[data-open-inquiry]')) return;
-        e.preventDefault();
-        selectPricingTier(card.dataset.tierCard);
-      }
-    });
-  });
+  exLayerEls = Array.from(dom.exLayers.querySelectorAll('.gd-ex-layer'));
 }
 
-function renderComparisonTable() {
-  if (!dom.compareBody) return;
-  const rows = getComparisonRows(state.compareCategory);
-  const tierKeys = ['standard', 'silver', 'gold', 'ultimate'];
+function syncExplorerNavIndicator() {
+  if (!dom.explorerNav || !dom.exNavIndicator) return;
+  if (!isDesktopMotionActive()) {
+    dom.exNavIndicator.style.opacity = '0';
+    return;
+  }
+  const activeBtn = dom.explorerNav.querySelector('.gd-ex-nav-btn.is-active');
+  if (!activeBtn) {
+    dom.exNavIndicator.style.opacity = '0';
+    return;
+  }
+  dom.exNavIndicator.style.height = `${activeBtn.offsetHeight}px`;
+  dom.exNavIndicator.style.transform = `translate3d(0, ${activeBtn.offsetTop}px, 0)`;
+  dom.exNavIndicator.style.opacity = '1';
+}
 
-  dom.compareBody.innerHTML = rows
-    .map(
-      (row) => `
-      <tr>
-        <td>
-          <span class="gd-cmp-label">${row.label}</span>
-          <span class="gd-cmp-note">${row.note}</span>
-        </td>
-        ${tierKeys
-          .map((key) => {
-            const included = row.tiers[key] === 'included';
-            const selectedCls = key === state.selectedTierId ? 'is-selected-col' : '';
-            return `
-              <td data-tier-col="${key}" class="${selectedCls}">
-                <span class="${included ? 'gd-cmp-check' : 'gd-cmp-dash'}" aria-label="${included ? 'فعال در این پلن' : 'غیرفعال در این پلن'}">
-                  ${included ? '✓' : '—'}
-                </span>
-              </td>
-            `;
-          })
-          .join('')}
-      </tr>
-    `
-    )
-    .join('');
+function renderExplorerNav() {
+  if (!dom.explorerNav) return;
+  dom.explorerNav.innerHTML =
+    '<span class="gd-ex-nav-indicator" id="gdExNavIndicator" aria-hidden="true"></span>' +
+    PRODUCT_EXPLORER_MODULES.map((mod, idx) => {
+      const active = idx === state.explorerModuleIndex;
+      return `
+      <button
+        type="button"
+        class="gd-ex-nav-btn${active ? ' is-active' : ''}"
+        role="tab"
+        aria-selected="${active}"
+        data-ex-module="${escapeHtml(mod.id)}"
+        data-ex-index="${idx}"
+      >
+        <span class="gd-ex-nav-num gd-tabular">${escapeHtml(mod.index)}</span>
+        <span class="gd-ex-nav-text">
+          <strong>${escapeHtml(mod.label)}</strong>
+          <span class="gd-ex-nav-sub">${escapeHtml(mod.shortDesc)}</span>
+          <span class="gd-ex-nav-detail">
+            ${escapeHtml(mod.whatItDoes)}
+            <em>${escapeHtml(mod.managerBenefit)}</em>
+          </span>
+        </span>
+      </button>
+    `;
+    }).join('');
+  dom.exNavIndicator = document.getElementById('gdExNavIndicator');
+  syncExplorerNavIndicator();
+}
 
-  if (dom.compareTable) {
-    dom.compareTable.querySelectorAll('thead th[data-tier-col]').forEach((th) => {
-      th.classList.toggle('is-selected-col', th.dataset.tierCol === state.selectedTierId);
+function applyExplorerMetadata(moduleIdx, forceStaticLayer = false) {
+  const safeIdx = Math.max(0, Math.min(PRODUCT_EXPLORER_MODULES.length - 1, Number(moduleIdx) || 0));
+  state.explorerModuleIndex = safeIdx;
+
+  const mod = getExplorerModule(safeIdx);
+  const isLight = state.theme === 'light';
+
+  if (dom.explorerNav) {
+    dom.explorerNav.querySelectorAll('[data-ex-index]').forEach((btn) => {
+      const active = Number(btn.dataset.exIndex) === safeIdx;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
     });
+    syncExplorerNavIndicator();
+  }
+
+  if (dom.exActiveNum) dom.exActiveNum.textContent = mod.index;
+  if (dom.exActiveLabel) dom.exActiveLabel.textContent = mod.label;
+  if (dom.exRoute) dom.exRoute.textContent = mod.route;
+  if (dom.exCompactDesc) dom.exCompactDesc.textContent = `${mod.whatItDoes} ${mod.managerBenefit}`;
+
+  if (dom.exSizer) {
+    const sizerSrc = isLight ? mod.lightSrc : mod.darkSrc;
+    if (dom.exSizer.getAttribute('src') !== sizerSrc) {
+      dom.exSizer.src = sizerSrc;
+    }
+  }
+
+  if (forceStaticLayer) {
+    exLayerEls.forEach((layerEl, idx) => {
+      const active = idx === safeIdx;
+      layerEl.classList.toggle('is-visible', active);
+      layerEl.style.opacity = active ? '1' : '0';
+      layerEl.style.transform = 'translate3d(0, 0, 0)';
+    });
+    if (dom.exCamera) dom.exCamera.style.transform = '';
   }
 }
 
-function selectPricingTier(tierId) {
-  const summary = getTierCapabilitiesSummary(tierId);
-  state.selectedTierId = summary.tierId;
+/* Enlarged Screenshot Detail Lightbox + Smooth Region Focus Zoom */
+function applyLightboxZoom(zoomed, normX = 0.5, normY = 0.5) {
+  state.lightboxZoomed = Boolean(zoomed);
+  const z = computeDetailZoomTransform(normX, normY, state.lightboxZoomed ? 1.75 : 1);
 
-  if (dom.inspectorPlanName) {
-    dom.inspectorPlanName.textContent = `پلن ${summary.persianName}`;
+  if (dom.lightboxStage) {
+    dom.lightboxStage.classList.toggle('is-zoomed', z.zoomed);
   }
-  if (dom.inspectorPlanCount) {
-    dom.inspectorPlanCount.textContent = `${toPersianDigits(summary.includedCount)} از ${toPersianDigits(summary.totalCount)} قابلیت فعال`;
+  if (dom.lightboxImg) {
+    dom.lightboxImg.style.transformOrigin = `${z.originX}% ${z.originY}%`;
+    dom.lightboxImg.style.transform = z.zoomed ? `scale(${z.scale})` : 'scale(1)';
+  }
+  if (dom.lightboxZoomToggle) {
+    dom.lightboxZoomToggle.setAttribute('aria-pressed', String(z.zoomed));
+    dom.lightboxZoomToggle.textContent = z.zoomed ? 'بازگشت به نمای کامل' : 'بزرگ‌نمایی جزئیات';
+  }
+  if (dom.lightboxHint) {
+    dom.lightboxHint.textContent = z.zoomed
+      ? 'نشانگر را روی تصویر حرکت دهید یا برای بازگشت کلیک کنید'
+      : 'برای بزرگ‌نمایی روی هر بخش تصویر کلیک کنید';
+  }
+}
+
+function renderLightboxModule(moduleIdx) {
+  const count = PRODUCT_EXPLORER_MODULES.length;
+  const safeIdx = ((Number(moduleIdx) || 0) % count + count) % count;
+  state.lightboxModuleIndex = safeIdx;
+  const mod = getExplorerModule(safeIdx);
+  const isLight = state.theme === 'light';
+
+  if (dom.lightboxNum) dom.lightboxNum.textContent = mod.index;
+  if (dom.lightboxTitle) dom.lightboxTitle.textContent = mod.label;
+  if (dom.lightboxRoute) dom.lightboxRoute.textContent = mod.route;
+  if (dom.lightboxCaption) dom.lightboxCaption.textContent = `${mod.whatItDoes} ${mod.managerBenefit}`;
+  if (dom.lightboxImg) {
+    dom.lightboxImg.src = isLight ? mod.lightSrc : mod.darkSrc;
+    dom.lightboxImg.alt = mod.alt;
+  }
+  applyLightboxZoom(false, 0.5, 0.5);
+}
+
+function openPreviewLightbox(moduleIdx = state.explorerModuleIndex) {
+  if (!dom.lightboxBackdrop) return;
+  state.lastFocusedEl = document.activeElement;
+  state.lightboxOpen = true;
+  renderLightboxModule(moduleIdx);
+  document.body.classList.add('gd-modal-open');
+  dom.lightboxBackdrop.classList.add('is-open');
+  dom.lightboxBackdrop.setAttribute('aria-hidden', 'false');
+  window.setTimeout(() => {
+    dom.lightboxZoomToggle?.focus();
+  }, 40);
+}
+
+function closePreviewLightbox() {
+  if (!dom.lightboxBackdrop || !state.lightboxOpen) return;
+  state.lightboxOpen = false;
+  applyLightboxZoom(false, 0.5, 0.5);
+  document.body.classList.remove('gd-modal-open');
+  dom.lightboxBackdrop.classList.remove('is-open');
+  dom.lightboxBackdrop.setAttribute('aria-hidden', 'true');
+  if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+    state.lastFocusedEl.focus();
+  }
+}
+
+function getExplorerScrollSpan() {
+  const stickyFootprint = Math.min(metrics.explorerRunwayH - 260, Math.max(metrics.vh * 0.85, metrics.explorerStickyH + 92));
+  return Math.max(260, (metrics.explorerRunwayH - stickyFootprint) * 0.94);
+}
+
+function getArenaScrollSpan() {
+  const stickyFootprint = Math.min(metrics.arenaRunwayH - 260, Math.max(metrics.vh * 0.85, metrics.arenaStickyH + 92));
+  return Math.max(260, (metrics.arenaRunwayH - stickyFootprint) * 0.92);
+}
+
+function scrollToExplorerModule(idx) {
+  const safeIdx = Math.max(0, Math.min(PRODUCT_EXPLORER_MODULES.length - 1, Number(idx) || 0));
+  if (!isDesktopMotionActive() || !dom.explorerRunway) {
+    applyExplorerMetadata(safeIdx, true);
+    return;
+  }
+  const travel = getExplorerScrollSpan();
+  const targetProgress = safeIdx / Math.max(1, PRODUCT_EXPLORER_MODULES.length - 1);
+  const startY = Math.max(0, metrics.explorerTop - 88);
+  const targetY = startY + targetProgress * travel;
+  window.scrollTo({ top: targetY, behavior: 'smooth' });
+}
+
+/* ==========================================================================
+   5. TOURNAMENT NETWORK SPOTLIGHT (3 DISCIPLINES + 4 WORKFLOW STAGES)
+   ========================================================================== */
+function renderWorkflowSteps() {
+  if (!dom.workflowSteps) return;
+  dom.workflowSteps.innerHTML = TOURNAMENT_WORKFLOW_STAGES.map((stage, idx) => {
+    const active = idx === state.tournamentStageIdx;
+    return `
+      <button
+        type="button"
+        class="gd-workflow-btn${active ? ' is-active' : ''}"
+        role="tab"
+        aria-selected="${active}"
+        data-workflow-idx="${idx}"
+      >
+        <span class="gd-workflow-num gd-tabular">${escapeHtml(stage.step)}</span>
+        <span>${escapeHtml(stage.label)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function scrollToTournamentStage(stageIdx) {
+  const safeIdx = Math.max(0, Math.min(TOURNAMENT_WORKFLOW_STAGES.length - 1, Number(stageIdx) || 0));
+  if (!isDesktopMotionActive() || !dom.arenaRunway) {
+    setTournamentStage(safeIdx, true);
+    return;
+  }
+  const stops = [0.06, 0.30, 0.56, 0.92];
+  const arenaStart = metrics.arenaRunwayTop - 80;
+  const arenaSpan = getArenaScrollSpan();
+  state.tournamentManualLockY = null;
+  window.scrollTo({ top: Math.round(arenaStart + stops[safeIdx] * arenaSpan), behavior: 'smooth' });
+}
+
+function setTournamentStage(stageIdx, fromManual = false) {
+  const safeIdx = Math.max(0, Math.min(TOURNAMENT_WORKFLOW_STAGES.length - 1, Number(stageIdx) || 0));
+  state.tournamentStageIdx = safeIdx;
+  if (fromManual) {
+    state.tournamentManualLockY = window.scrollY || 0;
+  }
+  const stage = getTournamentStage(safeIdx);
+
+  if (dom.workflowSteps) {
+    dom.workflowSteps.querySelectorAll('[data-workflow-idx]').forEach((btn) => {
+      const active = Number(btn.dataset.workflowIdx) === safeIdx;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
   }
 
-  pricingCardEls.forEach((card) => {
-    const active = card.dataset.tierCard === state.selectedTierId;
-    card.classList.toggle('is-selected', active);
-    card.setAttribute('aria-pressed', String(active));
-  });
+  if (dom.stagePrev) dom.stagePrev.disabled = safeIdx === 0;
+  if (dom.stageNext) dom.stageNext.disabled = safeIdx === TOURNAMENT_WORKFLOW_STAGES.length - 1;
 
-  dom.planSwitchBtns.forEach((btn) => {
-    const active = btn.dataset.selectTier === state.selectedTierId;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
+  if (dom.stageHeadline) dom.stageHeadline.textContent = stage.headline;
+  if (dom.stageSummary) dom.stageSummary.textContent = stage.summary;
+  if (dom.stageStatus) dom.stageStatus.textContent = stage.statusText;
 
-  renderComparisonTable();
+  if (dom.h2hStage) {
+    dom.h2hStage.setAttribute('data-vs-state', stage.vsState);
+    dom.h2hStage.classList.toggle('is-spotlight', stage.emphasis === 'h2h');
+  }
+  if (dom.bracketPanel) {
+    dom.bracketPanel.classList.toggle('is-spotlight', stage.emphasis === 'bracket');
+  }
+  if (dom.leaderboardPanel) {
+    dom.leaderboardPanel.classList.toggle('is-spotlight', stage.emphasis === 'leaderboard');
+  }
+  if (fromManual && dom.workflowProgressFill) {
+    const ratio = (safeIdx + 1) / TOURNAMENT_WORKFLOW_STAGES.length;
+    dom.workflowProgressFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+  }
 }
 
 function renderTournamentDiscipline(disciplineId) {
@@ -515,17 +775,18 @@ function renderTournamentDiscipline(disciplineId) {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  syncSegIndicator(dom.disciplineBtns[0]?.closest('.gd-seg-group'));
 
   if (dom.disciplineSubtitle) dom.disciplineSubtitle.textContent = data.subtitle;
   if (dom.clubAMono) dom.clubAMono.textContent = data.clubA.monogram;
   if (dom.clubAName) dom.clubAName.textContent = data.clubA.name;
-  if (dom.clubACity) dom.clubACity.textContent = data.clubA.city;
+  if (dom.clubACity) dom.clubACity.textContent = `${data.clubA.city} · مجموعه میزبان نمونه`;
   if (dom.clubARoster) dom.clubARoster.textContent = data.clubA.roster;
   if (dom.clubARecord) dom.clubARecord.textContent = data.clubA.record;
 
   if (dom.clubBMono) dom.clubBMono.textContent = data.clubB.monogram;
   if (dom.clubBName) dom.clubBName.textContent = data.clubB.name;
-  if (dom.clubBCity) dom.clubBCity.textContent = data.clubB.city;
+  if (dom.clubBCity) dom.clubBCity.textContent = `${data.clubB.city} · گیم‌نت مقابل نمونه`;
   if (dom.clubBRoster) dom.clubBRoster.textContent = data.clubB.roster;
   if (dom.clubBRecord) dom.clubBRecord.textContent = data.clubB.record;
 
@@ -548,459 +809,752 @@ function renderTournamentDiscipline(disciplineId) {
   if (dom.leaderboardBody) {
     dom.leaderboardBody.innerHTML = data.leaderboard
       .map(
-        (entry) => `
-        <tr>
-          <td>
-            <div class="gd-lb-club-cell">
-              <span class="gd-rank-badge rank-${entry.rank} gd-tabular">${toPersianDigits(entry.rank)}</span>
-              <span>${entry.club}</span>
-            </div>
-          </td>
-          <td class="gd-tabular">${entry.points}</td>
-          <td class="gd-tabular">${entry.wins} / ${entry.losses}</td>
-          <td class="gd-tabular">${entry.winRate}</td>
-        </tr>
-      `
+        (row) => `
+          <tr class="${row.rank === 1 ? 'is-top' : ''}">
+            <td>
+              <span class="gd-lb-rank gd-tabular">${toPersianDigit(row.rank)}</span>
+              <span>${escapeHtml(row.club)}</span>
+            </td>
+            <td class="gd-tabular">${escapeHtml(row.points)}</td>
+            <td class="gd-tabular">${escapeHtml(row.wins)} / ${escapeHtml(row.losses)}</td>
+            <td class="gd-tabular">${escapeHtml(row.winRate)}</td>
+          </tr>
+        `
       )
       .join('');
   }
 }
 
 /* ==========================================================================
-   THEME SYSTEM (Updates Dark/Light Glass + All Scene Screenshots)
+   6. PRICING, "FIND YOUR PLAN" & DIFF-FILTERED COMPARISON MATRIX
    ========================================================================== */
-function applyTheme(rawTheme, persist = false) {
-  const theme = resolveLandingTheme(rawTheme);
-  state.theme = theme;
-  document.documentElement.setAttribute('data-theme', theme);
+function renderPlanFinder() {
+  if (!dom.finderOptions) return;
+  dom.finderOptions.innerHTML = PLAN_FINDER_NEEDS.map((need) => {
+    const selected = state.selectedNeeds.has(need.id);
+    return `
+      <button
+        type="button"
+        class="gd-finder-chip${selected ? ' is-selected' : ''}"
+        aria-pressed="${selected}"
+        data-need-id="${escapeHtml(need.id)}"
+      >
+        <span class="gd-finder-check" aria-hidden="true">${selected ? '✓' : ''}</span>
+        <span>${escapeHtml(need.label)}</span>
+      </button>
+    `;
+  }).join('');
 
-  if (persist) {
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch (_) {
-      // Ignore storage restrictions
-    }
+  const match = recommendPlansForNeeds(Array.from(state.selectedNeeds));
+  if (dom.finderSummary) dom.finderSummary.textContent = match.summaryText;
+  if (dom.finderReset) dom.finderReset.hidden = state.selectedNeeds.size === 0;
+
+  if (dom.pricingGrid) {
+    const hasFilter = state.selectedNeeds.size > 0;
+    tierCardEls.forEach((card) => {
+      const tierId = card.dataset.tierCard;
+      const isMatch = match.matchingTierIds.includes(tierId);
+      const isPrimary = hasFilter && match.primaryTierId === tierId;
+      card.classList.toggle('is-recommended', isPrimary);
+      card.classList.toggle('is-dimmed', hasFilter && !isMatch);
+    });
   }
-
-  const isLight = theme === 'light';
-  if (dom.sunIcon) dom.sunIcon.hidden = isLight;
-  if (dom.moonIcon) dom.moonIcon.hidden = !isLight;
-  if (dom.themeToggle) {
-    const label = isLight ? 'تغییر به حالت تیره' : 'تغییر به حالت روشن';
-    dom.themeToggle.setAttribute('aria-label', label);
-    dom.themeToggle.setAttribute('title', label);
-  }
-
-  // Update Hero preview screenshot
-  updateHeroTab(state.heroTabId, false);
-
-  // Update all hydrated Dark/Light screenshots across Scenes 2 and 3
-  document.querySelectorAll('.gd-theme-screenshot').forEach((img) => {
-    if (img.hasAttribute('data-deferred')) return;
-    const nextSrc = isLight ? img.dataset.lightSrc : img.dataset.darkSrc;
-    if (nextSrc && img.getAttribute('src') !== nextSrc) {
-      img.setAttribute('src', nextSrc);
-    }
-  });
 }
 
-function updateHeroTab(tabId, animate = true) {
-  const tab = HERO_PREVIEW_TABS.find((t) => t.id === tabId) || HERO_PREVIEW_TABS[0];
-  state.heroTabId = tab.id;
+function renderPricingCards() {
+  if (!dom.pricingGrid) return;
+  dom.pricingGrid.innerHTML = SUBSCRIPTION_TIERS.map((tier) => {
+    const isUltimate = tier.featured;
+    const isSelected = tier.id === state.selectedTierId;
+    const kickerText = isUltimate ? 'دسترسی کامل به تمام امکانات' : '';
 
-  dom.heroTabs.forEach((btn) => {
-    const active = btn.dataset.heroTab === tab.id;
+    return `
+      <article
+        class="gd-tier-card gd-glint-surface${isUltimate ? ' is-featured' : ''}${isSelected ? ' is-selected' : ''}"
+        data-tier-card="${escapeHtml(tier.id)}"
+      >
+        <div class="gd-tier-kicker">${escapeHtml(kickerText)}</div>
+        <h3 class="gd-tier-name">${escapeHtml(tier.persianName)}</h3>
+        <p class="gd-tier-sub">${escapeHtml(tier.subtitle)}</p>
+
+        <div class="gd-tier-placeholder">
+          <strong>${escapeHtml(tier.pricePlaceholder)}</strong>
+          <span>${escapeHtml(tier.termPlaceholder)}</span>
+        </div>
+
+        <p class="gd-tier-summary">${escapeHtml(tier.summary)}</p>
+
+        <ul class="gd-tier-list">
+          ${tier.highlights
+            .map(
+              (item) => `
+                <li class="${item.included ? '' : 'is-excluded'}">
+                  <span class="gd-tier-mark" aria-hidden="true">${item.included ? '✓' : '—'}</span>
+                  <span>${escapeHtml(item.label)}</span>
+                </li>
+              `
+            )
+            .join('')}
+        </ul>
+
+        <button
+          type="button"
+          class="gd-btn ${isUltimate ? 'gd-btn-primary' : 'gd-btn-secondary'} gd-tier-cta"
+          data-open-inquiry="${escapeHtml(tier.id)}"
+        >${escapeHtml(tier.ctaLabel)}</button>
+        <div class="gd-glass-glint" aria-hidden="true"></div>
+      </article>
+    `;
+  }).join('');
+  tierCardEls = Array.from(dom.pricingGrid.querySelectorAll('[data-tier-card]'));
+}
+
+function selectTier(tierId) {
+  const summary = getTierCapabilitiesSummary(tierId);
+  state.selectedTierId = summary.tierId;
+
+  if (dom.inspectorPlanName) dom.inspectorPlanName.textContent = `پلن ${summary.persianName}`;
+  if (dom.inspectorPlanCount) {
+    dom.inspectorPlanCount.textContent = `${toPersianDigit(summary.includedCount)} از ${toPersianDigit(summary.totalCount)} قابلیت فعال`;
+  }
+
+  dom.planSwitchBtns.forEach((btn) => {
+    const active = btn.dataset.selectTier === summary.tierId;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  syncSegIndicator(dom.planSwitchBtns[0]?.closest('.gd-seg-group'));
 
-  if (dom.heroRoute) dom.heroRoute.textContent = tab.route;
-  if (dom.heroCaption) dom.heroCaption.textContent = tab.caption;
+  tierCardEls.forEach((card) => {
+    card.classList.toggle('is-selected', card.dataset.tierCard === summary.tierId);
+  });
 
-  const nextSrc = getPreviewSrc(tab.id, state.theme);
-  if (dom.heroPreviewImg) {
-    dom.heroPreviewImg.alt = tab.alt;
-    if (dom.heroPreviewImg.getAttribute('src') !== nextSrc) {
-      if (animate && !reducedMotionQuery.matches) {
-        dom.heroPreviewImg.classList.add('is-swapping');
-        window.setTimeout(() => {
-          dom.heroPreviewImg.setAttribute('src', nextSrc);
-          dom.heroPreviewImg.classList.remove('is-swapping');
-        }, 120);
-      } else {
-        dom.heroPreviewImg.setAttribute('src', nextSrc);
-      }
-    }
+  highlightSelectedComparisonColumn();
+}
+
+function highlightSelectedComparisonColumn() {
+  if (!dom.compareTable) return;
+  dom.compareTable.querySelectorAll('[data-tier-col]').forEach((cell) => {
+    cell.classList.toggle('is-col-selected', cell.dataset.tierCol === state.selectedTierId);
+  });
+}
+
+function renderComparisonTable() {
+  if (!dom.compareBody) return;
+  const rows = filterComparisonRows({
+    category: state.compareCategory,
+    differencesOnly: state.differencesOnly,
+  });
+
+  if (rows.length === 0) {
+    dom.compareBody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align:center; padding: 24px; color: var(--ink-muted);">
+          تمامی قابلیت‌های این دسته‌بندی در هر چهار پلن به‌صورت یکسان فعال هستند.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  const tierIds = ['standard', 'silver', 'gold', 'ultimate'];
+  dom.compareBody.innerHTML = rows
+    .map(
+      (row) => `
+        <tr>
+          <td>
+            <span class="gd-compare-feat-name">${escapeHtml(row.label)}</span>
+            <span class="gd-compare-feat-note">${escapeHtml(row.note)}</span>
+          </td>
+          ${tierIds
+            .map((tid) => {
+              const inc = row.tiers[tid] === 'included';
+              return `
+                <td data-tier-col="${tid}">
+                  <span class="${inc ? 'gd-cell-inc' : 'gd-cell-exc'}" aria-label="${inc ? 'شامل این پلن' : 'عدم شمول'}">${inc ? '✓' : '—'}</span>
+                </td>
+              `;
+            })
+            .join('')}
+        </tr>
+      `
+    )
+    .join('');
+
+  highlightSelectedComparisonColumn();
+}
+
+/* ==========================================================================
+   7. FAQ ACCORDION & CONSULTATION MODAL
+   ========================================================================== */
+function applyFaqState(openId) {
+  state.openFaqId = openId;
+  dom.faqItems.forEach((item) => {
+    const isOpen = item.dataset.faqId === openId;
+    item.classList.toggle('is-open', isOpen);
+    const trigger = item.querySelector('.gd-faq-trigger');
+    if (trigger) trigger.setAttribute('aria-expanded', String(isOpen));
+  });
+}
+
+function clearFormErrors() {
+  if (!dom.inquiryForm) return;
+  dom.inquiryForm.querySelectorAll('[data-error-for]').forEach((el) => {
+    el.textContent = '';
+  });
+}
+
+function openInquiryModal(tierId = state.selectedTierId || 'ultimate') {
+  if (!dom.modalBackdrop) return;
+  state.lastFocusedEl = document.activeElement;
+  state.modalOpen = true;
+  document.body.classList.add('gd-modal-open');
+  dom.modalBackdrop.classList.add('is-open');
+  dom.modalBackdrop.setAttribute('aria-hidden', 'false');
+
+  if (dom.inquiryForm) dom.inquiryForm.hidden = false;
+  if (dom.inquirySuccess) dom.inquirySuccess.hidden = true;
+  clearFormErrors();
+  if (dom.tierSelect) dom.tierSelect.value = tierId;
+
+  window.setTimeout(() => {
+    document.getElementById('gdFullName')?.focus();
+  }, 50);
+}
+
+function closeInquiryModal() {
+  if (!dom.modalBackdrop || !state.modalOpen) return;
+  state.modalOpen = false;
+  document.body.classList.remove('gd-modal-open');
+  dom.modalBackdrop.classList.remove('is-open');
+  dom.modalBackdrop.setAttribute('aria-hidden', 'true');
+  if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+    state.lastFocusedEl.focus();
+  }
+}
+
+function setMobileMenu(open) {
+  state.mobileMenuOpen = Boolean(open);
+  if (dom.mobileDrawer) {
+    dom.mobileDrawer.classList.toggle('is-open', state.mobileMenuOpen);
+    dom.mobileDrawer.setAttribute('aria-hidden', String(!state.mobileMenuOpen));
+  }
+  if (dom.menuToggle) {
+    dom.menuToggle.setAttribute('aria-expanded', String(state.mobileMenuOpen));
   }
 }
 
 /* ==========================================================================
-   UNIFIED ZERO-REFLOW 3-SCENE SCROLL ENGINE (Direct 1:1 Coalesced rAF)
-   Only 3 disciplined scroll-linked scenes run (Hero Reveal, Product Showcase,
-   Tournament Highlight) with viewport-range culling so only 1 scene animates
-   at any scroll position. Feature Gallery, Pricing, and FAQ stay lightweight.
+   8. HIGH-PERFORMANCE SCROLL CHOREOGRAPHY ENGINE
+   Zero layout reads during scroll · Immediate response · Exact upward reversal
    ========================================================================== */
-const layoutMetrics = {
-  vh: 900,
-  maxScroll: 1,
-  reveal: { top: 0, scrollable: 1, height: 900 },
-  software: { top: 0, scrollable: 1, height: 900 },
-  tournaments: { top: 0, scrollable: 1, height: 900 },
-  navStops: [],
-};
-
-const lastCache = {
-  global: -1,
-  headerScrolled: null,
-  s1: -1,
-  s1Phase: -1,
-  s1CopyPE: '',
-  s2: -1,
-  s2Stop: -1,
-  s4: -1,
-  s4Beat: -1,
-  s4VsDash: -1,
-  s4BracketDash: -1,
-  s4ChampLit: null,
-  navId: '',
-};
-
-let rafId = 0;
-let forceNextFrame = true;
-
-function measureRunway(el, scrollNow, vh) {
-  if (!el) return { top: 0, scrollable: 1, height: vh };
-  const rect = el.getBoundingClientRect();
-  return {
-    top: rect.top + scrollNow,
-    scrollable: Math.max(1, rect.height - vh),
-    height: rect.height,
-  };
+function getDocTop(el) {
+  if (!el) return 0;
+  return el.getBoundingClientRect().top + (window.scrollY || window.pageYOffset || 0);
 }
 
 function measureLayout() {
-  const scrollNow = window.scrollY || window.pageYOffset || 0;
-  const vh = window.innerHeight || 900;
+  metrics.vw = window.innerWidth || 1440;
+  metrics.vh = window.innerHeight || 900;
+  metrics.docMax = Math.max(1, document.documentElement.scrollHeight - metrics.vh);
 
-  layoutMetrics.vh = vh;
-  layoutMetrics.maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
-  layoutMetrics.reveal = measureRunway(dom.sceneReveal, scrollNow, vh);
-  layoutMetrics.software = measureRunway(dom.sceneSoftware, scrollNow, vh);
-  layoutMetrics.tournaments = measureRunway(dom.sceneTournaments, scrollNow, vh);
+  if (dom.heroSection) {
+    metrics.heroTop = getDocTop(dom.heroSection);
+    metrics.heroH = dom.heroSection.offsetHeight || 900;
+  }
+  if (dom.heroSticky) {
+    metrics.heroStickyH = dom.heroSticky.offsetHeight || metrics.vh;
+  }
+  if (dom.psSection) {
+    metrics.psTop = getDocTop(dom.psSection);
+    metrics.psH = dom.psSection.offsetHeight || 900;
+  }
+  if (dom.explorerRunway) {
+    metrics.explorerTop = getDocTop(dom.explorerRunway);
+    metrics.explorerRunwayH = dom.explorerRunway.offsetHeight || 1600;
+  }
+  if (dom.explorerSticky) {
+    metrics.explorerStickyH = dom.explorerSticky.offsetHeight || 720;
+  }
+  if (dom.capabilitiesSection) {
+    metrics.capTop = getDocTop(dom.capabilitiesSection);
+    metrics.capH = dom.capabilitiesSection.offsetHeight || 900;
+  }
+  if (dom.arenaSection) {
+    metrics.arenaTop = getDocTop(dom.arenaSection);
+    metrics.arenaH = dom.arenaSection.offsetHeight || 900;
+  }
+  if (dom.arenaRunway) {
+    metrics.arenaRunwayTop = getDocTop(dom.arenaRunway);
+    metrics.arenaRunwayH = dom.arenaRunway.offsetHeight || 1600;
+  }
+  if (dom.arenaSticky) {
+    metrics.arenaStickyH = dom.arenaSticky.offsetHeight || 740;
+  }
+  if (dom.pricingGrid) {
+    metrics.pricingTop = getDocTop(dom.pricingGrid);
+    metrics.pricingH = dom.pricingGrid.offsetHeight || 500;
+  }
 
-  layoutMetrics.navStops = [
-    dom.sceneReveal,
-    dom.sceneSoftware,
-    dom.sceneExhibition,
-    dom.sceneTournaments,
-    dom.scenePricing,
-  ]
-    .filter(Boolean)
-    .map((sec) => ({
-      id: sec.id,
-      top: sec.getBoundingClientRect().top + scrollNow,
-    }));
-
-  forceNextFrame = true;
+  // Invalidate dirty-checks so newly measured layout updates immediately
+  motionCache.lastDocRatio = -1;
+  motionCache.lastHeroP = -1;
+  motionCache.lastPsP = -1;
+  motionCache.lastExP = -1;
+  motionCache.lastCapP = -1;
+  motionCache.lastArenaP = -1;
+  motionCache.lastPricingP = -1;
 }
 
-function getCachedRunwayProgress(metric, scrollY) {
-  return clamp01((scrollY - metric.top) / metric.scrollable);
-}
-
-function isRunwayNearViewport(metric, scrollY, vh) {
-  const margin = vh * 0.6;
-  return scrollY + vh + margin >= metric.top && scrollY - margin <= metric.top + metric.height;
-}
-
-function applySceneOne(progress, force = false) {
-  if (!force && Math.abs(progress - lastCache.s1) < 0.0004) return;
-  lastCache.s1 = progress;
-
-  const s = computeSceneOneReveal(progress);
-  if (dom.sceneReveal && s.phase !== lastCache.s1Phase) {
-    lastCache.s1Phase = s.phase;
-    dom.sceneReveal.dataset.phase = String(s.phase);
+function resetStaticFallback() {
+  if (dom.heroLine1) dom.heroLine1.style.transform = '';
+  if (dom.heroLine2) dom.heroLine2.style.transform = '';
+  if (dom.heroCopy) {
+    dom.heroCopy.style.transform = '';
+    dom.heroCopy.style.opacity = '';
   }
-
-  if (dom.heroLine1) {
-    dom.heroLine1.style.transform = `translate3d(${s.line1X}px, 0, 0)`;
+  if (dom.heroStage) dom.heroStage.style.transform = '';
+  if (dom.heroBackplate) dom.heroBackplate.style.transform = '';
+  if (dom.heroRim) dom.heroRim.style.transform = '';
+  if (dom.heroSpotlight) {
+    dom.heroSpotlight.style.transform = '';
+    dom.heroSpotlight.style.opacity = '';
   }
-  if (dom.heroLine2) {
-    dom.heroLine2.style.transform = `translate3d(${s.line2X}px, 0, 0)`;
-  }
-  if (dom.revealCopy) {
-    dom.revealCopy.style.transform = `translate3d(0, ${s.copyY}px, 0) scale(${s.copyScale})`;
-    dom.revealCopy.style.opacity = String(s.copyOpacity);
-    const nextPE = s.copyOpacity < 0.2 ? 'none' : 'auto';
-    if (nextPE !== lastCache.s1CopyPE) {
-      lastCache.s1CopyPE = nextPE;
-      dom.revealCopy.style.pointerEvents = nextPE;
-    }
-  }
-  if (dom.revealBeam) {
-    dom.revealBeam.style.transform = `scale(${s.focusBeamScale})`;
-    dom.revealBeam.style.opacity = String(s.focusBeamOpacity);
-  }
-  if (dom.revealStage) {
-    const rx = Number((s.stageRotateX + state.stageTiltX).toFixed(2));
-    const ry = Number((s.stageRotateY + state.stageTiltY).toFixed(2));
-    dom.revealStage.style.transform =
-      `translate3d(0, ${s.stageY}px, 0) rotateX(${rx}deg) rotateY(${ry}deg) scale(${s.stageScale})`;
-  }
-  if (dom.revealChrome) {
-    dom.revealChrome.style.opacity = String(Math.max(0.72, s.chromeOpacity));
-  }
-  if (dom.scrollCue) {
-    dom.scrollCue.style.opacity = String(clamp01(1 - progress * 5));
-  }
-}
-
-function applySceneTwo(progress, force = false) {
-  if (!force && Math.abs(progress - lastCache.s2) < 0.0004) return;
-  lastCache.s2 = progress;
-
-  const s = computeSceneTwoSoftware(progress, SOFTWARE_TOUR_STOPS.length);
-
-  if (dom.softwareCamera) {
-    dom.softwareCamera.style.transform =
-      `translate3d(${s.cameraX}%, ${s.cameraY}%, 0) scale(${s.cameraScale})`;
-  }
-
-  for (let idx = 0; idx < softwareLayerImgs.length; idx++) {
-    const img = softwareLayerImgs[idx];
-    const layer = s.layers[idx];
-    if (!layer) continue;
-    if (layer.visible) {
-      img.style.visibility = 'visible';
-      img.style.opacity = String(layer.opacity);
-      img.style.transform = `translate3d(${layer.slideX}px, 0, 0)`;
-    } else if (img.style.visibility !== 'hidden') {
-      img.style.visibility = 'hidden';
-      img.style.opacity = '0';
-      img.style.transform = 'translate3d(0, 0, 0)';
-    }
-  }
-
-  if (dom.softwareCallout) {
-    dom.softwareCallout.style.opacity = String(s.calloutOpacity);
-    dom.softwareCallout.style.transform = `translate3d(0, ${s.calloutShiftY}px, 0)`;
-  }
-
-  if (s.activeIndex !== lastCache.s2Stop) {
-    lastCache.s2Stop = s.activeIndex;
-    if (dom.sceneSoftware) dom.sceneSoftware.dataset.activeStop = String(s.activeIndex);
-    updateSoftwareCallout(s.activeIndex);
-  }
-}
-
-function applySceneFour(progress, force = false) {
-  if (!force && Math.abs(progress - lastCache.s4) < 0.0004) return;
-  lastCache.s4 = progress;
-
-  const s = computeSceneFourTournament(progress);
-  if (s.beatIndex !== lastCache.s4Beat) {
-    lastCache.s4Beat = s.beatIndex;
-    if (dom.sceneTournaments) dom.sceneTournaments.dataset.beat = String(s.beatIndex);
-    dom.arenaBeats.forEach((beat, idx) => {
-      beat.classList.toggle('is-active', idx <= s.beatIndex);
-    });
-  }
-
-  if (dom.h2hStage) {
-    dom.h2hStage.style.transform = `translate3d(0, ${s.h2hShiftY}px, 0) scale(${s.h2hScale})`;
-  }
-  if (dom.clubACard) {
-    dom.clubACard.style.transform = `translate3d(${s.homeCenterOffsetPct}%, 0, 0) scale(${s.homeScale})`;
-  }
+  if (dom.heroScope) dom.heroScope.style.opacity = '';
+  if (dom.baStudio) dom.baStudio.style.transform = '';
+  if (dom.exSweepBeam) dom.exSweepBeam.style.opacity = '0';
+  if (dom.marqueeCard) dom.marqueeCard.style.transform = '';
+  if (dom.marqueeCopy) dom.marqueeCopy.style.transform = '';
+  if (dom.marqueeVisual) dom.marqueeVisual.style.transform = '';
+  dom.editorialBlocks.forEach((b) => {
+    b.style.transform = '';
+    b.style.opacity = '';
+  });
+  if (dom.clubACard) dom.clubACard.style.transform = '';
   if (dom.clubBCard) {
-    dom.clubBCard.style.transform = `translate3d(${s.challengerOffsetX}px, 0, 0) scale(${s.challengerScale})`;
-    dom.clubBCard.style.opacity = String(s.challengerOpacity);
+    dom.clubBCard.style.transform = '';
+    dom.clubBCard.style.opacity = '';
   }
   if (dom.vsEmblem) {
-    dom.vsEmblem.style.transform = `scale(${s.vsScale})`;
-    dom.vsEmblem.style.opacity = String(s.vsOpacity);
+    dom.vsEmblem.style.transform = '';
+    dom.vsEmblem.style.opacity = '';
   }
-  if (s.vsDashOffset !== lastCache.s4VsDash) {
-    lastCache.s4VsDash = s.vsDashOffset;
-    const dashStr = String(s.vsDashOffset);
-    if (dom.vsPathLeft) dom.vsPathLeft.style.strokeDashoffset = dashStr;
-    if (dom.vsPathRight) dom.vsPathRight.style.strokeDashoffset = dashStr;
-  }
-
+  if (dom.vsPathRight) dom.vsPathRight.style.strokeDashoffset = '';
+  if (dom.vsPathLeft) dom.vsPathLeft.style.strokeDashoffset = '';
+  if (dom.h2hStage) dom.h2hStage.style.transform = '';
   if (dom.bracketPanel) {
-    dom.bracketPanel.style.opacity = String(s.bracketOpacity);
-    dom.bracketPanel.style.transform = `translate3d(0, ${s.bracketY}px, 0) scale(${s.bracketScale})`;
+    dom.bracketPanel.style.transform = '';
+    dom.bracketPanel.style.opacity = '';
   }
-  if (s.bracketDashOffset !== lastCache.s4BracketDash) {
-    lastCache.s4BracketDash = s.bracketDashOffset;
-    const brDashStr = String(s.bracketDashOffset);
-    for (let i = 0; i < bracketConnectorPaths.length; i++) {
-      bracketConnectorPaths[i].style.strokeDashoffset = brDashStr;
-    }
-  }
-  const champLit = s.championHighlight > 0.55;
-  if (dom.championCard && champLit !== lastCache.s4ChampLit) {
-    lastCache.s4ChampLit = champLit;
-    dom.championCard.classList.toggle('is-champion-lit', champLit);
-  }
+  bracketPaths.forEach((p) => {
+    p.style.strokeDashoffset = '';
+  });
   if (dom.leaderboardPanel) {
-    dom.leaderboardPanel.style.opacity = String(s.leaderboardOpacity);
-    dom.leaderboardPanel.style.transform = `translate3d(0, ${s.leaderboardY}px, 0)`;
+    dom.leaderboardPanel.style.transform = '';
+    dom.leaderboardPanel.style.opacity = '';
   }
-}
-
-function updateActiveNavLink(scrollY) {
-  const marker = scrollY + layoutMetrics.vh * 0.35;
-  let activeId = 'scene-reveal';
-  for (let i = 0; i < layoutMetrics.navStops.length; i++) {
-    const stop = layoutMetrics.navStops[i];
-    if (stop.top <= marker) {
-      activeId = stop.id;
-    }
-  }
-
-  if (activeId === lastCache.navId) return;
-  lastCache.navId = activeId;
-
-  dom.navLinks.forEach((link) => {
-    link.classList.toggle('is-active', link.dataset.navTarget === activeId);
+  if (dom.pricingGrid) dom.pricingGrid.classList.add('is-settled');
+  tierCardEls.forEach((card) => {
+    card.style.transform = '';
+    card.style.opacity = '';
   });
+  applyExplorerMetadata(state.explorerModuleIndex, true);
 }
 
-function renderFrame(scrollY, force = false) {
-  const globalProgress = clamp01(scrollY / layoutMetrics.maxScroll);
-
-  const isScrolled = scrollY > 18;
-  if (dom.header && isScrolled !== lastCache.headerScrolled) {
-    lastCache.headerScrolled = isScrolled;
-    dom.header.classList.toggle('is-scrolled', isScrolled);
-  }
-
-  if (force || Math.abs(globalProgress - lastCache.global) >= 0.0002) {
-    lastCache.global = globalProgress;
-    if (dom.scrollProgressBar) {
-      dom.scrollProgressBar.style.transform = `scaleX(${globalProgress.toFixed(4)})`;
-    }
-  }
-
-  if (isPinnedDesktopMode()) {
-    const vh = layoutMetrics.vh;
-    if (force || isRunwayNearViewport(layoutMetrics.reveal, scrollY, vh)) {
-      applySceneOne(getCachedRunwayProgress(layoutMetrics.reveal, scrollY), force);
-    }
-    if (force || isRunwayNearViewport(layoutMetrics.software, scrollY, vh)) {
-      applySceneTwo(getCachedRunwayProgress(layoutMetrics.software, scrollY), force);
-    }
-    if (force || isRunwayNearViewport(layoutMetrics.tournaments, scrollY, vh)) {
-      applySceneFour(getCachedRunwayProgress(layoutMetrics.tournaments, scrollY), force);
-    }
-  }
-
-  updateActiveNavLink(scrollY);
-}
-
-function tick() {
-  rafId = 0;
+function updateOnScroll() {
+  scrollRafId = null;
   const scrollY = window.scrollY || window.pageYOffset || 0;
-  const force = forceNextFrame;
-  forceNextFrame = false;
-  renderFrame(scrollY, force);
-}
+  const docRatio = clamp01(scrollY / metrics.docMax);
 
-function scheduleTick() {
-  if (!rafId) {
-    rafId = window.requestAnimationFrame(tick);
+  if (dom.header) {
+    dom.header.classList.toggle('is-scrolled', scrollY > 18);
+  }
+  if (dom.scrollProgressBar) {
+    dom.scrollProgressBar.style.transform = `scaleX(${docRatio.toFixed(4)})`;
+  }
+
+  if (!isMotionAllowed()) {
+    resetStaticFallback();
+    return;
+  }
+
+  // 1. Dynamic 3-Orb Ambient Background Lighting & Depth (GPU translate3d only)
+  if (Math.abs(docRatio - motionCache.lastDocRatio) > 0.0006) {
+    motionCache.lastDocRatio = docRatio;
+    const amb = computeAmbientState(docRatio);
+    if (dom.ambientOrb1) {
+      dom.ambientOrb1.style.transform = `translate3d(${amb.orb1X}vw, ${amb.orb1Y}vh, 0)`;
+    }
+    if (dom.ambientOrb2) {
+      dom.ambientOrb2.style.transform = `translate3d(${amb.orb2X}vw, ${amb.orb2Y}vh, 0)`;
+    }
+    if (dom.ambientOrb3) {
+      dom.ambientOrb3.style.transform = `translate3d(${amb.orb3X}vw, ${amb.orb3Y}vh, 0)`;
+    }
+    if (dom.ambientMesh) {
+      dom.ambientMesh.style.transform = `translate3d(0, ${amb.depthShiftY}px, 0)`;
+    }
+  }
+
+  const desktopMotion = isDesktopMotionActive();
+
+  // 2. Sticky Hero Cinematic Reveal (Kinetic RTL headline split + 3D perspective dashboard expansion)
+  if (desktopMotion && dom.heroSection) {
+    const heroSpan = Math.max(320, metrics.heroH - metrics.heroStickyH);
+    const heroP = clamp01((scrollY - metrics.heroTop) / heroSpan);
+    if (Math.abs(heroP - motionCache.lastHeroP) > 0.0008) {
+      motionCache.lastHeroP = heroP;
+      const hs = computeCommercialHeroMotion(heroP);
+      motionCache.heroScroll = hs;
+
+      if (dom.heroLine1) {
+        dom.heroLine1.style.transform = `translate3d(${hs.line1X}px, 0, 0)`;
+      }
+      if (dom.heroLine2) {
+        dom.heroLine2.style.transform = `translate3d(${hs.line2X}px, 0, 0)`;
+      }
+      if (dom.heroCopy) {
+        dom.heroCopy.style.transform = `translate3d(0, ${hs.copyY}px, 0) scale(${hs.copyScale})`;
+        dom.heroCopy.style.opacity = String(hs.copyOpacity);
+      }
+      if (dom.heroBackplate) {
+        dom.heroBackplate.style.transform = `translate3d(0, ${hs.backplateY}px, 0) scale(${hs.backplateScale})`;
+      }
+      if (dom.heroRim) {
+        dom.heroRim.style.transform = `translate3d(${hs.rimShiftX}%, 0, 0)`;
+      }
+      if (dom.heroSpotlight) {
+        dom.heroSpotlight.style.transform = `translateX(-50%) scale(${hs.spotlightScale})`;
+        dom.heroSpotlight.style.opacity = String(hs.spotlightOpacity);
+      }
+      if (dom.heroScope) {
+        dom.heroScope.style.opacity = String(hs.scopeOpacity);
+      }
+      applyHeroStageTransform();
+    }
+  }
+
+  // 3. Before / After Studio 3D Unfold + Dramatic Comparison Curtain Wipe
+  if (desktopMotion && dom.baStudio) {
+    const psStart = metrics.psTop - metrics.vh * 0.82;
+    const psSpan = Math.max(420, metrics.vh * 0.96);
+    const psP = clamp01((scrollY - psStart) / psSpan);
+    if (Math.abs(psP - motionCache.lastPsP) > 0.0008) {
+      motionCache.lastPsP = psP;
+      const ba = computeBeforeAfterMotion(psP, state.baUserInteracted);
+      dom.baStudio.style.transform =
+        `perspective(1600px) rotateX(${ba.studioRotateX}deg) translate3d(0, ${ba.studioY}px, 0) scale(${ba.studioScale})`;
+      if (ba.autoSplit !== null && state.baMode === 'split') {
+        updateBeforeAfter(ba.autoSplit, 'split', false);
+      }
+    }
+  }
+
+  // 4. Scroll-Linked Product Explorer (Desktop Sticky Runway -> 6 GPU Cross-Glide Layers + Optical Sweep + Living Camera)
+  if (desktopMotion && dom.explorerRunway && exLayerEls.length > 0) {
+    const exStart = metrics.explorerTop - 92;
+    const exSpan = getExplorerScrollSpan();
+    const exP = clamp01((scrollY - exStart) / exSpan);
+    if (Math.abs(exP - motionCache.lastExP) > 0.0008) {
+      motionCache.lastExP = exP;
+      const es = computeExplorerScrollState(exP, PRODUCT_EXPLORER_MODULES.length);
+
+      if (dom.explorerProgressFill) {
+        const fillScale = Math.max(1 / PRODUCT_EXPLORER_MODULES.length, es.progress);
+        dom.explorerProgressFill.style.transform = `scaleY(${fillScale.toFixed(4)})`;
+      }
+      if (dom.exCamera) {
+        dom.exCamera.style.transform =
+          `translate3d(${es.cameraX}%, ${es.cameraY}%, 0) scale(${es.cameraScale})`;
+      }
+      if (dom.exSweepBeam) {
+        dom.exSweepBeam.style.opacity = String(es.sweepOpacity);
+        dom.exSweepBeam.style.transform = `translate3d(${es.sweepX}%, 0, 0)`;
+      }
+
+      for (let i = 0; i < es.layers.length; i++) {
+        const layer = es.layers[i];
+        const el = exLayerEls[i];
+        if (!el) continue;
+        el.classList.toggle('is-visible', layer.visible);
+        if (layer.visible) {
+          el.style.opacity = String(layer.opacity);
+          el.style.transform = `translate3d(${layer.slideX}px, 0, 0)`;
+        } else {
+          el.style.opacity = '0';
+        }
+      }
+
+      if (es.activeIndex !== state.explorerModuleIndex) {
+        applyExplorerMetadata(es.activeIndex, false);
+      }
+    }
+  }
+
+  // 5. Capabilities 3D Hall Marquee Dual-Layer Parallax + Reversible Editorial Ledger Depth
+  if (desktopMotion && dom.capabilitiesSection) {
+    const capStart = metrics.capTop - metrics.vh * 0.84;
+    const capSpan = Math.max(460, metrics.capH * 0.85);
+    const capP = clamp01((scrollY - capStart) / capSpan);
+    if (Math.abs(capP - motionCache.lastCapP) > 0.0008) {
+      motionCache.lastCapP = capP;
+      const cm = computeCapabilitiesMotion(capP, dom.editorialBlocks.length || 4);
+      if (dom.marqueeCard) {
+        dom.marqueeCard.style.transform =
+          `perspective(1600px) rotateX(${cm.marqueeRotateX}deg) rotateY(${cm.marqueeRotateY}deg) translate3d(0, ${cm.marqueeY}px, 0) scale(${cm.marqueeScale})`;
+      }
+      if (dom.marqueeCopy) {
+        dom.marqueeCopy.style.transform = `translate3d(0, ${cm.copyParallaxY}px, 0)`;
+      }
+      if (dom.marqueeVisual && !dom.marqueeVisual.matches(':hover')) {
+        dom.marqueeVisual.style.transform = `translate3d(0, ${cm.visualParallaxY}px, 0)`;
+      }
+      for (let i = 0; i < dom.editorialBlocks.length; i++) {
+        const block = dom.editorialBlocks[i];
+        const b = cm.blocks[i];
+        if (!block || !b) continue;
+        block.style.transform = `translate3d(0, ${b.y}px, 0) scale(${b.scale})`;
+        block.style.opacity = String(b.opacity);
+      }
+    }
+  }
+
+  // 6. Tournament Network Sticky Arena Choreography (Club A -> Challenger + VS Laser -> Bracket -> Champion Leaderboard)
+  if (desktopMotion && dom.arenaRunway) {
+    const arenaStart = metrics.arenaRunwayTop - 80;
+    const arenaSpan = getArenaScrollSpan();
+    const arenaP = clamp01((scrollY - arenaStart) / arenaSpan);
+    if (Math.abs(arenaP - motionCache.lastArenaP) > 0.0008) {
+      motionCache.lastArenaP = arenaP;
+      const ts = computeSceneFourTournament(arenaP);
+
+      if (dom.clubACard) {
+        dom.clubACard.style.transform = `translate3d(${ts.homeCenterOffsetPct}%, 0, 0) scale(${ts.homeScale})`;
+      }
+      if (dom.clubBCard) {
+        dom.clubBCard.style.transform = `translate3d(${ts.challengerOffsetX}px, 0, 0) scale(${ts.challengerScale})`;
+        dom.clubBCard.style.opacity = String(ts.challengerOpacity);
+      }
+      if (dom.vsEmblem) {
+        dom.vsEmblem.style.transform = `scale(${ts.vsScale})`;
+        dom.vsEmblem.style.opacity = String(ts.vsOpacity);
+      }
+      const vsDash = ((ts.vsDashOffset / 120) * 45).toFixed(1);
+      if (dom.vsPathRight) dom.vsPathRight.style.strokeDashoffset = vsDash;
+      if (dom.vsPathLeft) dom.vsPathLeft.style.strokeDashoffset = vsDash;
+
+      if (dom.h2hStage) {
+        dom.h2hStage.style.transform = `translate3d(0, ${ts.h2hShiftY}px, 0) scale(${ts.h2hScale})`;
+      }
+      if (dom.bracketPanel) {
+        dom.bracketPanel.style.transform = `translate3d(0, ${ts.bracketY}px, 0) scale(${ts.bracketScale})`;
+        dom.bracketPanel.style.opacity = String(ts.bracketOpacity);
+      }
+      bracketPaths.forEach((path) => {
+        path.style.strokeDashoffset = String(ts.bracketDashOffset);
+      });
+      if (dom.leaderboardPanel) {
+        dom.leaderboardPanel.style.transform = `translate3d(0, ${ts.leaderboardY}px, 0)`;
+        dom.leaderboardPanel.style.opacity = String(ts.leaderboardOpacity);
+      }
+      if (dom.championCard) {
+        dom.championCard.classList.toggle('is-champion-lit', ts.championHighlight >= 0.72);
+      }
+
+      const manualLocked =
+        state.tournamentManualLockY !== null && Math.abs(scrollY - state.tournamentManualLockY) < 120;
+      if (!manualLocked) {
+        state.tournamentManualLockY = null;
+        if (dom.workflowProgressFill) {
+          dom.workflowProgressFill.style.transform = `scaleX(${Math.max(0.14, arenaP).toFixed(3)})`;
+        }
+        if (ts.beatIndex !== state.tournamentStageIdx) {
+          setTournamentStage(ts.beatIndex, false);
+        }
+      }
+    }
+  }
+
+  // 7. Pricing 4-Card 3D Monolith Scroll Fan-Out (Settles Stationary at progress >= 0.85)
+  if (desktopMotion && dom.pricingGrid && tierCardEls.length === 4) {
+    const pricingStart = metrics.pricingTop - metrics.vh * 0.82;
+    const pricingSpan = Math.max(340, metrics.vh * 0.56);
+    const pricingP = clamp01((scrollY - pricingStart) / pricingSpan);
+    if (Math.abs(pricingP - motionCache.lastPricingP) > 0.0008) {
+      motionCache.lastPricingP = pricingP;
+      const ps = computeSceneFivePricing(pricingP);
+      dom.pricingGrid.classList.toggle('is-settled', ps.settled);
+
+      for (let i = 0; i < tierCardEls.length; i++) {
+        const card = tierCardEls[i];
+        const c = ps.cards[i];
+        if (!card || !c) continue;
+        if (ps.settled) {
+          card.style.transform = '';
+          card.style.opacity = '';
+        } else {
+          card.style.transform =
+            `translate3d(${c.offsetX}px, ${c.offsetY}px, 0) rotateY(${c.rotateY}deg) scale(${c.scale})`;
+          card.style.opacity = String(c.opacity);
+        }
+      }
+    }
+  } else if (dom.pricingGrid) {
+    dom.pricingGrid.classList.add('is-settled');
   }
 }
 
-/* ==========================================================================
-   DIRECT JUMP HELPERS FOR STEPPER / EXHIBITION CONTROLS
-   ========================================================================== */
-function scrollToRunwayFraction(runwayEl, fraction) {
-  if (!runwayEl) return;
-  const top = runwayEl.getBoundingClientRect().top + window.scrollY;
-  const scrollable = Math.max(0, runwayEl.offsetHeight - window.innerHeight);
-  const targetY = Math.round(top + scrollable * clamp01(fraction));
-  window.scrollTo({ top: targetY, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
+function scheduleScrollUpdate() {
+  if (scrollRafId !== null) return;
+  scrollRafId = window.requestAnimationFrame(updateOnScroll);
 }
 
-function selectMobileSoftwareStop(index) {
-  hydrateDeferredSoftwareImages();
-  updateSoftwareCallout(index);
-  softwareLayerImgs.forEach((img, i) => {
-    const active = i === index;
-    img.style.visibility = active ? 'visible' : 'hidden';
-    img.style.opacity = active ? '1' : '0';
-    img.style.transform = 'translate3d(0, 0, 0)';
+function scheduleResizeUpdate() {
+  if (resizeRafId !== null) return;
+  resizeRafId = window.requestAnimationFrame(() => {
+    resizeRafId = null;
+    measureLayout();
+    syncAllSegIndicators();
+    syncExplorerNavIndicator();
+    if (!isDesktopMotionActive()) {
+      resetStaticFallback();
+    }
+    updateOnScroll();
   });
-  if (dom.softwareCamera) {
-    dom.softwareCamera.style.transform = 'none';
+}
+
+function initObservers() {
+  const reveals = Array.from(document.querySelectorAll('.gd-reveal, .gd-reveal-stagger'));
+  if (!('IntersectionObserver' in window) || reducedMotionQuery.matches) {
+    reveals.forEach((el) => el.classList.add('is-visible'));
+  } else {
+    const revealObs = new IntersectionObserver(
+      (entries, obs) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        }
+      },
+      { rootMargin: '0px 0px -6% 0px', threshold: 0.06 }
+    );
+    reveals.forEach((el) => revealObs.observe(el));
+  }
+
+  const sections = Array.from(document.querySelectorAll('section[data-section]'));
+  if ('IntersectionObserver' in window && sections.length > 0) {
+    const navObs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = entry.target.getAttribute('data-section');
+          state.activeNavTarget = id;
+          let matchedLink = null;
+          dom.navLinks.forEach((link) => {
+            const active = link.dataset.navTarget === id;
+            link.classList.toggle('is-active', active);
+            if (active) matchedLink = link;
+          });
+          syncNavIndicator(matchedLink);
+        }
+      },
+      { rootMargin: '-30% 0px -56% 0px', threshold: 0 }
+    );
+    sections.forEach((sec) => navObs.observe(sec));
+  }
+
+  if ('ResizeObserver' in window && document.body) {
+    const ro = new ResizeObserver(() => {
+      scheduleResizeUpdate();
+    });
+    ro.observe(document.body);
   }
 }
 
 /* ==========================================================================
-   LOCAL POINTER DEPTH & MAGNETIC CTA INTERACTIONS (ZERO FULL-PAGE RECALC)
+   9. POINTER-RESPONSIVE DEPTH, GLASS REFLECTIONS & MAGNETIC BUTTONS
    ========================================================================== */
-function initPointerInteractions() {
+function attachGlassGlint(el, tiltDeg = 0) {
+  if (!el) return;
+  el.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!finePointerQuery.matches || reducedMotionQuery.matches) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      const tilt = computeStageTilt(nx, ny, tiltDeg || 2.0);
+      el.style.setProperty('--spot-x', `${tilt.spotX}%`);
+      el.style.setProperty('--spot-y', `${tilt.spotY}%`);
+      el.style.setProperty('--glint-opacity', '1');
+      if (tiltDeg > 0) {
+        el.style.transform = `perspective(1200px) rotateX(${tilt.rotateX}deg) rotateY(${tilt.rotateY}deg) translate3d(0, -2px, 0)`;
+      }
+    },
+    { passive: true }
+  );
+  el.addEventListener('pointerleave', () => {
+    el.style.setProperty('--glint-opacity', '0');
+    if (tiltDeg > 0) {
+      el.style.transform = '';
+    }
+  });
+}
+
+function initMicroInteractions() {
   if (!finePointerQuery.matches || reducedMotionQuery.matches) return;
 
-  // Subtle tilt + glass glint ONLY on Scene 1 Dashboard Frame (never triggers other scenes)
-  if (dom.revealStage) {
-    let stageRaf = 0;
-    let pendingSpotX = 50;
-    let pendingSpotY = 30;
-    let pendingGlint = 0;
-
-    const flushStagePointer = () => {
-      stageRaf = 0;
-      dom.revealStage.style.setProperty('--spot-x', `${pendingSpotX}%`);
-      dom.revealStage.style.setProperty('--spot-y', `${pendingSpotY}%`);
-      dom.revealStage.style.setProperty('--glint-opacity', String(pendingGlint));
-      if (isPinnedDesktopMode()) {
-        applySceneOne(lastCache.s1 < 0 ? 0 : lastCache.s1, true);
-      }
-    };
-
-    dom.revealStage.addEventListener(
+  // Hero Dashboard Stage: blended pointer tilt + glass specular reflection
+  if (dom.heroStage) {
+    dom.heroStage.addEventListener(
       'pointermove',
       (e) => {
-        const rect = dom.revealStage.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+        if (!finePointerQuery.matches || reducedMotionQuery.matches) return;
+        const rect = dom.heroStage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
         const tilt = computeStageTilt(nx, ny, 2.2);
-        state.stageTiltX = tilt.rotateX;
-        state.stageTiltY = tilt.rotateY;
-        pendingSpotX = tilt.spotX;
-        pendingSpotY = tilt.spotY;
-        pendingGlint = 1;
-        if (!stageRaf) stageRaf = window.requestAnimationFrame(flushStagePointer);
+        motionCache.heroPointer.rotateX = tilt.rotateX;
+        motionCache.heroPointer.rotateY = tilt.rotateY;
+        dom.heroStage.style.setProperty('--spot-x', `${tilt.spotX}%`);
+        dom.heroStage.style.setProperty('--spot-y', `${tilt.spotY}%`);
+        dom.heroStage.style.setProperty('--glint-opacity', '1');
+        applyHeroStageTransform();
       },
       { passive: true }
     );
-
-    dom.revealStage.addEventListener('pointerleave', () => {
-      state.stageTiltX = 0;
-      state.stageTiltY = 0;
-      pendingGlint = 0;
-      if (!stageRaf) stageRaf = window.requestAnimationFrame(flushStagePointer);
+    dom.heroStage.addEventListener('pointerleave', () => {
+      motionCache.heroPointer.rotateX = 0;
+      motionCache.heroPointer.rotateY = 0;
+      dom.heroStage.style.setProperty('--glint-opacity', '0');
+      applyHeroStageTransform();
     });
   }
 
-  // Subtle magnetic pull on primary CTAs
+  // 3D Hall Designer Marquee Visual: subtle pointer tilt + glass glint
+  attachGlassGlint(dom.marqueeVisual, 2.4);
+
+  // Explorer Frame & Glass Surface Cards (Club cards + Pricing cards)
+  attachGlassGlint(dom.explorerFrame, 0);
+  document.querySelectorAll('.gd-glint-surface').forEach((el) => attachGlassGlint(el, 0));
+
+  // Restrained magnetic hover on primary CTAs
   document.querySelectorAll('.gd-magnetic').forEach((btn) => {
     btn.addEventListener(
       'pointermove',
       (e) => {
+        if (!finePointerQuery.matches || reducedMotionQuery.matches) return;
         const rect = btn.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-        const { tx, ty } = computeMagneticOffset(nx, ny, 5.5);
+        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+        const { tx, ty } = computeMagneticOffset(nx, ny, 4.5);
         btn.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
       },
       { passive: true }
     );
-
     btn.addEventListener('pointerleave', () => {
       btn.style.transform = '';
     });
@@ -1008,294 +1562,296 @@ function initPointerInteractions() {
 }
 
 /* ==========================================================================
-   MODAL, FAQ, DRAWER & EVENT WIRING
+   10. EVENT BINDINGS
    ========================================================================== */
-function setMobileDrawer(open) {
-  state.drawerOpen = Boolean(open);
-  if (dom.mobileDrawer) {
-    dom.mobileDrawer.classList.toggle('is-open', state.drawerOpen);
-    dom.mobileDrawer.setAttribute('aria-hidden', String(!state.drawerOpen));
-  }
-  if (dom.menuToggle) {
-    dom.menuToggle.setAttribute('aria-expanded', String(state.drawerOpen));
-  }
-}
-
-function openInquiryModal(tierId = 'ultimate') {
-  state.modalOpen = true;
-  if (dom.tierSelect) dom.tierSelect.value = tierId;
-  if (dom.inquiryForm) dom.inquiryForm.hidden = false;
-  if (dom.inquirySuccess) dom.inquirySuccess.hidden = true;
-  clearFormErrors();
-
-  if (dom.modalBackdrop) {
-    dom.modalBackdrop.classList.add('is-open');
-    dom.modalBackdrop.setAttribute('aria-hidden', 'false');
-  }
-  document.body.classList.add('gd-modal-open');
-  const firstInput = document.getElementById('gdFullName');
-  if (firstInput) window.setTimeout(() => firstInput.focus(), 80);
-}
-
-function closeInquiryModal() {
-  state.modalOpen = false;
-  if (dom.modalBackdrop) {
-    dom.modalBackdrop.classList.remove('is-open');
-    dom.modalBackdrop.setAttribute('aria-hidden', 'true');
-  }
-  document.body.classList.remove('gd-modal-open');
-}
-
-function clearFormErrors() {
-  document.querySelectorAll('[data-error-for]').forEach((el) => {
-    el.textContent = '';
-  });
-}
-
-function initScrollReveals() {
-  const revealEls = Array.from(document.querySelectorAll('.gd-reveal'));
-  if (!('IntersectionObserver' in window) || reducedMotionQuery.matches) {
-    revealEls.forEach((el) => el.classList.add('is-inview'));
-    return;
-  }
-  const io = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-inview');
-          io.unobserve(entry.target);
-        }
-      });
-    },
-    { threshold: 0.01, rootMargin: '0px 0px -30px 0px' }
-  );
-  revealEls.forEach((el) => io.observe(el));
-}
-
-function initSoftwareImagePreloader() {
-  if (!dom.sceneSoftware || !('IntersectionObserver' in window)) {
-    hydrateDeferredSoftwareImages();
-    return;
-  }
-  const preloader = new IntersectionObserver(
-    (entries) => {
-      for (let i = 0; i < entries.length; i++) {
-        if (entries[i].isIntersecting) {
-          hydrateDeferredSoftwareImages();
-          preloader.disconnect();
-          break;
-        }
-      }
-    },
-    { rootMargin: '700px 0px' }
-  );
-  preloader.observe(dom.sceneSoftware);
-}
-
 function bindEvents() {
-  if (dom.themeToggle) {
-    dom.themeToggle.addEventListener('click', () => {
-      applyTheme(state.theme === 'dark' ? 'light' : 'dark', true);
+  window.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
+  window.addEventListener('resize', scheduleResizeUpdate, { passive: true });
+
+  if (typeof reducedMotionQuery.addEventListener === 'function') {
+    reducedMotionQuery.addEventListener('change', () => {
+      measureLayout();
+      if (reducedMotionQuery.matches) resetStaticFallback();
+      else updateOnScroll();
     });
   }
 
-  if (dom.menuToggle) {
-    dom.menuToggle.addEventListener('click', () => setMobileDrawer(!state.drawerOpen));
-  }
+  // Theme toggle
+  dom.themeToggle?.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark', true);
+  });
 
+  // Mobile menu
+  dom.menuToggle?.addEventListener('click', () => setMobileMenu(!state.mobileMenuOpen));
   document.querySelectorAll('[data-mobile-link]').forEach((link) => {
-    link.addEventListener('click', () => setMobileDrawer(false));
+    link.addEventListener('click', () => setMobileMenu(false));
   });
 
-  // Scene 1 Hero Preview Tabs
+  // Smooth anchor scrolling for user clicks only
+  document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+    anchor.addEventListener('click', (e) => {
+      const targetId = anchor.getAttribute('href').slice(1);
+      if (!targetId) return;
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return;
+      e.preventDefault();
+      const top = Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - 68);
+      window.scrollTo({ top, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
+    });
+  });
+
+  // Hero tabs
   dom.heroTabs.forEach((btn) => {
-    btn.addEventListener('click', () => updateHeroTab(btn.dataset.heroTab, true));
+    btn.addEventListener('click', () => setHeroTab(btn.dataset.heroTab, true));
   });
 
-  // Scene 2 Software Stepper Clicks
-  softwareStepBtns.forEach((btn) => {
+  // Before / After slider & modes
+  if (dom.baRange) {
+    dom.baRange.addEventListener('pointerdown', () => {
+      state.baUserInteracted = true;
+      dom.baStudio?.classList.add('is-dragging');
+    });
+    window.addEventListener('pointerup', () => dom.baStudio?.classList.remove('is-dragging'));
+    dom.baRange.addEventListener('input', (e) => {
+      updateBeforeAfter(Number(e.target.value), 'split', true);
+    });
+  }
+
+  dom.baModeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.softwareStop) || 0;
-      if (isPinnedDesktopMode()) {
-        const fraction = SOFTWARE_TOUR_STOPS.length > 1 ? idx / (SOFTWARE_TOUR_STOPS.length - 1) : 0;
-        scrollToRunwayFraction(dom.sceneSoftware, fraction);
-      } else {
-        selectMobileSoftwareStop(idx);
-      }
+      const mode = btn.dataset.baMode;
+      if (mode === 'before') updateBeforeAfter(100, 'before', true);
+      else if (mode === 'after') updateBeforeAfter(0, 'after', true);
+      else updateBeforeAfter(50, 'split', true);
     });
   });
 
-  // Curated Feature Gallery Tab Clicks (Instant, Lightweight Spotlight Switch)
-  exhibitionTabBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.exTab) || 0;
-      selectExhibitionPanel(idx, true);
-    });
+  // Interactive Product Explorer + Enlarged Detail Lightbox
+  dom.explorerNav?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ex-index]');
+    if (!btn) return;
+    scrollToExplorerModule(Number(btn.dataset.exIndex));
   });
 
-  // Scene 4 Discipline Tabs
+  dom.exZoomBtn?.addEventListener('click', () => openPreviewLightbox(state.explorerModuleIndex));
+  dom.exViewportTrigger?.addEventListener('click', () => openPreviewLightbox(state.explorerModuleIndex));
+  dom.closeLightboxBtn?.addEventListener('click', closePreviewLightbox);
+  dom.lightboxBackdrop?.addEventListener('click', (e) => {
+    if (e.target === dom.lightboxBackdrop) closePreviewLightbox();
+  });
+  dom.lightboxPrev?.addEventListener('click', () => renderLightboxModule(state.lightboxModuleIndex - 1));
+  dom.lightboxNext?.addEventListener('click', () => renderLightboxModule(state.lightboxModuleIndex + 1));
+  dom.lightboxZoomToggle?.addEventListener('click', () => {
+    applyLightboxZoom(!state.lightboxZoomed, 0.5, 0.5);
+  });
+  dom.lightboxStage?.addEventListener('click', (e) => {
+    if (!dom.lightboxImg) return;
+    const rect = dom.lightboxImg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+    applyLightboxZoom(!state.lightboxZoomed, nx, ny);
+  });
+  dom.lightboxStage?.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!state.lightboxZoomed || !dom.lightboxStage) return;
+      const rect = dom.lightboxStage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      applyLightboxZoom(true, nx, ny);
+    },
+    { passive: true }
+  );
+
+  // Tournament Disciplines & 4-Stage Workflow
   dom.disciplineBtns.forEach((btn) => {
     btn.addEventListener('click', () => renderTournamentDiscipline(btn.dataset.discipline));
   });
 
-  // Scene 5 Inspector & Comparison Category Tabs
-  dom.planSwitchBtns.forEach((btn) => {
-    btn.addEventListener('click', () => selectPricingTier(btn.dataset.selectTier));
+  dom.workflowSteps?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-workflow-idx]');
+    if (!btn) return;
+    scrollToTournamentStage(Number(btn.dataset.workflowIdx));
   });
 
-  dom.compareTabs.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.compareCategory = btn.dataset.compareCat || 'all';
+  dom.stagePrev?.addEventListener('click', () => scrollToTournamentStage(state.tournamentStageIdx - 1));
+  dom.stageNext?.addEventListener('click', () => scrollToTournamentStage(state.tournamentStageIdx + 1));
+
+  dom.jumpToNetworkPricing?.addEventListener('click', () => {
+    state.compareCategory = 'network';
+    dom.compareTabs.forEach((tab) => {
+      const active = tab.dataset.compareCat === 'network';
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    syncSegIndicator(dom.compareTabs[0]?.closest('.gd-seg-group'));
+    renderComparisonTable();
+    selectTier('gold');
+    const target = document.getElementById('pricing');
+    if (target) {
+      const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 68);
+      window.scrollTo({ top, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
+    }
+  });
+
+  // Plan Finder
+  dom.finderOptions?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-need-id]');
+    if (!chip) return;
+    const id = chip.dataset.needId;
+    if (state.selectedNeeds.has(id)) state.selectedNeeds.delete(id);
+    else state.selectedNeeds.add(id);
+    renderPlanFinder();
+
+    const match = recommendPlansForNeeds(Array.from(state.selectedNeeds));
+    if (match.primaryTierId) {
+      selectTier(match.primaryTierId);
+    }
+  });
+
+  dom.finderReset?.addEventListener('click', () => {
+    state.selectedNeeds.clear();
+    renderPlanFinder();
+    selectTier('ultimate');
+  });
+
+  // Pricing Cards & Comparison Inspector
+  dom.pricingGrid?.addEventListener('click', (e) => {
+    const inquiryBtn = e.target.closest('[data-open-inquiry]');
+    if (inquiryBtn) {
+      e.stopPropagation();
+      openInquiryModal(inquiryBtn.dataset.openInquiry);
+      return;
+    }
+    const card = e.target.closest('[data-tier-card]');
+    if (card) selectTier(card.dataset.tierCard);
+  });
+
+  dom.planSwitchBtns.forEach((btn) => {
+    btn.addEventListener('click', () => selectTier(btn.dataset.selectTier));
+  });
+
+  dom.compareTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      state.compareCategory = tab.dataset.compareCat || 'all';
       dom.compareTabs.forEach((t) => {
-        const active = t === btn;
+        const active = t === tab;
         t.classList.toggle('is-active', active);
         t.setAttribute('aria-selected', String(active));
       });
+      syncSegIndicator(tab.closest('.gd-seg-group'));
       renderComparisonTable();
     });
   });
 
-  // FAQ Accordion
+  dom.diffToggle?.addEventListener('click', () => {
+    state.differencesOnly = !state.differencesOnly;
+    dom.diffToggle.setAttribute('aria-pressed', String(state.differencesOnly));
+    renderComparisonTable();
+  });
+
+  // FAQ
   dom.faqItems.forEach((item) => {
     const trigger = item.querySelector('.gd-faq-trigger');
-    if (!trigger) return;
-    trigger.addEventListener('click', () => {
-      const nextOpenId = toggleFaqState(state.openFaqId, item.dataset.faqId);
-      state.openFaqId = nextOpenId;
-      dom.faqItems.forEach((other) => {
-        const isOpen = other.dataset.faqId === nextOpenId;
-        other.classList.toggle('is-open', isOpen);
-        const btn = other.querySelector('.gd-faq-trigger');
-        if (btn) btn.setAttribute('aria-expanded', String(isOpen));
-      });
+    trigger?.addEventListener('click', () => {
+      applyFaqState(toggleFaqState(state.openFaqId, item.dataset.faqId));
     });
   });
 
-  // Consultation Modal Triggers (delegated so dynamically rendered pricing buttons work)
-  document.addEventListener('click', (e) => {
-    const trigger = e.target.closest('[data-open-inquiry]');
-    if (trigger) {
-      e.preventDefault();
-      openInquiryModal(trigger.dataset.openInquiry || 'ultimate');
-    }
+  // Global Inquiry Openers & Modal
+  document.querySelectorAll('[data-open-inquiry]').forEach((btn) => {
+    if (btn.closest('#gdPricingGrid')) return;
+    btn.addEventListener('click', () => openInquiryModal(btn.dataset.openInquiry));
   });
 
-  if (dom.closeModalBtn) dom.closeModalBtn.addEventListener('click', closeInquiryModal);
-  if (dom.successDoneBtn) dom.successDoneBtn.addEventListener('click', closeInquiryModal);
-  if (dom.modalBackdrop) {
-    dom.modalBackdrop.addEventListener('click', (e) => {
-      if (e.target === dom.modalBackdrop) closeInquiryModal();
-    });
-  }
+  dom.closeModalBtn?.addEventListener('click', closeInquiryModal);
+  dom.successDoneBtn?.addEventListener('click', closeInquiryModal);
+  dom.modalBackdrop?.addEventListener('click', (e) => {
+    if (e.target === dom.modalBackdrop) closeInquiryModal();
+  });
 
-  document.addEventListener('keydown', (e) => {
+  window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (state.lightboxOpen) closePreviewLightbox();
       if (state.modalOpen) closeInquiryModal();
-      if (state.drawerOpen) setMobileDrawer(false);
+      if (state.mobileMenuOpen) setMobileMenu(false);
+    } else if (state.lightboxOpen) {
+      if (e.key === 'ArrowLeft') renderLightboxModule(state.lightboxModuleIndex + 1);
+      else if (e.key === 'ArrowRight') renderLightboxModule(state.lightboxModuleIndex - 1);
     }
   });
 
-  if (dom.inquiryForm) {
-    dom.inquiryForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      clearFormErrors();
-      const formData = new FormData(dom.inquiryForm);
-      const result = validateDemoInquiry({
-        fullName: formData.get('fullName'),
-        centerName: formData.get('centerName'),
-        phone: formData.get('phone'),
-        tierId: formData.get('tierId'),
-        notes: formData.get('notes'),
+  dom.inquiryForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearFormErrors();
+    const formData = new FormData(dom.inquiryForm);
+    const result = validateDemoInquiry({
+      fullName: formData.get('fullName'),
+      centerName: formData.get('centerName'),
+      phone: formData.get('phone'),
+      tierId: formData.get('tierId'),
+      notes: formData.get('notes'),
+    });
+
+    if (!result.ok) {
+      Object.entries(result.errors).forEach(([field, msg]) => {
+        const errEl = dom.inquiryForm.querySelector(`[data-error-for="${field}"]`);
+        if (errEl) errEl.textContent = msg;
       });
+      return;
+    }
 
-      if (!result.ok) {
-        Object.entries(result.errors).forEach(([field, msg]) => {
-          const errEl = document.querySelector(`[data-error-for="${field}"]`);
-          if (errEl) errEl.textContent = msg;
-        });
-        return;
-      }
-
-      if (dom.successDetail) {
-        dom.successDetail.textContent =
-          `سپاس ${result.normalized.fullName} عزیز؛ درخواست مشاوره برای مجموعه «${result.normalized.centerName}» (${result.normalized.tierLabel}) ثبت شد. کارشناسان مترو گیم به‌زودی با شماره ${result.normalized.phone} تماس می‌گیرند.`;
-      }
-      dom.inquiryForm.hidden = true;
-      if (dom.inquirySuccess) dom.inquirySuccess.hidden = false;
-      dom.inquiryForm.reset();
-    });
-  }
-
-  // Scroll & Resize Listeners (Passive, Zero Layout Reads on Scroll)
-  window.addEventListener('scroll', scheduleTick, { passive: true });
-  window.addEventListener(
-    'resize',
-    () => {
-      measureLayout();
-      scheduleTick();
-    },
-    { passive: true }
-  );
-  window.addEventListener(
-    'load',
-    () => {
-      measureLayout();
-      scheduleTick();
-    },
-    { once: true }
-  );
-
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => {
-      measureLayout();
-      scheduleTick();
-    });
-  }
-
-  if ('ResizeObserver' in window) {
-    let roTimer = 0;
-    const ro = new ResizeObserver(() => {
-      if (roTimer) window.clearTimeout(roTimer);
-      roTimer = window.setTimeout(() => {
-        measureLayout();
-        scheduleTick();
-      }, 120);
-    });
-    ro.observe(document.body);
-  }
+    dom.inquiryForm.hidden = true;
+    if (dom.inquirySuccess) dom.inquirySuccess.hidden = false;
+    if (dom.successDetail) {
+      dom.successDetail.textContent = `درخواست مشاوره برای مجموعه «${result.normalized.centerName}» جهت بررسی ${result.normalized.tierLabel} ثبت شد. همکاران ما با شماره ${result.normalized.phone} تماس می‌گیرند.`;
+    }
+    dom.inquiryForm.reset();
+  });
 }
 
 /* ==========================================================================
-   BOOT
+   11. BOOTSTRAP
    ========================================================================== */
 function init() {
-  const initialTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-  state.theme = resolveLandingTheme(initialTheme);
+  bracketPaths = dom.bracketSvg ? Array.from(dom.bracketSvg.querySelectorAll('.gd-bracket-path')) : [];
 
-  if (dom.bracketConnector) {
-    bracketConnectorPaths = Array.from(dom.bracketConnector.querySelectorAll('path'));
-  }
-
-  renderSoftwareSceneMarkup();
-  renderExhibitionMarkup();
-  renderPricingCards();
-  selectPricingTier('ultimate');
-  renderTournamentDiscipline('video');
+  renderExplorerLayers();
   applyTheme(state.theme, false);
+  setHeroTab('overview', false);
+  renderProblemSolutionLedger();
+  updateBeforeAfter(50, 'split', false);
+  renderExplorerNav();
+  applyExplorerMetadata(0, !isDesktopMotionActive());
+  renderWorkflowSteps();
+  setTournamentStage(0, false);
+  renderTournamentDiscipline('video');
+  renderPricingCards();
+  renderPlanFinder();
+  selectTier('ultimate');
+  renderComparisonTable();
+  applyFaqState('faq-1');
 
-  initScrollReveals();
-  initSoftwareImagePreloader();
   bindEvents();
-  initPointerInteractions();
+  initObservers();
+  initMicroInteractions();
 
-  // Measure layout once and render initial frame cleanly
-  const initialY = window.scrollY || window.pageYOffset || 0;
   measureLayout();
-  renderFrame(initialY, true);
+  syncAllSegIndicators();
+  syncExplorerNavIndicator();
+  updateOnScroll();
+
+  // Re-sync sliding pill indicators once web fonts settle
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      measureLayout();
+      syncAllSegIndicators();
+      syncExplorerNavIndicator();
+      updateOnScroll();
+    });
+  }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init, { once: true });
-} else {
-  init();
-}
+init();
