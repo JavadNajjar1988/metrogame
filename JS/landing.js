@@ -23,6 +23,7 @@ import {
   toggleFaqState,
   validateDemoInquiry,
   clampComparisonSplit,
+  computeComparisonSplitFromPointer,
   getExplorerModule,
   getTournamentStage,
   filterComparisonRows,
@@ -30,7 +31,7 @@ import {
   clamp01,
   lerp,
   smoothstep,
-} from './landing-logic.mjs?v=20261129-16';
+} from './landing-logic.mjs?v=20261129-18';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,6 +137,7 @@ const dom = {
   // Before / After Studio
   psSection: document.getElementById('problem-solution'),
   baStudio: document.getElementById('gdBaStudio'),
+  baViewport: document.getElementById('gdBaViewport'),
   baRange: document.getElementById('gdBaRange'),
   baAfterImg: document.getElementById('gdBaAfterImg'),
   baModeBtns: Array.from(document.querySelectorAll('[data-ba-mode]')),
@@ -471,17 +473,15 @@ function renderProblemSolutionLedger() {
 
 function updateBeforeAfter(splitPct, mode = state.baMode, fromUser = false) {
   if (fromUser) state.baUserInteracted = true;
-  const min = mode === 'split' ? 8 : 0;
-  const max = mode === 'split' ? 92 : 100;
-  const clamped = clampComparisonSplit(splitPct, min, max);
+  const clamped = clampComparisonSplit(splitPct, 0, 100);
   state.baSplit = clamped;
   state.baMode = mode;
 
   if (dom.baStudio) {
     dom.baStudio.style.setProperty('--ba-split', `${clamped}%`);
   }
-  if (dom.baRange && mode === 'split') {
-    dom.baRange.value = String(Math.round(clamped));
+  if (dom.baRange) {
+    dom.baRange.value = String(clamped);
   }
 
   dom.baModeBtns.forEach((btn) => {
@@ -1605,14 +1605,52 @@ function bindEvents() {
     btn.addEventListener('click', () => setHeroTab(btn.dataset.heroTab, true));
   });
 
-  // Before / After slider & modes
+  // Before / After slider & modes (full 0%..100% pixel-exact pointer capture + keyboard range)
   if (dom.baRange) {
-    dom.baRange.addEventListener('pointerdown', () => {
+    let baPointerId = null;
+
+    const updateSplitFromPointer = (clientX) => {
+      const targetEl = dom.baViewport || dom.baRange;
+      const rect = targetEl.getBoundingClientRect();
+      const pct = computeComparisonSplitFromPointer(clientX, rect.left, rect.width);
+      updateBeforeAfter(pct, 'split', true);
+    };
+
+    const stopBaDrag = (e) => {
+      if (baPointerId === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== baPointerId) return;
+      if (dom.baRange.hasPointerCapture?.(baPointerId)) {
+        dom.baRange.releasePointerCapture(baPointerId);
+      }
+      baPointerId = null;
+      dom.baStudio?.classList.remove('is-dragging');
+    };
+
+    dom.baRange.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
       state.baUserInteracted = true;
+      baPointerId = e.pointerId;
+      dom.baRange.focus({ preventScroll: true });
+      dom.baRange.setPointerCapture?.(e.pointerId);
       dom.baStudio?.classList.add('is-dragging');
+      updateSplitFromPointer(e.clientX);
     });
-    window.addEventListener('pointerup', () => dom.baStudio?.classList.remove('is-dragging'));
+
+    dom.baRange.addEventListener('pointermove', (e) => {
+      if (baPointerId === null || e.pointerId !== baPointerId) return;
+      updateSplitFromPointer(e.clientX);
+    });
+
+    dom.baRange.addEventListener('pointerup', stopBaDrag);
+    dom.baRange.addEventListener('pointercancel', stopBaDrag);
+    dom.baRange.addEventListener('lostpointercapture', () => {
+      baPointerId = null;
+      dom.baStudio?.classList.remove('is-dragging');
+    });
+
     dom.baRange.addEventListener('input', (e) => {
+      if (baPointerId !== null) return;
       updateBeforeAfter(Number(e.target.value), 'split', true);
     });
   }

@@ -1232,6 +1232,7 @@ html[data-theme="light"] .gd-stage-viewport {
   width: 100%;
   overflow: hidden;
   user-select: none;
+  touch-action: pan-y;
   background: #0a0a12;
 }
 
@@ -1388,6 +1389,7 @@ html[data-theme="light"] .gd-chaos-card {
   margin: 0;
   opacity: 0;
   cursor: ew-resize;
+  touch-action: pan-y;
   z-index: 6;
 }
 

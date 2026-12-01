@@ -35,6 +35,7 @@ import {
   TOURNAMENT_WORKFLOW_STAGES,
   PLAN_FINDER_NEEDS,
   clampComparisonSplit,
+  computeComparisonSplitFromPointer,
   getExplorerModule,
   getTournamentStage,
   filterComparisonRows,
@@ -394,11 +395,21 @@ test('PROBLEM_SOLUTION_ITEMS and clampComparisonSplit model authentic before/aft
     assert.ok(item.afterNote.length > 10);
   }
   assert.equal(clampComparisonSplit(50), 50);
-  assert.equal(clampComparisonSplit(-10), 8);
-  assert.equal(clampComparisonSplit(120), 92);
+  assert.equal(clampComparisonSplit(-10), 0);
+  assert.equal(clampComparisonSplit(120), 100);
+  assert.equal(clampComparisonSplit(-10, 8, 92), 8);
+  assert.equal(clampComparisonSplit(120, 8, 92), 92);
   assert.equal(clampComparisonSplit(0, 0, 100), 0);
   assert.equal(clampComparisonSplit(100, 0, 100), 100);
   assert.equal(clampComparisonSplit(NaN), 52);
+
+  // Pointer-to-split mapping reaches exact 0% and 100% at and beyond viewport edges
+  assert.equal(computeComparisonSplitFromPointer(100, 100, 800), 0);
+  assert.equal(computeComparisonSplitFromPointer(20, 100, 800), 0);
+  assert.equal(computeComparisonSplitFromPointer(500, 100, 800), 50);
+  assert.equal(computeComparisonSplitFromPointer(900, 100, 800), 100);
+  assert.equal(computeComparisonSplitFromPointer(980, 100, 800), 100);
+  assert.equal(computeComparisonSplitFromPointer(500, 100, 0), 50);
 });
 
 test('PRODUCT_EXPLORER_MODULES covers all 6 requested modules with authentic dark/light previews and hotspots', () => {

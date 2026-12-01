@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  NAVIGATION_SECTIONS,
+  INTERNAL_ROLES,
+  SALES_STATUSES,
+  PIPELINE_STAGES,
+  CALL_OUTCOMES,
+  SUBSCRIPTION_PLANS,
+  SUBSCRIPTION_STATUSES,
+  SUPPORT_STATUSES,
+  hasRolePermission,
+  sanitizePhoneForDialer,
+  validatePurchaseRequestInput,
+  validateCallLogInput,
+  validatePipelineStageTransition,
+  categorizeFollowUp,
+  filterAndSortRequests,
+  buildCustomerTimeline,
+  computeDashboardKpis,
+} from './control-center-logic.mjs';
+
+test('Control Center defines all 8 required navigation sections, 9 distinct sales statuses, 8 pipeline stages, 4 plans, and separate 6 support statuses', () => {
+  assert.equal(NAVIGATION_SECTIONS.length, 8);
+  assert.deepEqual(
+    NAVIGATION_SECTIONS.map((s) => s.id),
+    ['overview', 'requests', 'customers', 'followups', 'subscriptions', 'support', 'analytics', 'settings']
+  );
+
+  assert.equal(SALES_STATUSES.length, 9);
+  assert.equal(new Set(SALES_STATUSES.map((s) => s.id)).size, 9);
+  assert.equal(new Set(SALES_STATUSES.map((s) => s.label)).size, 9);
+
+  assert.equal(PIPELINE_STAGES.length, 8);
+  assert.equal(CALL_OUTCOMES.length, 8);
+
+  assert.deepEqual(Object.keys(SUBSCRIPTION_PLANS), ['basic', 'silver', 'gold', 'ultimate']);
+  assert.equal(SUBSCRIPTION_PLANS.basic.label, 'عادی');
+  assert.equal(SUBSCRIPTION_PLANS.silver.label, 'نقره‌ای');
+  assert.equal(SUBSCRIPTION_PLANS.gold.label, 'طلایی');
+  assert.equal(SUBSCRIPTION_PLANS.ultimate.label, 'ویژه');
+  assert.equal(SUBSCRIPTION_STATUSES.length, 6);
+
+  assert.equal(SUPPORT_STATUSES.length, 6);
+  const salesIds = new Set(SALES_STATUSES.map((s) => s.id));
+  for (const st of SUPPORT_STATUSES) {
+    assert.equal(salesIds.has(st.id), false, `Support status ${st.id} must stay separate from sales statuses`);
+  }
+});
+
+test('Role permissions enforce separation between admin, manager, sales_rep, and support_rep', () => {
+  assert.equal(Object.keys(INTERNAL_ROLES).length, 4);
+  assert.equal(hasRolePermission('admin', 'manage_settings'), true);
+  assert.equal(hasRolePermission('manager', 'assign_owner'), true);
+  assert.equal(hasRolePermission('manager', 'verify_payment'), true);
+  assert.equal(hasRolePermission('manager', 'manage_settings'), false);
+  assert.equal(hasRolePermission('sales_rep', 'move_pipeline'), true);
+  assert.equal(hasRolePermission('sales_rep', 'verify_payment'), false);
+  assert.equal(hasRolePermission('support_rep', 'manage_tickets'), true);
+  assert.equal(hasRolePermission('support_rep', 'move_pipeline'), false);
+});
+
+test('sanitizePhoneForDialer normalizes Persian digits and rejects unsafe schemes', () => {
+  assert.equal(sanitizePhoneForDialer('۰۹۱۲-۳۴۵-۶۷۸۹'), '09123456789');
+  assert.equal(sanitizePhoneForDialer('+98 912 000 1122'), '+989120001122');
+  assert.equal(sanitizePhoneForDialer('javascript:alert(1)'), '1');
+  assert.equal(sanitizePhoneForDialer('   '), '');
+});
+
+test('validatePurchaseRequestInput and validateCallLogInput enforce clean validation', () => {
+  const badReq = validatePurchaseRequestInput({ customerName: 'ا', centerName: '', phone: '123', email: 'bad-email' });
+  assert.equal(badReq.ok, false);
+  assert.ok(badReq.errors.customerName);
+  assert.ok(badReq.errors.centerName);
+  assert.ok(badReq.errors.phone);
+  assert.ok(badReq.errors.email);
+
+  const okReq = validatePurchaseRequestInput({
+    customerName: 'آرش محمدی',
+    centerName: 'گیم‌نت آلفا',
+    phone: '۰۹۱۲۳۴۵۶۷۸۹',
+    email: 'arash@example.com',
+    planId: 'ultimate',
+    source: 'landing_page',
+  });
+  assert.equal(okReq.ok, true);
+  assert.equal(okReq.normalized.planId, 'ultimate');
+
+  const badCall = validateCallLogInput({ customerId: 'c1', outcome: 'invalid', calledAt: 'nope', summary: 'x' });
+  assert.equal(badCall.ok, false);
+  assert.ok(badCall.errors.outcome);
+  assert.ok(badCall.errors.calledAt);
+  assert.ok(badCall.errors.summary);
+
+  const okCall = validateCallLogInput({
+    customerId: 'c1',
+    outcome: 'ready_to_purchase',
+    calledAt: '2026-11-30T10:00:00Z',
+    summary: 'مشتری پلن ویژه را انتخاب کرد و درخواست پیش‌فاکتور داد.',
+    nextFollowUpAt: '2026-12-01T10:00:00Z',
+    repId: 'staff-1',
+  });
+  assert.equal(okCall.ok, true);
+});
+
+test('validatePipelineStageTransition blocks unverified payments from becoming Won and requires loss reason for Lost', () => {
+  const unverifiedWon = validatePipelineStageTransition({
+    targetStage: 'won',
+    paymentVerified: false,
+    roleId: 'admin',
+  });
+  assert.equal(unverifiedWon.ok, false);
+  assert.equal(unverifiedWon.requiresPaymentVerification, true);
+
+  const repTryingWon = validatePipelineStageTransition({
+    targetStage: 'won',
+    paymentVerified: true,
+    roleId: 'sales_rep',
+  });
+  assert.equal(repTryingWon.ok, false);
+
+  const verifiedAdminWon = validatePipelineStageTransition({
+    targetStage: 'won',
+    paymentVerified: true,
+    roleId: 'manager',
+  });
+  assert.equal(verifiedAdminWon.ok, true);
+  assert.equal(verifiedAdminWon.nextStatus, 'won');
+
+  const lostNoReason = validatePipelineStageTransition({
+    targetStage: 'lost',
+    lossReason: '',
+    roleId: 'sales_rep',
+  });
+  assert.equal(lostNoReason.ok, false);
+  assert.equal(lostNoReason.requiresLossReason, true);
+
+  const lostWithReason = validatePipelineStageTransition({
+    targetStage: 'lost',
+    lossReason: 'عدم تطابق با بودجه فعلی مجموعه',
+    roleId: 'sales_rep',
+  });
+  assert.equal(lostWithReason.ok, true);
+  assert.equal(lostWithReason.nextStatus, 'lost');
+});
+
+test('categorizeFollowUp classifies overdue, today, upcoming, and completed accurately', () => {
+  const now = '2026-11-30T12:00:00.000Z';
+  assert.equal(categorizeFollowUp({ status: 'completed', scheduledAt: '2026-11-28T09:00:00.000Z' }, now), 'completed');
+  assert.equal(categorizeFollowUp({ status: 'pending', scheduledAt: '2026-11-30T09:00:00.000Z' }, now), 'overdue');
+  assert.equal(categorizeFollowUp({ status: 'pending', scheduledAt: '2026-11-30T15:30:00.000Z' }, now), 'today');
+  assert.equal(categorizeFollowUp({ status: 'pending', scheduledAt: '2026-12-03T10:00:00.000Z' }, now), 'upcoming');
+});
+
+test('filterAndSortRequests, buildCustomerTimeline, and computeDashboardKpis produce consistent structured views', () => {
+  const now = '2026-11-30T12:00:00.000Z';
+  const dataset = {
+    team: [{ id: 'u1', name: 'سارا راد' }],
+    requests: [
+      { id: 'r1', customerId: 'c1', customerName: 'امیر', centerName: 'آرنا', phone: '09121112233', planId: 'ultimate', salesStatus: 'new_request', pipelineStage: 'new_leads', assignedTo: '', contactAttempts: 0, createdAt: '2026-11-30T08:00:00Z' },
+      { id: 'r2', customerId: 'c2', customerName: 'رضا', centerName: 'پارس', phone: '09124445566', planId: 'gold', salesStatus: 'won', pipelineStage: 'won', assignedTo: 'u1', contactAttempts: 2, createdAt: '2026-11-10T08:00:00Z', closedAt: '2026-11-20T10:00:00Z' },
+    ],
+    calls: [
+      { id: 'cl1', customerId: 'c1', outcome: 'no_answer', calledAt: '2026-11-30T09:00:00Z', summary: 'پاسخ نداد', repId: 'u1' },
+    ],
+    followUps: [
+      { id: 'f1', customerId: 'c1', planId: 'ultimate', status: 'pending', scheduledAt: '2026-11-30T10:00:00Z', assignedTo: 'u1' },
+      { id: 'f2', customerId: 'c2', planId: 'gold', status: 'completed', scheduledAt: '2026-11-29T10:00:00Z', completedAt: '2026-11-29T10:30:00Z', assignedTo: 'u1' },
+    ],
+    subscriptions: [
+      { id: 's1', customerId: 'c2', planId: 'gold', status: 'active', paymentStatus: 'verified', createdAt: '2026-11-20T10:00:00Z' },
+    ],
+    tickets: [
+      { id: 't1', customerId: 'c2', subject: 'نصب پرینتر', status: 'escalated', priority: 'high', assignedTo: 'u1', createdAt: '2026-11-25T10:00:00Z' },
+    ],
+    activities: [],
+  };
+
+  const unassigned = filterAndSortRequests(dataset.requests, { assignedTo: 'unassigned' });
+  assert.equal(unassigned.length, 1);
+  assert.equal(unassigned[0].id, 'r1');
+
+  const timeline = buildCustomerTimeline('c1', dataset);
+  assert.equal(timeline.length, 3);
+  assert.equal(timeline[0].kind, 'followup');
+
+  const kpis = computeDashboardKpis(dataset, now);
+  assert.equal(kpis.newRequests, 1);
+  assert.equal(kpis.awaitingFirstContact, 1);
+  assert.equal(kpis.unassignedRequests, 1);
+  assert.equal(kpis.overdueFollowUps, 1);
+  assert.equal(kpis.activeSubscriptions, 1);
+  assert.equal(kpis.openTickets, 1);
+  assert.equal(kpis.escalatedTickets, 1);
+  assert.equal(kpis.monthlyWonCount, 1);
+});

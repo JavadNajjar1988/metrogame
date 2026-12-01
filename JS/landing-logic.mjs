@@ -1553,12 +1553,22 @@ export const PLAN_FINDER_NEEDS = Object.freeze([
 /**
  * Clamps interactive Before/After comparison split percentage cleanly.
  */
-export function clampComparisonSplit(value, min = 8, max = 92) {
+export function clampComparisonSplit(value, min = 0, max = 100) {
   const num = Number(value);
   if (!Number.isFinite(num)) return 52;
   const lo = Math.min(min, max);
   const hi = Math.max(min, max);
   return Number(Math.max(lo, Math.min(hi, num)).toFixed(1));
+}
+
+/**
+ * Maps a pointer clientX coordinate onto a full 0..100% split position across a viewport rect.
+ */
+export function computeComparisonSplitFromPointer(clientX, rectLeft, rectWidth) {
+  const width = Number(rectWidth);
+  if (!Number.isFinite(width) || width <= 0) return 50;
+  const pct = ((Number(clientX) - Number(rectLeft)) / width) * 100;
+  return clampComparisonSplit(pct, 0, 100);
 }
 
 /**

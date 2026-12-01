@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مرکز کنترل گیم دیستریکت | مدیریت فروش، مشتریان و پشتیبانی</title>
+  <meta name="description" content="پنل داخلی مدیریت پلتفرم Game District برای پیگیری درخواست‌های خرید، CRM مشتریان، تماس‌ها، قیف فروش، اشتراک‌ها و پشتیبانی پس از فروش.">
+  <link rel="shortcut icon" href="assets/images/landing/metrogame-emblem.jpg" type="image/jpeg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('mg_theme_v1');
+        document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="assets/css/control-center.css?v=20261130-2">
+</head>
+<body class="cc-body">
+
+  <!-- =====================================================================
+       PROTECTED INTERNAL ACCESS GATE (First-Run Claim or Passcode Sign-In)
+       ===================================================================== -->
+  <div class="cc-auth-gate" id="ccAuthGate">
+    <div class="cc-auth-card">
+      <div class="cc-auth-brand">
+        <div class="cc-brand-logo-wrap">
+          <img src="assets/images/landing/metrogame-emblem.jpg" alt="نشان Game District" class="cc-brand-logo" width="38" height="38" referrerPolicy="no-referrer">
+        </div>
+        <div>
+          <h1 class="cc-auth-title">Game District Control Center</h1>
+          <p class="cc-auth-subtitle">سامانه داخلی مدیریت فروش، مشتریان، اشتراک‌ها و پشتیبانی</p>
+        </div>
+      </div>
+
+      <div class="cc-auth-notice" id="ccAuthNotice">
+        در حال بررسی وضعیت دسترسی امنیتی مرکز کنترل...
+      </div>
+
+      <form class="cc-form" id="ccAuthForm" novalidate>
+        <div class="cc-field">
+          <label for="ccAuthStaff">پروفایل کارشناس داخلی</label>
+          <select id="ccAuthStaff" name="staffId" class="cc-input"></select>
+        </div>
+
+        <div class="cc-field">
+          <label for="ccAuthPasscode" id="ccAuthPasscodeLabel">رمز عبور داخلی</label>
+          <input
+            type="password"
+            id="ccAuthPasscode"
+            name="passcode"
+            class="cc-input cc-ltr"
+            autocomplete="current-password"
+            placeholder="حداقل ۸ کاراکتر"
+            required
+          >
+        </div>
+
+        <div class="cc-field" id="ccAuthConfirmWrap" hidden>
+          <label for="ccAuthPasscodeConfirm">تکرار رمز عبور مدیر اولیه</label>
+          <input
+            type="password"
+            id="ccAuthPasscodeConfirm"
+            name="passcodeConfirm"
+            class="cc-input cc-ltr"
+            autocomplete="new-password"
+            placeholder="رمز عبور را مجدد وارد کنید"
+          >
+        </div>
+
+        <p class="cc-form-error" id="ccAuthError" role="alert"></p>
+
+        <button type="submit" class="cc-btn cc-btn-primary cc-btn-full" id="ccAuthSubmitBtn">
+          ورود به مرکز کنترل
+        </button>
+      </form>
+
+      <div class="cc-auth-foot">
+        <span>مسیر اختصاصی تیم داخلی Game District</span>
+        <span aria-hidden="true">·</span>
+        <a href="/landing" class="cc-text-link">مشاهده صفحه فرود عمومی</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MAIN ENTERPRISE WORKSPACE SHELL
+       ===================================================================== -->
+  <div class="cc-shell" id="ccAppShell" hidden>
+    <div class="cc-sidebar-backdrop" id="ccSidebarBackdrop" hidden></div>
+
+    <!-- Primary RTL Sidebar -->
+    <aside class="cc-sidebar" id="ccSidebar" aria-label="ناوبری مرکز کنترل">
+      <div class="cc-sidebar-head">
+        <div class="cc-brand">
+          <img src="assets/images/landing/metrogame-emblem.jpg" alt="Game District" class="cc-brand-logo" width="32" height="32" referrerPolicy="no-referrer">
+          <div class="cc-brand-copy">
+            <strong>مرکز کنترل گیم دیستریکت</strong>
+            <span>Control Center</span>
+          </div>
+        </div>
+        <button type="button" class="cc-icon-btn cc-mobile-only" id="ccCloseSidebarBtn" aria-label="بستن منو">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+
+      <nav class="cc-nav" id="ccNavList" aria-label="بخش‌های اصلی"></nav>
+
+      <div class="cc-sidebar-foot">
+        <div class="cc-current-user" id="ccSidebarUser">
+          <div class="cc-avatar" id="ccUserAvatar">آک</div>
+          <div class="cc-user-meta">
+            <strong id="ccUserName">—</strong>
+            <span id="ccUserRole">—</span>
+          </div>
+        </div>
+        <div class="cc-sidebar-links">
+          <a href="/landing" class="cc-subtle-link">صفحه فرود عمومی</a>
+          <button type="button" class="cc-subtle-link is-danger" id="ccLogoutBtn">خروج امن</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="cc-workspace">
+      <header class="cc-topbar">
+        <div class="cc-topbar-right">
+          <button type="button" class="cc-icon-btn cc-mobile-only" id="ccOpenSidebarBtn" aria-label="باز کردن منو">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+          </button>
+          <div class="cc-breadcrumb">
+            <h2 id="ccPageTitle">پیشخوان</h2>
+            <span id="ccPageSubtitle">نمای کلی درخواست‌ها، تماس‌های امروز، اشتراک‌ها و تیکت‌های باز</span>
+          </div>
+        </div>
+
+        <div class="cc-topbar-actions">
+          <!-- Global Instant Search -->
+          <div class="cc-search-wrap">
+            <svg class="cc-search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
+            </svg>
+            <input
+              type="search"
+              id="ccGlobalSearch"
+              class="cc-search-input"
+              placeholder="جستجوی مشتری، گیم‌نت، شماره یا کد..."
+              aria-label="جستجوی سراسری در مرکز کنترل"
+              autocomplete="off"
+            >
+            <div class="cc-search-dropdown" id="ccSearchDropdown" hidden></div>
+          </div>
+
+          <select id="ccStaffSelect" class="cc-compact-select" aria-label="تغییر نقش کارشناس فعال"></select>
+
+          <button type="button" class="cc-btn cc-btn-primary cc-btn-sm" id="ccQuickNewRequestBtn">
+            + درخواست جدید
+          </button>
+
+          <button type="button" class="cc-icon-btn" id="ccThemeToggle" aria-label="تغییر تم روشن و تیره" title="تغییر تم روشن / تیره">
+            <svg class="cc-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
+            </svg>
+            <svg class="cc-icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M16.5 12.2A6.7 6.7 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Honest Demo Data Indicator Banner -->
+      <div class="cc-demo-strip" id="ccDemoStrip" hidden>
+        <span>داده‌های اولیه نمایش‌داده‌شده صرفاً داده‌های نمونه آزمایشی برای ارزیابی فرآیند فروش و پشتیبانی هستند؛ تعرفه و تاریخ‌های رسمی با ثبت پرونده واقعی جایگزین می‌شوند.</span>
+        <span class="cc-demo-meta" id="ccActiveRoleSummary"></span>
+      </div>
+
+      <!-- Dynamic Active Section Container -->
+      <main class="cc-main" id="ccMainContent" tabindex="-1">
+        <div class="cc-loading-state">در حال بارگذاری اطلاعات مرکز کنترل...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal Backdrop -->
+  <div class="cc-modal-backdrop" id="ccModalBackdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ccModalTitle">
+    <div class="cc-modal" id="ccModalCard">
+      <div class="cc-modal-head">
+        <div>
+          <h3 id="ccModalTitle">عنوان</h3>
+          <p id="ccModalSubtitle"></p>
+        </div>
+        <button type="button" class="cc-icon-btn" id="ccModalCloseBtn" aria-label="بستن پنجره">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="cc-modal-body" id="ccModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Host -->
+  <div class="cc-toast-host" id="ccToastHost" aria-live="polite"></div>
+
+  <script type="module" src="JS/control-center.js?v=20261130-1"></script>
+</body>
+</html>

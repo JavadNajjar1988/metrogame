@@ -1,0 +1,680 @@
+/**
+ * Game District Control Center — Pure Domain Logic Module
+ * Strictly decoupled from DOM and Node I/O so every rule is unit-tested via node:test.
+ */
+
+export const NAVIGATION_SECTIONS = Object.freeze([
+  { id: 'overview', label: 'پیشخوان', enLabel: 'Control Center Overview', subtitle: 'نمای کلی درخواست‌ها، تماس‌های امروز، اشتراک‌ها و تیکت‌های باز' },
+  { id: 'requests', label: 'درخواست‌های خرید', enLabel: 'Purchase Requests', subtitle: 'مدیریت استعلام‌ها، تخصیص کارشناس و قیف فروش تعاملی' },
+  { id: 'customers', label: 'مدیریت مشتریان', enLabel: 'Customer CRM', subtitle: 'پرونده یکپارچه مشتریان، سوابق تماس، فرصت‌های فروش و پشتیبانی' },
+  { id: 'followups', label: 'تماس‌ها و پیگیری‌ها', enLabel: 'Calls & Follow-ups', subtitle: 'پیشگیری از فراموشی درخواست‌ها، تماس‌های معوق و برنامه امروز' },
+  { id: 'subscriptions', label: 'اشتراک‌ها', enLabel: 'Subscription Management', subtitle: 'وضعیت پلن‌های عادی، نقره‌ای، طلایی و ویژه بدون ابهام در پرداخت' },
+  { id: 'support', label: 'مرکز پشتیبانی', enLabel: 'Support Center', subtitle: 'مدیریت تیکت‌های پس از فروش، اولویت‌بندی و ارجاع تخصصی' },
+  { id: 'analytics', label: 'گزارش‌های فروش', enLabel: 'Sales Analytics', subtitle: 'تحلیل مراحل قیف فروش، تقاضای پلن‌ها و عملکرد پیگیری تیم' },
+  { id: 'settings', label: 'تنظیمات', enLabel: 'Settings', subtitle: 'تیم داخلی، سطح دسترسی نقش‌ها، ورودی درخواست‌ها و امنیت پنل' },
+]);
+
+export const INTERNAL_ROLES = Object.freeze({
+  admin: {
+    id: 'admin',
+    label: 'مدیر پلتفرم',
+    enLabel: 'Platform Administrator',
+    description: 'دسترسی کامل به فروش، اشتراک‌ها، پشتیبانی، تخصیص تیم و تنظیمات امنیتی',
+    permissions: Object.freeze([
+      'view_all',
+      'manage_requests',
+      'assign_owner',
+      'log_calls',
+      'manage_followups',
+      'move_pipeline',
+      'verify_payment',
+      'manage_subscriptions',
+      'manage_tickets',
+      'escalate_tickets',
+      'view_analytics',
+      'manage_settings',
+    ]),
+  },
+  manager: {
+    id: 'manager',
+    label: 'مدیر فروش و پشتیبانی',
+    enLabel: 'Sales & Support Manager',
+    description: 'نظارت بر صف درخواست‌های بدون مسئول، تخصیص کارشناسان، تایید پرداخت و مدیریت ارجاعات',
+    permissions: Object.freeze([
+      'view_all',
+      'manage_requests',
+      'assign_owner',
+      'log_calls',
+      'manage_followups',
+      'move_pipeline',
+      'verify_payment',
+      'manage_subscriptions',
+      'manage_tickets',
+      'escalate_tickets',
+      'view_analytics',
+    ]),
+  },
+  sales_rep: {
+    id: 'sales_rep',
+    label: 'کارشناس فروش',
+    enLabel: 'Sales Representative',
+    description: 'تماس با مشتریان، ثبت نتایج تماس، زمان‌بندی پیگیری، پیشبرد قیف فروش و مشاهده سابقه مشتری',
+    permissions: Object.freeze([
+      'view_all',
+      'manage_requests',
+      'log_calls',
+      'manage_followups',
+      'move_pipeline',
+      'view_analytics',
+    ]),
+  },
+  support_rep: {
+    id: 'support_rep',
+    label: 'کارشناس پشتیبانی',
+    enLabel: 'Support Representative',
+    description: 'پاسخ‌گویی به تیکت‌های مشتریان، ثبت یادداشت داخلی، ارجاع فنی و مشاهده وضعیت اشتراک',
+    permissions: Object.freeze([
+      'view_all',
+      'manage_tickets',
+      'escalate_tickets',
+      'log_calls',
+      'manage_followups',
+    ]),
+  },
+});
+
+export const SALES_STATUSES = Object.freeze([
+  { id: 'new_request', label: 'درخواست جدید', enLabel: 'New Request', tone: 'accent', pipelineStage: 'new_leads' },
+  { id: 'assigned', label: 'تخصیص داده‌شده', enLabel: 'Assigned', tone: 'neutral', pipelineStage: 'new_leads' },
+  { id: 'contact_attempted', label: 'تلاش برای تماس', enLabel: 'Contact Attempted', tone: 'info', pipelineStage: 'contacting' },
+  { id: 'in_consultation', label: 'در حال مشاوره', enLabel: 'In Consultation', tone: 'info', pipelineStage: 'consultation' },
+  { id: 'proposal_sent', label: 'پیشنهاد ارسال‌شده', enLabel: 'Proposal Sent', tone: 'accent', pipelineStage: 'proposal' },
+  { id: 'awaiting_decision', label: 'در انتظار تصمیم مشتری', enLabel: 'Awaiting Customer Decision', tone: 'warning', pipelineStage: 'negotiation' },
+  { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', tone: 'warning', pipelineStage: 'awaiting_payment' },
+  { id: 'won', label: 'تکمیل‌شده / خرید موفق', enLabel: 'Completed / Won', tone: 'success', pipelineStage: 'won' },
+  { id: 'lost', label: 'بسته‌شده / از دست رفته', enLabel: 'Closed / Lost', tone: 'danger', pipelineStage: 'lost' },
+]);
+
+export const PIPELINE_STAGES = Object.freeze([
+  { id: 'new_leads', label: 'سرنخ‌های جدید', enLabel: 'New Leads', defaultStatus: 'new_request', tone: 'accent' },
+  { id: 'contacting', label: 'در حال تماس', enLabel: 'Contacting', defaultStatus: 'contact_attempted', tone: 'info' },
+  { id: 'consultation', label: 'مشاوره و دمو', enLabel: 'Consultation', defaultStatus: 'in_consultation', tone: 'info' },
+  { id: 'proposal', label: 'ارسال پیشنهاد', enLabel: 'Proposal', defaultStatus: 'proposal_sent', tone: 'accent' },
+  { id: 'negotiation', label: 'مذاکره و تصمیم‌گیری', enLabel: 'Negotiation', defaultStatus: 'awaiting_decision', tone: 'warning' },
+  { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', defaultStatus: 'awaiting_payment', tone: 'warning' },
+  { id: 'won', label: 'خرید موفق', enLabel: 'Won', defaultStatus: 'won', tone: 'success' },
+  { id: 'lost', label: 'از دست رفته', enLabel: 'Lost', defaultStatus: 'lost', tone: 'danger' },
+]);
+
+export const CALL_OUTCOMES = Object.freeze([
+  { id: 'answered', label: 'مشتری پاسخ داد', enLabel: 'Customer answered', tone: 'success', suggestsStatus: 'in_consultation' },
+  { id: 'no_answer', label: 'بی‌پاسخ', enLabel: 'No answer', tone: 'warning', suggestsStatus: 'contact_attempted' },
+  { id: 'busy', label: 'خط اشغال بود', enLabel: 'Busy', tone: 'warning', suggestsStatus: 'contact_attempted' },
+  { id: 'callback_requested', label: 'درخواست تماس مجدد', enLabel: 'Requested callback', tone: 'info', suggestsStatus: 'contact_attempted' },
+  { id: 'interested', label: 'علاقه‌مند به خرید', enLabel: 'Interested', tone: 'accent', suggestsStatus: 'in_consultation' },
+  { id: 'not_interested', label: 'عدم تمایل', enLabel: 'Not interested', tone: 'danger', suggestsStatus: 'lost' },
+  { id: 'more_info', label: 'درخواست اطلاعات بیشتر', enLabel: 'Requested more information', tone: 'info', suggestsStatus: 'proposal_sent' },
+  { id: 'ready_to_purchase', label: 'آماده خرید و ثبت اشتراک', enLabel: 'Ready to purchase', tone: 'success', suggestsStatus: 'awaiting_payment' },
+]);
+
+export const SUBSCRIPTION_PLANS = Object.freeze({
+  basic: {
+    id: 'basic',
+    label: 'عادی',
+    enLabel: 'Basic',
+    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    capabilities: Object.freeze([
+      'مدیریت میزها و تایمر زنده ایستگاه‌ها',
+      'تعرفه‌گذاری کنسول‌ها و تعداد دسته‌ها',
+      'ثبت فاکتور بازی و تسویه پایه',
+    ]),
+  },
+  silver: {
+    id: 'silver',
+    label: 'نقره‌ای',
+    enLabel: 'Silver',
+    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    capabilities: Object.freeze([
+      'تمام امکانات پلن عادی',
+      'مدیریت بوفه، موجودی و اتصال مستقیم به فاکتور میز',
+      'پرونده مشتریان ثابت و ثبت بدهکاران',
+    ]),
+  },
+  gold: {
+    id: 'gold',
+    label: 'طلایی',
+    enLabel: 'Gold',
+    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    capabilities: Object.freeze([
+      'تمام امکانات پلن نقره‌ای',
+      'گزارش‌های مالی تفکیکی و حسابرسی شیفت',
+      'باشگاه مشتریان، کیف پول و تخفیف پلکانی',
+      'تورنومنت‌های داخلی گیم‌نت',
+    ]),
+  },
+  ultimate: {
+    id: 'ultimate',
+    label: 'ویژه',
+    enLabel: 'Ultimate',
+    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    capabilities: Object.freeze([
+      'دسترسی کامل به تمام امکانات نرم‌افزار مترو گیم',
+      'شبکه رقابت و تورنومنت بین گیم‌نت‌ها و چالش مستقیم',
+      'چیدمان سه‌بعدی و پیست زنده پیشرفته سالن',
+      'پشتیبانی اولویت‌دار و همراهی استقرار',
+    ]),
+  },
+});
+
+export const SUBSCRIPTION_STATUSES = Object.freeze([
+  { id: 'inquiry', label: 'استعلام خرید', enLabel: 'Purchase Inquiry', tone: 'neutral' },
+  { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', tone: 'warning' },
+  { id: 'active', label: 'اشتراک فعال', enLabel: 'Active Subscription', tone: 'success' },
+  { id: 'expiring', label: 'در آستانه انقضا', enLabel: 'Expiring Subscription', tone: 'warning' },
+  { id: 'expired', label: 'منقضی‌شده', enLabel: 'Expired Subscription', tone: 'danger' },
+  { id: 'cancelled', label: 'لغوشده', enLabel: 'Cancelled Subscription', tone: 'danger' },
+]);
+
+export const PAYMENT_STATUSES = Object.freeze([
+  { id: 'not_requested', label: 'فاکتور صادر نشده', tone: 'neutral' },
+  { id: 'pending_verification', label: 'در انتظار تایید پرداخت', tone: 'warning' },
+  { id: 'verified', label: 'پرداخت تاییدشده', tone: 'success' },
+  { id: 'overdue', label: 'معوق / ناموفق', tone: 'danger' },
+]);
+
+export const SUPPORT_STATUSES = Object.freeze([
+  { id: 'new', label: 'جدید', enLabel: 'New', tone: 'accent' },
+  { id: 'in_progress', label: 'در حال بررسی', enLabel: 'In Progress', tone: 'info' },
+  { id: 'awaiting_customer', label: 'در انتظار پاسخ مشتری', enLabel: 'Awaiting Customer', tone: 'warning' },
+  { id: 'escalated', label: 'ارجاع تخصصی (Escalated)', enLabel: 'Escalated', tone: 'danger' },
+  { id: 'resolved', label: 'حل‌شده', enLabel: 'Resolved', tone: 'success' },
+  { id: 'closed', label: 'بسته‌شده', enLabel: 'Closed', tone: 'neutral' },
+]);
+
+export const SUPPORT_PRIORITIES = Object.freeze([
+  { id: 'low', label: 'عادی', tone: 'neutral' },
+  { id: 'medium', label: 'متوسط', tone: 'info' },
+  { id: 'high', label: 'بالا', tone: 'warning' },
+  { id: 'urgent', label: 'فوری', tone: 'danger' },
+]);
+
+export const REQUEST_SOURCES = Object.freeze([
+  { id: 'landing_page', label: 'صفحه فرود (Landing Page)' },
+  { id: 'inbound_call', label: 'تماس ورودی مستقیم' },
+  { id: 'referral', label: 'معرفی گیم‌نت دیگر' },
+  { id: 'social_dm', label: 'پیام‌رسان / شبکه اجتماعی' },
+]);
+
+const SALES_STATUS_MAP = Object.fromEntries(SALES_STATUSES.map((s) => [s.id, s]));
+const PIPELINE_STAGE_MAP = Object.fromEntries(PIPELINE_STAGES.map((s) => [s.id, s]));
+const CALL_OUTCOME_MAP = Object.fromEntries(CALL_OUTCOMES.map((s) => [s.id, s]));
+const SUBSCRIPTION_STATUS_MAP = Object.fromEntries(SUBSCRIPTION_STATUSES.map((s) => [s.id, s]));
+const PAYMENT_STATUS_MAP = Object.fromEntries(PAYMENT_STATUSES.map((s) => [s.id, s]));
+const SUPPORT_STATUS_MAP = Object.fromEntries(SUPPORT_STATUSES.map((s) => [s.id, s]));
+const SUPPORT_PRIORITY_MAP = Object.fromEntries(SUPPORT_PRIORITIES.map((s) => [s.id, s]));
+const REQUEST_SOURCE_MAP = Object.fromEntries(REQUEST_SOURCES.map((s) => [s.id, s]));
+
+export function getSalesStatusMeta(id) {
+  return SALES_STATUS_MAP[id] || SALES_STATUSES[0];
+}
+
+export function getPipelineStageMeta(id) {
+  return PIPELINE_STAGE_MAP[id] || PIPELINE_STAGES[0];
+}
+
+export function getCallOutcomeMeta(id) {
+  return CALL_OUTCOME_MAP[id] || CALL_OUTCOMES[0];
+}
+
+export function getPlanMeta(id) {
+  return SUBSCRIPTION_PLANS[id] || SUBSCRIPTION_PLANS.basic;
+}
+
+export function getSubscriptionStatusMeta(id) {
+  return SUBSCRIPTION_STATUS_MAP[id] || SUBSCRIPTION_STATUSES[0];
+}
+
+export function getPaymentStatusMeta(id) {
+  return PAYMENT_STATUS_MAP[id] || PAYMENT_STATUSES[0];
+}
+
+export function getSupportStatusMeta(id) {
+  return SUPPORT_STATUS_MAP[id] || SUPPORT_STATUSES[0];
+}
+
+export function getSupportPriorityMeta(id) {
+  return SUPPORT_PRIORITY_MAP[id] || SUPPORT_PRIORITIES[1];
+}
+
+export function getRequestSourceLabel(id) {
+  return REQUEST_SOURCE_MAP[id]?.label || String(id || 'نامشخص');
+}
+
+export function getRoleMeta(roleId) {
+  return INTERNAL_ROLES[roleId] || INTERNAL_ROLES.sales_rep;
+}
+
+export function hasRolePermission(roleId, permission) {
+  const role = INTERNAL_ROLES[roleId];
+  if (!role) return false;
+  return role.permissions.includes(permission);
+}
+
+/**
+ * Sanitizes phone numbers strictly for tel: links (only digits, leading +, spaces/dashes stripped).
+ */
+export function sanitizePhoneForDialer(phone) {
+  const raw = String(phone ?? '').trim();
+  const normalized = raw
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[^\d+]/g, '');
+  if (!normalized || normalized === '+') return '';
+  if (normalized.startsWith('+')) {
+    return '+' + normalized.slice(1).replace(/\+/g, '');
+  }
+  return normalized.replace(/\+/g, '');
+}
+
+/**
+ * Validates and normalizes an incoming purchase / consultation request.
+ */
+export function validatePurchaseRequestInput(input = {}) {
+  const errors = {};
+  const customerName = String(input.customerName ?? '').trim().slice(0, 100);
+  const centerName = String(input.centerName ?? '').trim().slice(0, 120);
+  const phone = String(input.phone ?? '').trim().slice(0, 32);
+  const dialable = sanitizePhoneForDialer(phone);
+  const email = String(input.email ?? '').trim().slice(0, 140);
+  const planId = SUBSCRIPTION_PLANS[input.planId] ? input.planId : 'gold';
+  const source = REQUEST_SOURCE_MAP[input.source] ? input.source : 'landing_page';
+  const internalNotes = String(input.internalNotes ?? '').trim().slice(0, 1200);
+  const assignedTo = input.assignedTo ? String(input.assignedTo).trim().slice(0, 64) : '';
+  const nextFollowUpAt = input.nextFollowUpAt ? String(input.nextFollowUpAt).trim() : '';
+
+  if (customerName.length < 2) {
+    errors.customerName = 'نام و نام خانوادگی مشتری را وارد کنید.';
+  }
+  if (centerName.length < 2) {
+    errors.centerName = 'نام گیم‌نت یا مجموعه را وارد کنید.';
+  }
+  if (dialable.length < 8) {
+    errors.phone = 'شماره تماس معتبر وارد کنید.';
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'نشانی ایمیل معتبر نیست.';
+  }
+
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      customerName,
+      centerName,
+      phone,
+      email,
+      planId,
+      source,
+      internalNotes,
+      assignedTo,
+      nextFollowUpAt,
+    },
+  };
+}
+
+/**
+ * Validates a call result record before saving.
+ */
+export function validateCallLogInput(input = {}) {
+  const errors = {};
+  const customerId = String(input.customerId ?? '').trim();
+  const outcome = CALL_OUTCOME_MAP[input.outcome] ? input.outcome : '';
+  const calledAt = String(input.calledAt ?? '').trim();
+  const summary = String(input.summary ?? '').trim().slice(0, 1200);
+  const requirements = String(input.requirements ?? '').trim().slice(0, 800);
+  const nextAction = String(input.nextAction ?? '').trim().slice(0, 400);
+  const nextFollowUpAt = String(input.nextFollowUpAt ?? '').trim();
+  const repId = String(input.repId ?? '').trim().slice(0, 64);
+
+  if (!customerId) errors.customerId = 'مشتری مشخص نیست.';
+  if (!outcome) errors.outcome = 'نتیجه تماس را انتخاب کنید.';
+  if (!calledAt || Number.isNaN(Date.parse(calledAt))) {
+    errors.calledAt = 'تاریخ و ساعت تماس معتبر نیست.';
+  }
+  if (summary.length < 3) {
+    errors.summary = 'خلاصه مکالمه یا نتیجه تماس را بنویسید.';
+  }
+  if (nextFollowUpAt && Number.isNaN(Date.parse(nextFollowUpAt))) {
+    errors.nextFollowUpAt = 'تاریخ پیگیری بعدی معتبر نیست.';
+  }
+
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      customerId,
+      outcome,
+      calledAt,
+      summary,
+      requirements,
+      nextAction,
+      nextFollowUpAt,
+      repId,
+    },
+  };
+}
+
+/**
+ * Enforces business rules when transitioning a sales opportunity across pipeline stages.
+ * CRITICAL: Unverified payments can NEVER be moved to Won / Completed purchase.
+ */
+export function validatePipelineStageTransition({
+  targetStage,
+  paymentVerified = false,
+  lossReason = '',
+  roleId = 'sales_rep',
+}) {
+  if (!PIPELINE_STAGE_MAP[targetStage]) {
+    return { ok: false, error: 'مرحله فروش انتخاب‌شده معتبر نیست.' };
+  }
+  if (!hasRolePermission(roleId, 'move_pipeline')) {
+    return { ok: false, error: 'نقش فعلی شما مجوز تغییر مرحله در قیف فروش را ندارد.' };
+  }
+  if (targetStage === 'won') {
+    if (!paymentVerified) {
+      return {
+        ok: false,
+        requiresPaymentVerification: true,
+        error: 'تا پیش از تایید رسمی پرداخت، امکان انتقال فرصت به مرحله «خرید موفق» وجود ندارد.',
+      };
+    }
+    if (!hasRolePermission(roleId, 'verify_payment')) {
+      return {
+        ok: false,
+        error: 'تایید نهایی پرداخت و ثبت خرید موفق فقط توسط مدیر فروش یا مدیر پلتفرم انجام می‌شود.',
+      };
+    }
+  }
+  if (targetStage === 'lost' && String(lossReason ?? '').trim().length < 4) {
+    return {
+      ok: false,
+      requiresLossReason: true,
+      error: 'برای بستن درخواست به‌عنوان از دست رفته، ثبت دلیل عدم خرید الزامی است.',
+    };
+  }
+  return {
+    ok: true,
+    nextStatus: PIPELINE_STAGE_MAP[targetStage].defaultStatus,
+  };
+}
+
+/**
+ * Categorizes a follow-up item cleanly into overdue / today / upcoming / completed.
+ */
+export function categorizeFollowUp(followUp, nowIso = new Date().toISOString()) {
+  if (!followUp) return 'upcoming';
+  if (followUp.status === 'completed') return 'completed';
+  const scheduledMs = Date.parse(followUp.scheduledAt);
+  const nowMs = Date.parse(nowIso);
+  if (Number.isNaN(scheduledMs) || Number.isNaN(nowMs)) return 'upcoming';
+
+  const nowDate = new Date(nowMs);
+  const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+  const endOfToday = startOfToday + 24 * 60 * 60 * 1000 - 1;
+
+  if (scheduledMs < nowMs) return 'overdue';
+  if (scheduledMs >= startOfToday && scheduledMs <= endOfToday) return 'today';
+  return 'upcoming';
+}
+
+/**
+ * Filters and sorts purchase requests cleanly.
+ */
+export function filterAndSortRequests(requests = [], filters = {}) {
+  const q = String(filters.search ?? '').trim().toLowerCase();
+  const status = filters.status || 'all';
+  const planId = filters.planId || 'all';
+  const assignedTo = filters.assignedTo || 'all';
+  const sortBy = filters.sortBy || 'newest';
+
+  const filtered = requests.filter((req) => {
+    if (status !== 'all' && req.salesStatus !== status) return false;
+    if (planId !== 'all' && req.planId !== planId) return false;
+    if (assignedTo === 'unassigned' && req.assignedTo) return false;
+    if (assignedTo !== 'all' && assignedTo !== 'unassigned' && req.assignedTo !== assignedTo) return false;
+    if (q) {
+      const hay = [
+        req.customerName,
+        req.centerName,
+        req.phone,
+        req.email,
+        req.id,
+        req.internalNotes,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  return filtered.sort((a, b) => {
+    if (sortBy === 'oldest') {
+      return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
+    }
+    if (sortBy === 'followup') {
+      const aTime = a.nextFollowUpAt ? Date.parse(a.nextFollowUpAt) : Number.MAX_SAFE_INTEGER;
+      const bTime = b.nextFollowUpAt ? Date.parse(b.nextFollowUpAt) : Number.MAX_SAFE_INTEGER;
+      return aTime - bTime;
+    }
+    if (sortBy === 'center') {
+      return String(a.centerName || '').localeCompare(String(b.centerName || ''), 'fa');
+    }
+    return Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0);
+  });
+}
+
+/**
+ * Builds a unified, reverse-chronological activity timeline for a single customer across
+ * inquiries, calls, follow-ups, subscription lifecycle changes, support tickets, and internal notes.
+ */
+export function buildCustomerTimeline(customerId, dataset = {}) {
+  const events = [];
+  const staffMap = Object.fromEntries((dataset.team || []).map((m) => [m.id, m.name]));
+
+  for (const req of dataset.requests || []) {
+    if (req.customerId !== customerId) continue;
+    events.push({
+      id: `tl-req-${req.id}`,
+      at: req.createdAt,
+      kind: 'inquiry',
+      title: `ثبت درخواست خرید پلن ${getPlanMeta(req.planId).label}`,
+      detail: `منبع: ${getRequestSourceLabel(req.source)} — وضعیت فعلی: ${getSalesStatusMeta(req.salesStatus).label}`,
+      actor: req.assignedTo ? staffMap[req.assignedTo] || 'تخصیص داده‌شده' : 'ورودی سامانه',
+      tone: 'accent',
+    });
+  }
+
+  for (const call of dataset.calls || []) {
+    if (call.customerId !== customerId) continue;
+    const outcome = getCallOutcomeMeta(call.outcome);
+    events.push({
+      id: `tl-call-${call.id}`,
+      at: call.calledAt,
+      kind: 'call',
+      title: `تماس ثبت‌شده — ${outcome.label}`,
+      detail: [call.summary, call.requirements ? `نیازها: ${call.requirements}` : '', call.nextAction ? `اقدام بعدی: ${call.nextAction}` : '']
+        .filter(Boolean)
+        .join(' · '),
+      actor: staffMap[call.repId] || 'کارشناس فروش',
+      tone: outcome.tone,
+    });
+  }
+
+  for (const fu of dataset.followUps || []) {
+    if (fu.customerId !== customerId) continue;
+    events.push({
+      id: `tl-fu-${fu.id}`,
+      at: fu.completedAt || fu.scheduledAt,
+      kind: 'followup',
+      title: fu.status === 'completed' ? 'پیگیری انجام شد' : 'پیگیری زمان‌بندی‌شده',
+      detail: fu.note || `پیگیری برای پلن ${getPlanMeta(fu.planId).label}`,
+      actor: staffMap[fu.assignedTo] || 'تیم فروش',
+      tone: fu.status === 'completed' ? 'success' : 'warning',
+    });
+  }
+
+  for (const sub of dataset.subscriptions || []) {
+    if (sub.customerId !== customerId) continue;
+    const st = getSubscriptionStatusMeta(sub.status);
+    events.push({
+      id: `tl-sub-${sub.id}`,
+      at: sub.updatedAt || sub.createdAt,
+      kind: 'subscription',
+      title: `اشتراک ${getPlanMeta(sub.planId).label} — ${st.label}`,
+      detail: `وضعیت پرداخت: ${getPaymentStatusMeta(sub.paymentStatus).label}`,
+      actor: 'واحد اشتراک‌ها',
+      tone: st.tone,
+    });
+  }
+
+  for (const t of dataset.tickets || []) {
+    if (t.customerId !== customerId) continue;
+    const st = getSupportStatusMeta(t.status);
+    events.push({
+      id: `tl-tkt-${t.id}`,
+      at: t.updatedAt || t.createdAt,
+      kind: 'ticket',
+      title: `تیکت پشتیبانی: ${t.subject}`,
+      detail: `وضعیت: ${st.label} · اولویت: ${getSupportPriorityMeta(t.priority).label}`,
+      actor: staffMap[t.assignedTo] || 'مرکز پشتیبانی',
+      tone: st.tone,
+    });
+  }
+
+  for (const act of dataset.activities || []) {
+    if (act.customerId !== customerId) continue;
+    events.push({
+      id: `tl-act-${act.id}`,
+      at: act.createdAt,
+      kind: act.kind || 'note',
+      title: act.title || 'یادداشت داخلی',
+      detail: act.detail || '',
+      actor: staffMap[act.actorId] || act.actorName || 'تیم داخلی',
+      tone: act.tone || 'neutral',
+    });
+  }
+
+  return events.sort((a, b) => Date.parse(b.at || 0) - Date.parse(a.at || 0));
+}
+
+/**
+ * Computes executive overview KPI metrics strictly from actual store records (zero invented stats).
+ */
+export function computeDashboardKpis(dataset = {}, nowIso = new Date().toISOString()) {
+  const requests = dataset.requests || [];
+  const followUps = dataset.followUps || [];
+  const subscriptions = dataset.subscriptions || [];
+  const tickets = dataset.tickets || [];
+
+  const nowMs = Date.parse(nowIso);
+  const nowDate = new Date(Number.isNaN(nowMs) ? Date.now() : nowMs);
+  const monthStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
+
+  const newRequests = requests.filter((r) => r.salesStatus === 'new_request').length;
+  const awaitingFirstContact = requests.filter(
+    (r) => (r.salesStatus === 'new_request' || r.salesStatus === 'assigned') && Number(r.contactAttempts || 0) === 0
+  ).length;
+  const unassignedRequests = requests.filter(
+    (r) => !r.assignedTo && r.salesStatus !== 'won' && r.salesStatus !== 'lost'
+  ).length;
+
+  let overdueFollowUps = 0;
+  let todayFollowUps = 0;
+  let upcomingFollowUps = 0;
+  let completedFollowUps = 0;
+  for (const fu of followUps) {
+    const bucket = categorizeFollowUp(fu, nowIso);
+    if (bucket === 'overdue') overdueFollowUps += 1;
+    else if (bucket === 'today') todayFollowUps += 1;
+    else if (bucket === 'upcoming') upcomingFollowUps += 1;
+    else if (bucket === 'completed') completedFollowUps += 1;
+  }
+
+  const activeSubscriptions = subscriptions.filter((s) => s.status === 'active').length;
+  const expiringSubscriptions = subscriptions.filter((s) => s.status === 'expiring').length;
+  const awaitingPaymentSubscriptions = subscriptions.filter((s) => s.status === 'awaiting_payment').length;
+
+  const openTickets = tickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length;
+  const escalatedTickets = tickets.filter((t) => t.status === 'escalated').length;
+
+  const monthlyWonCount = requests.filter(
+    (r) => r.salesStatus === 'won' && Date.parse(r.closedAt || r.updatedAt || r.createdAt || 0) >= monthStart
+  ).length;
+
+  const pipelineCounts = PIPELINE_STAGES.map((stage) => ({
+    ...stage,
+    count: requests.filter((r) => (r.pipelineStage || getSalesStatusMeta(r.salesStatus).pipelineStage) === stage.id).length,
+  }));
+
+  const planDistribution = Object.values(SUBSCRIPTION_PLANS).map((plan) => ({
+    ...plan,
+    requestCount: requests.filter((r) => r.planId === plan.id).length,
+    activeSubCount: subscriptions.filter((s) => s.planId === plan.id && (s.status === 'active' || s.status === 'expiring')).length,
+  }));
+
+  return {
+    totalRequests: requests.length,
+    newRequests,
+    awaitingFirstContact,
+    unassignedRequests,
+    overdueFollowUps,
+    todayFollowUps,
+    upcomingFollowUps,
+    completedFollowUps,
+    activeSubscriptions,
+    expiringSubscriptions,
+    awaitingPaymentSubscriptions,
+    openTickets,
+    escalatedTickets,
+    monthlyWonCount,
+    pipelineCounts,
+    planDistribution,
+  };
+}
+
+/**
+ * Formats an ISO timestamp into readable Persian date/time with tabular numerals.
+ */
+export function formatPersianDateTime(iso, fallback = 'ثبت نشده') {
+  if (!iso) return fallback;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return fallback;
+  try {
+    return new Intl.DateTimeFormat('fa-IR', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+export function formatPersianDate(iso, fallback = 'در انتظار تعیین') {
+  if (!iso) return fallback;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return fallback;
+  try {
+    return new Intl.DateTimeFormat('fa-IR', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}

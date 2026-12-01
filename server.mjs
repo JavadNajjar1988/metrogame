@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { isAction, isDataFile, readData, runAction } from './backend.mjs';
+import { handleControlCenterApi } from './control-center-backend.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -58,20 +59,30 @@ async function readForm(request) {
 
 const server = createServer(async (request, response) => {
   let file;
+  let pathname = '';
   try {
-    const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (path === '/') {
+    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname).replace(/^\/+/, '/');
+    if (pathname === '/') {
       file = 'index.html';
-    } else if (path === '/landing' || path === '/landing/') {
+    } else if (pathname === '/landing' || pathname === '/landing/') {
       file = 'landing.html';
+    } else if (pathname === '/control-center' || pathname === '/control-center/') {
+      file = 'control-center.html';
     } else {
-      file = path.slice(1);
+      file = pathname.slice(1);
     }
   } catch {
     return json(response, 400, { error: 'نشانی معتبر نیست.' });
   }
 
   try {
+    if (pathname.startsWith('/api/control-center/')) {
+      return await handleControlCenterApi(request, response, pathname);
+    }
+
+    if (file === 'control-center-data.json') {
+      return response.writeHead(404).end();
+    }
     if (isAction(file)) {
       if (request.method === 'POST') {
         const isHtmlNav = (request.headers.accept || '').includes('text/html');
