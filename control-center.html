@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl" data-theme="dark">
+<html lang="fa" dir="rtl" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,20 +9,21 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <script>
     (function () {
       try {
         var saved = localStorage.getItem('mg_theme_v1');
-        document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+        var theme = saved === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
       } catch (e) {
-        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.setAttribute('data-theme', 'light');
       }
     })();
   </script>
 
-  <link rel="stylesheet" href="assets/css/control-center.css?v=20261130-2">
+  <link rel="stylesheet" href="assets/css/control-center.css?v=20261202-2">
 </head>
 <body class="cc-body">
 
@@ -30,13 +31,26 @@
        PROTECTED INTERNAL ACCESS GATE (First-Run Claim or Passcode Sign-In)
        ===================================================================== -->
   <div class="cc-auth-gate" id="ccAuthGate">
+    <div class="cc-auth-topbar">
+      <a href="/landing" class="cc-pill-link">بازگشت به صفحه فرود</a>
+      <button type="button" class="cc-circle-btn cc-theme-btn" data-theme-toggle="1" aria-label="تغییر تم شب و روز" title="تغییر تم شب / روز">
+        <svg class="cc-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
+        </svg>
+        <svg class="cc-icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M16.5 12.2A6.7 6.7 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z"/>
+        </svg>
+      </button>
+    </div>
+
     <div class="cc-auth-card">
       <div class="cc-auth-brand">
         <div class="cc-brand-logo-wrap">
-          <img src="assets/images/landing/metrogame-emblem.jpg" alt="نشان Game District" class="cc-brand-logo" width="38" height="38" referrerPolicy="no-referrer">
+          <img src="assets/images/landing/metrogame-emblem.jpg" alt="نشان Game District" class="cc-brand-logo" width="42" height="42" referrerPolicy="no-referrer">
         </div>
         <div>
-          <h1 class="cc-auth-title">Game District Control Center</h1>
+          <span class="cc-auth-badge">Control Center</span>
+          <h1 class="cc-auth-title">مرکز کنترل گیم دیستریکت</h1>
           <p class="cc-auth-subtitle">سامانه داخلی مدیریت فروش، مشتریان، اشتراک‌ها و پشتیبانی</p>
         </div>
       </div>
@@ -48,7 +62,7 @@
       <form class="cc-form" id="ccAuthForm" novalidate>
         <div class="cc-field">
           <label for="ccAuthStaff">پروفایل کارشناس داخلی</label>
-          <select id="ccAuthStaff" name="staffId" class="cc-input"></select>
+          <select id="ccAuthStaff" name="staffId" class="cc-select"></select>
         </div>
 
         <div class="cc-field">
@@ -78,7 +92,7 @@
 
         <p class="cc-form-error" id="ccAuthError" role="alert"></p>
 
-        <button type="submit" class="cc-btn cc-btn-primary cc-btn-full" id="ccAuthSubmitBtn">
+        <button type="submit" class="cc-btn cc-btn-primary cc-btn-full cc-btn-lg" id="ccAuthSubmitBtn">
           ورود به مرکز کنترل
         </button>
       </form>
@@ -92,80 +106,84 @@
   </div>
 
   <!-- =====================================================================
-       MAIN ENTERPRISE WORKSPACE SHELL
+       MAIN ZELVO-INSPIRED ENTERPRISE WORKSPACE SHELL
        ===================================================================== -->
   <div class="cc-shell" id="ccAppShell" hidden>
-    <div class="cc-sidebar-backdrop" id="ccSidebarBackdrop" hidden></div>
+    <div class="cc-drawer-backdrop" id="ccSidebarBackdrop" hidden></div>
 
-    <!-- Primary RTL Sidebar -->
-    <aside class="cc-sidebar" id="ccSidebar" aria-label="ناوبری مرکز کنترل">
-      <div class="cc-sidebar-head">
+    <!-- Mobile Slide-In Navigation Drawer (< 1100px) -->
+    <aside class="cc-mobile-drawer" id="ccSidebar" aria-label="منوی موبایل مرکز کنترل">
+      <div class="cc-drawer-head">
         <div class="cc-brand">
-          <img src="assets/images/landing/metrogame-emblem.jpg" alt="Game District" class="cc-brand-logo" width="32" height="32" referrerPolicy="no-referrer">
+          <img src="assets/images/landing/metrogame-emblem.jpg" alt="Game District" class="cc-brand-logo" width="34" height="34" referrerPolicy="no-referrer">
           <div class="cc-brand-copy">
             <strong>مرکز کنترل گیم دیستریکت</strong>
             <span>Control Center</span>
           </div>
         </div>
-        <button type="button" class="cc-icon-btn cc-mobile-only" id="ccCloseSidebarBtn" aria-label="بستن منو">
+        <button type="button" class="cc-circle-btn" id="ccCloseSidebarBtn" aria-label="بستن منو">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
         </button>
       </div>
 
-      <nav class="cc-nav" id="ccNavList" aria-label="بخش‌های اصلی"></nav>
+      <nav class="cc-drawer-nav" id="ccMobileNavList" aria-label="بخش‌های اصلی موبایل"></nav>
 
-      <div class="cc-sidebar-foot">
-        <div class="cc-current-user" id="ccSidebarUser">
-          <div class="cc-avatar" id="ccUserAvatar">آک</div>
-          <div class="cc-user-meta">
-            <strong id="ccUserName">—</strong>
-            <span id="ccUserRole">—</span>
-          </div>
-        </div>
-        <div class="cc-sidebar-links">
+      <div class="cc-drawer-foot">
+        <button type="button" class="cc-btn cc-btn-primary cc-btn-full" data-action="open-new-request">+ ثبت درخواست خرید</button>
+        <div class="cc-drawer-links">
           <a href="/landing" class="cc-subtle-link">صفحه فرود عمومی</a>
-          <button type="button" class="cc-subtle-link is-danger" id="ccLogoutBtn">خروج امن</button>
+          <button type="button" class="cc-subtle-link is-danger" data-logout-trigger="1">خروج امن</button>
         </div>
       </div>
     </aside>
 
-    <!-- Main Workspace Column -->
-    <div class="cc-workspace">
+    <!-- Main Centered Frame -->
+    <div class="cc-canvas">
+      <!-- Zelvo Floating Top Header -->
       <header class="cc-topbar">
-        <div class="cc-topbar-right">
-          <button type="button" class="cc-icon-btn cc-mobile-only" id="ccOpenSidebarBtn" aria-label="باز کردن منو">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+        <!-- Start (Right in RTL): Mobile trigger + Greeting & Role Switcher -->
+        <div class="cc-topbar-start">
+          <button type="button" class="cc-circle-btn cc-mobile-only" id="ccOpenSidebarBtn" aria-label="باز کردن منو">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg>
           </button>
-          <div class="cc-breadcrumb">
-            <h2 id="ccPageTitle">پیشخوان</h2>
-            <span id="ccPageSubtitle">نمای کلی درخواست‌ها، تماس‌های امروز، اشتراک‌ها و تیکت‌های باز</span>
+
+          <div class="cc-profile-menu-wrap" id="ccProfileMenuWrap">
+            <button type="button" class="cc-greeting-btn" id="ccProfileMenuBtn" aria-expanded="false" aria-haspopup="menu">
+              <span class="cc-avatar" id="ccUserAvatar">آک</span>
+              <span class="cc-greeting-copy">
+                <strong id="ccUserGreeting">سلام، —</strong>
+                <span id="ccUserRole">—</span>
+              </span>
+              <svg class="cc-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 6.5 8 10l3.5-3.5"/>
+              </svg>
+            </button>
+
+            <div class="cc-profile-popover" id="ccProfilePopover" hidden role="menu">
+              <div class="cc-popover-head">
+                <strong id="ccUserName">—</strong>
+                <span id="ccActiveRoleSummary">نقش فعال</span>
+              </div>
+              <div class="cc-popover-label">تغییر پروفایل کارشناس فعال</div>
+              <div class="cc-popover-list" id="ccTeamSwitchList"></div>
+              <div class="cc-popover-divider"></div>
+              <a href="/landing" class="cc-popover-action">
+                <span>مشاهده صفحه فرود عمومی</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+              <button type="button" class="cc-popover-action is-danger" id="ccLogoutBtn">
+                <span>خروج امن از نشست</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="cc-topbar-actions">
-          <!-- Global Instant Search -->
-          <div class="cc-search-wrap">
-            <svg class="cc-search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-              <circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
-            </svg>
-            <input
-              type="search"
-              id="ccGlobalSearch"
-              class="cc-search-input"
-              placeholder="جستجوی مشتری، گیم‌نت، شماره یا کد..."
-              aria-label="جستجوی سراسری در مرکز کنترل"
-              autocomplete="off"
-            >
-            <div class="cc-search-dropdown" id="ccSearchDropdown" hidden></div>
-          </div>
+        <!-- Center: Zelvo Horizontal Pill Navigation -->
+        <nav class="cc-topnav" id="ccNavList" aria-label="بخش‌های اصلی مرکز کنترل"></nav>
 
-          <select id="ccStaffSelect" class="cc-compact-select" aria-label="تغییر نقش کارشناس فعال"></select>
-
-          <button type="button" class="cc-btn cc-btn-primary cc-btn-sm" id="ccQuickNewRequestBtn">
-            + درخواست جدید
-          </button>
-
-          <button type="button" class="cc-icon-btn" id="ccThemeToggle" aria-label="تغییر تم روشن و تیره" title="تغییر تم روشن / تیره">
+        <!-- End (Left in RTL): Theme Toggle, Spotlight Search, Alerts Bell, Settings -->
+        <div class="cc-topbar-end">
+          <button type="button" class="cc-circle-btn cc-theme-btn" id="ccThemeToggle" data-theme-toggle="1" aria-label="تغییر تم شب و روز" title="تغییر تم شب / روز">
             <svg class="cc-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
               <circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
             </svg>
@@ -173,13 +191,50 @@
               <path d="M16.5 12.2A6.7 6.7 0 0 1 7.8 3.5a6.8 6.8 0 1 0 8.7 8.7Z"/>
             </svg>
           </button>
+
+          <button type="button" class="cc-circle-btn" id="ccOpenSpotlightBtn" aria-label="جستجوی سریع (Ctrl+K)" title="جستجوی سریع (Ctrl+K)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+              <circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
+            </svg>
+          </button>
+
+          <button type="button" class="cc-circle-btn" id="ccTopSettingsBtn" data-nav-section="settings" aria-label="تنظیمات مرکز کنترل" title="تنظیمات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+          </button>
+
+          <button type="button" class="cc-bell-pill" id="ccAlertsBellBtn" data-go-section="followups" data-go-bucket="overdue" aria-label="اعلان‌های فوری و پیگیری‌ها" title="پیگیری‌ها و اعلان‌های فوری">
+            <span class="cc-bell-icon-wrap">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 13.2H5.5l1.1-1.6V8.5a3.4 3.4 0 1 1 6.8 0v3.1l1.1 1.6Z"/>
+                <path d="M8.6 15.3a1.6 1.6 0 0 0 2.8 0"/>
+              </svg>
+              <span class="cc-bell-dot" id="ccBellDot" hidden></span>
+            </span>
+            <span class="cc-tabular cc-bell-count" id="ccAlertsCount">0</span>
+          </button>
         </div>
       </header>
 
-      <!-- Honest Demo Data Indicator Banner -->
+      <!-- Section Heading Bar (Shown on subpages for crisp orientation) -->
+      <div class="cc-section-header" id="ccSectionHeader" hidden>
+        <div>
+          <h2 id="ccPageTitle">پیشخوان</h2>
+          <p id="ccPageSubtitle">نمای کلی درخواست‌ها، تماس‌های امروز، اشتراک‌ها و تیکت‌های باز</p>
+        </div>
+        <div class="cc-section-header-actions">
+          <button type="button" class="cc-btn cc-btn-primary cc-btn-sm" id="ccQuickNewRequestBtn">
+            + درخواست خرید جدید
+          </button>
+        </div>
+      </div>
+
+      <!-- Honest Demo Data Indicator Pill -->
       <div class="cc-demo-strip" id="ccDemoStrip" hidden>
+        <span class="cc-demo-dot" aria-hidden="true"></span>
         <span>داده‌های اولیه نمایش‌داده‌شده صرفاً داده‌های نمونه آزمایشی برای ارزیابی فرآیند فروش و پشتیبانی هستند؛ تعرفه و تاریخ‌های رسمی با ثبت پرونده واقعی جایگزین می‌شوند.</span>
-        <span class="cc-demo-meta" id="ccActiveRoleSummary"></span>
       </div>
 
       <!-- Dynamic Active Section Container -->
@@ -189,7 +244,34 @@
     </div>
   </div>
 
-  <!-- Reusable Modal Backdrop -->
+  <!-- =====================================================================
+       ZELVO SPOTLIGHT COMMAND-PALETTE SEARCH MODAL (Ctrl+K)
+       ===================================================================== -->
+  <div class="cc-spotlight-backdrop" id="ccSpotlightBackdrop" hidden role="dialog" aria-modal="true" aria-label="جستجوی سریع مرکز کنترل">
+    <div class="cc-spotlight-card">
+      <div class="cc-spotlight-input-row">
+        <svg class="cc-spotlight-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/>
+        </svg>
+        <input
+          type="search"
+          id="ccSpotlightInput"
+          class="cc-spotlight-input"
+          placeholder="جستجوی مشتری، گیم‌نت، شماره تماس، تیکت یا بخش..."
+          autocomplete="off"
+        >
+        <button type="button" class="cc-kbd-btn" id="ccSpotlightCloseBtn">esc</button>
+      </div>
+      <div class="cc-spotlight-results" id="ccSpotlightResults"></div>
+      <div class="cc-spotlight-foot">
+        <span class="cc-kbd-hint"><kbd>↑↓</kbd> حرکت</span>
+        <span class="cc-kbd-hint"><kbd>↵</kbd> باز کردن</span>
+        <span class="cc-kbd-hint"><kbd>Ctrl</kbd>+<kbd>K</kbd> جستجوی سریع</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable Workflow Modal Backdrop -->
   <div class="cc-modal-backdrop" id="ccModalBackdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ccModalTitle">
     <div class="cc-modal" id="ccModalCard">
       <div class="cc-modal-head">
@@ -197,7 +279,7 @@
           <h3 id="ccModalTitle">عنوان</h3>
           <p id="ccModalSubtitle"></p>
         </div>
-        <button type="button" class="cc-icon-btn" id="ccModalCloseBtn" aria-label="بستن پنجره">
+        <button type="button" class="cc-circle-btn" id="ccModalCloseBtn" aria-label="بستن پنجره">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
         </button>
       </div>
@@ -208,6 +290,6 @@
   <!-- Toast Host -->
   <div class="cc-toast-host" id="ccToastHost" aria-live="polite"></div>
 
-  <script type="module" src="JS/control-center.js?v=20261130-1"></script>
+  <script type="module" src="JS/control-center.js?v=20261202-2"></script>
 </body>
 </html>

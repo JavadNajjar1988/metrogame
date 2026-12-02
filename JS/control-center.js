@@ -42,6 +42,7 @@ let authMode = 'login';
 
 const ui = {
   section: 'overview',
+  overviewScope: 'all', // 'all' | 'new' | 'awaiting'
   requestsView: 'table', // 'table' | 'pipeline'
   requestFilters: { search: '', status: 'all', planId: 'all', assignedTo: 'all', sortBy: 'newest' },
   customerSearch: '',
@@ -54,6 +55,7 @@ const ui = {
   ticketSearch: '',
   selectedTicketId: null,
   ticketComposerKind: 'reply', // 'reply' | 'internal_note'
+  spotlightQuery: '',
   data: null,
 };
 
@@ -75,18 +77,30 @@ const dom = {
   openSidebarBtn: document.getElementById('ccOpenSidebarBtn'),
   closeSidebarBtn: document.getElementById('ccCloseSidebarBtn'),
   navList: document.getElementById('ccNavList'),
+  mobileNavList: document.getElementById('ccMobileNavList'),
+
+  profileMenuWrap: document.getElementById('ccProfileMenuWrap'),
+  profileMenuBtn: document.getElementById('ccProfileMenuBtn'),
+  profilePopover: document.getElementById('ccProfilePopover'),
+  teamSwitchList: document.getElementById('ccTeamSwitchList'),
   userAvatar: document.getElementById('ccUserAvatar'),
+  userGreeting: document.getElementById('ccUserGreeting'),
   userName: document.getElementById('ccUserName'),
   userRole: document.getElementById('ccUserRole'),
   logoutBtn: document.getElementById('ccLogoutBtn'),
 
+  sectionHeader: document.getElementById('ccSectionHeader'),
   pageTitle: document.getElementById('ccPageTitle'),
   pageSubtitle: document.getElementById('ccPageSubtitle'),
-  globalSearch: document.getElementById('ccGlobalSearch'),
-  searchDropdown: document.getElementById('ccSearchDropdown'),
-  staffSelect: document.getElementById('ccStaffSelect'),
   quickNewRequestBtn: document.getElementById('ccQuickNewRequestBtn'),
-  themeToggle: document.getElementById('ccThemeToggle'),
+  alertsCount: document.getElementById('ccAlertsCount'),
+  bellDot: document.getElementById('ccBellDot'),
+  openSpotlightBtn: document.getElementById('ccOpenSpotlightBtn'),
+  spotlightBackdrop: document.getElementById('ccSpotlightBackdrop'),
+  spotlightInput: document.getElementById('ccSpotlightInput'),
+  spotlightResults: document.getElementById('ccSpotlightResults'),
+  spotlightCloseBtn: document.getElementById('ccSpotlightCloseBtn'),
+
   demoStrip: document.getElementById('ccDemoStrip'),
   activeRoleSummary: document.getElementById('ccActiveRoleSummary'),
   mainContent: document.getElementById('ccMainContent'),
@@ -278,31 +292,54 @@ function navIconSvg(id) {
   return icons[id] || '';
 }
 
+const COMPACT_NAV_LABELS = {
+  overview: 'پیشخوان',
+  requests: 'درخواست‌ها',
+  customers: 'مشتریان',
+  followups: 'پیگیری‌ها',
+  subscriptions: 'اشتراک‌ها',
+  support: 'پشتیبانی',
+  analytics: 'گزارش‌ها',
+  settings: 'تنظیمات',
+};
+
 function renderChrome() {
   if (!ui.data) return;
   const kpis = computeDashboardKpis(ui.data);
   const currentUser = ui.data.currentUser;
   const roleMeta = getRoleMeta(currentUser.role);
+  const firstName = String(currentUser.name || '').trim().split(/\s+/)[0] || currentUser.name;
 
   dom.userAvatar.textContent = initials(currentUser.name);
+  dom.userGreeting.textContent = `سلام، ${firstName}`;
   dom.userName.textContent = currentUser.name;
   dom.userRole.textContent = roleMeta.label;
+  dom.activeRoleSummary.textContent = `${roleMeta.label} · ${currentUser.title || ''}`;
 
-  dom.staffSelect.innerHTML = ui.data.team
-    .map(
-      (m) =>
-        `<option value="${esc(m.id)}" ${m.id === currentUser.id ? 'selected' : ''}>${esc(m.name)} (${esc(getRoleMeta(m.role).label)})</option>`
-    )
+  dom.teamSwitchList.innerHTML = ui.data.team
+    .map((m) => {
+      const isCurrent = m.id === currentUser.id;
+      return `
+        <button type="button" class="cc-popover-item ${isCurrent ? 'is-active' : ''}" data-switch-staff="${esc(m.id)}">
+          <span class="cc-popover-item-meta">
+            <span>${esc(m.name)}</span>
+            <small>${esc(getRoleMeta(m.role).label)}</small>
+          </span>
+          ${isCurrent ? '<span class="cc-status is-accent">فعال</span>' : ''}
+        </button>
+      `;
+    })
     .join('');
 
-  dom.quickNewRequestBtn.hidden = !can('manage_requests');
-
-  if (ui.data.meta?.seededWithDemoData) {
-    dom.demoStrip.hidden = false;
-    dom.activeRoleSummary.textContent = `نقش فعال: ${roleMeta.label}`;
-  } else {
-    dom.demoStrip.hidden = true;
+  if (dom.quickNewRequestBtn) {
+    dom.quickNewRequestBtn.hidden = !can('manage_requests');
   }
+
+  dom.demoStrip.hidden = !ui.data.meta?.seededWithDemoData;
+
+  const urgentTotal = kpis.overdueFollowUps + kpis.unassignedRequests + kpis.escalatedTickets;
+  if (dom.alertsCount) dom.alertsCount.textContent = String(urgentTotal);
+  if (dom.bellDot) dom.bellDot.hidden = urgentTotal === 0;
 
   const navBadges = {
     requests: { count: kpis.newRequests + kpis.unassignedRequests, alert: kpis.unassignedRequests > 0 },
@@ -311,32 +348,60 @@ function renderChrome() {
     support: { count: kpis.openTickets, alert: kpis.escalatedTickets > 0 },
   };
 
+  // Horizontal Zelvo Top Pill Navigation
   dom.navList.innerHTML = NAVIGATION_SECTIONS.map((sec) => {
     const active = ui.section === sec.id;
     const badge = navBadges[sec.id];
-    const countHtml =
+    const badgeHtml =
       badge && badge.count > 0
-        ? `<span class="cc-nav-count ${badge.alert ? 'is-alert' : ''}">${badge.count}</span>`
+        ? `<span class="cc-nav-pill-badge ${badge.alert ? 'is-alert' : ''}">${badge.count}</span>`
         : '';
     return `
-      <button type="button" class="cc-nav-item ${active ? 'is-active' : ''}" data-nav-section="${esc(sec.id)}">
-        <span class="cc-nav-item-main">
-          ${navIconSvg(sec.id)}
-          <span>${esc(sec.label)}</span>
-        </span>
-        ${countHtml}
+      <button type="button" class="cc-topnav-item ${active ? 'is-active' : ''}" data-nav-section="${esc(sec.id)}" title="${esc(sec.label)}">
+        <span>${esc(COMPACT_NAV_LABELS[sec.id] || sec.label)}</span>
+        ${badgeHtml}
       </button>
     `;
   }).join('');
 
+  // Mobile Drawer Navigation
+  if (dom.mobileNavList) {
+    dom.mobileNavList.innerHTML = NAVIGATION_SECTIONS.map((sec) => {
+      const active = ui.section === sec.id;
+      const badge = navBadges[sec.id];
+      const badgeHtml =
+        badge && badge.count > 0
+          ? `<span class="cc-nav-pill-badge ${badge.alert ? 'is-alert' : ''}">${badge.count}</span>`
+          : '';
+      return `
+        <button type="button" class="cc-drawer-nav-item ${active ? 'is-active' : ''}" data-nav-section="${esc(sec.id)}">
+          <span class="cc-drawer-nav-item-main">
+            ${navIconSvg(sec.id)}
+            <span>${esc(sec.label)}</span>
+          </span>
+          ${badgeHtml}
+        </button>
+      `;
+    }).join('');
+  }
+
   const activeMeta = NAVIGATION_SECTIONS.find((s) => s.id === ui.section) || NAVIGATION_SECTIONS[0];
   dom.pageTitle.textContent = activeMeta.label;
   dom.pageSubtitle.textContent = activeMeta.subtitle;
+  if (dom.sectionHeader) {
+    dom.sectionHeader.hidden = ui.section === 'overview';
+  }
 }
 
 function setSidebarOpen(open) {
   dom.sidebar.classList.toggle('is-open', open);
   dom.sidebarBackdrop.hidden = !open;
+}
+
+function setProfileMenuOpen(open) {
+  if (!dom.profilePopover || !dom.profileMenuBtn) return;
+  dom.profilePopover.hidden = !open;
+  dom.profileMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
 function navigateTo(sectionId, opts = {}) {
@@ -352,12 +417,63 @@ function navigateTo(sectionId, opts = {}) {
   if (opts.requestStatus) ui.requestFilters.status = opts.requestStatus;
   if (opts.assignedTo) ui.requestFilters.assignedTo = opts.assignedTo;
   setSidebarOpen(false);
+  setProfileMenuOpen(false);
   renderAll();
 }
 
 /* ==========================================================================
-   SECTION 1: OVERVIEW DASHBOARD (پیشخوان)
+   SECTION 1: ZELVO-INSPIRED BENTO OVERVIEW DASHBOARD (پیشخوان)
    ========================================================================== */
+const PLAN_CHART_COLORS = {
+  ultimate: 'var(--cc-chart-2)',
+  gold: 'var(--cc-chart-1)',
+  silver: 'var(--cc-chart-3)',
+  normal: 'var(--cc-chart-4)',
+};
+
+function getPlanChartColor(planId, fallbackIdx) {
+  const palette = ['var(--cc-chart-4)', 'var(--cc-chart-3)', 'var(--cc-chart-1)', 'var(--cc-chart-2)'];
+  return PLAN_CHART_COLORS[planId] || palette[fallbackIdx % palette.length];
+}
+
+function buildDonutSegmentsSvg(planDist) {
+  const total = planDist.reduce((sum, p) => sum + p.requestCount, 0);
+  const radius = 68;
+  const circumference = 2 * Math.PI * radius;
+  const activeItems = planDist.filter((p) => p.requestCount > 0);
+
+  if (total === 0) {
+    return `<circle cx="88" cy="88" r="${radius}" fill="none" stroke="var(--cc-bar-track)" stroke-width="17" />`;
+  }
+
+  const gap = activeItems.length > 1 ? 14 : 0;
+  let offset = 0;
+
+  return planDist
+    .map((p, idx) => {
+      if (p.requestCount <= 0) return '';
+      const rawLen = (p.requestCount / total) * circumference;
+      const segLen = Math.max(6, rawLen - gap);
+      const dashArray = `${segLen.toFixed(1)} ${(circumference - segLen).toFixed(1)}`;
+      const dashOffset = (-offset).toFixed(1);
+      offset += rawLen;
+      return `
+        <circle
+          cx="88"
+          cy="88"
+          r="${radius}"
+          fill="none"
+          stroke="${getPlanChartColor(p.planId, idx)}"
+          stroke-width="17"
+          stroke-linecap="round"
+          stroke-dasharray="${dashArray}"
+          stroke-dashoffset="${dashOffset}"
+        />
+      `;
+    })
+    .join('');
+}
+
 function renderOverview() {
   const kpis = computeDashboardKpis(ui.data);
   const overdueList = ui.data.followUps
@@ -366,214 +482,453 @@ function renderOverview() {
   const todayList = ui.data.followUps
     .filter((f) => categorizeFollowUp(f) === 'today')
     .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
+  const pendingPaymentReq = ui.data.requests.find(
+    (r) => r.salesStatus === 'awaiting_payment' && !r.paymentVerified
+  );
   const unassignedList = ui.data.requests.filter(
     (r) => !r.assignedTo && r.salesStatus !== 'won' && r.salesStatus !== 'lost'
   );
   const recentRequests = ui.data.requests.slice(0, 5);
-  const maxStageCount = Math.max(1, ...kpis.pipelineCounts.map((s) => s.count));
+
+  // Hero Scope Calculation (mirrors Zelvo top-left segmented pills)
+  const openCount = ui.data.requests.filter((r) => r.salesStatus !== 'won' && r.salesStatus !== 'lost').length;
+  const scopeConfig = {
+    all: {
+      label: 'درخواست‌های فعال در قیف فروش',
+      value: openCount,
+      unit: 'پرونده باز',
+      sub: `${kpis.totalRequests} کل درخواست · ${kpis.activeSubscriptions} اشتراک فعال`,
+    },
+    new: {
+      label: 'درخواست‌های خرید جدید ثبت‌شده',
+      value: kpis.newRequests,
+      unit: 'درخواست جدید',
+      sub: `${kpis.unassignedRequests} مورد بدون کارشناس مسئول`,
+    },
+    awaiting: {
+      label: 'مشتریان در انتظار اولین تماس',
+      value: kpis.awaitingFirstContact,
+      unit: 'مشتری منتظر',
+      sub: `${kpis.todayFollowUps} تماس زمان‌بندی‌شده برای امروز`,
+    },
+  };
+  const activeScope = scopeConfig[ui.overviewScope] || scopeConfig.all;
+
+  // Plan Donut Chart Data
+  const planTotal = kpis.planDistribution.reduce((s, p) => s + p.requestCount, 0);
+  const topPlan = [...kpis.planDistribution].sort((a, b) => b.requestCount - a.requestCount)[0];
+  const topPlanPct = planTotal > 0 && topPlan ? Math.round((topPlan.requestCount / planTotal) * 100) : 0;
+
+  // Pipeline Horizontal Bars (top 4 non-zero or key stages for clean Zelvo proportions)
+  const pipelineSorted = [...kpis.pipelineCounts].sort((a, b) => b.count - a.count);
+  const displayStages = pipelineSorted.slice(0, 4);
+  const maxStageVal = Math.max(1, ...displayStages.map((s) => s.count));
+  const dominantStageId = displayStages[0]?.id;
+
+  // Urgent Top Peach Card: Pending Payment Confirmation OR Top Overdue Follow-up
+  const featuredOverdue = overdueList[0] || null;
+  const featuredOverdueCust = featuredOverdue
+    ? ui.data.customers.find((c) => c.id === featuredOverdue.customerId)
+    : null;
+
+  const secondaryRows = [
+    ...overdueList.slice(pendingPaymentReq ? 0 : 1, 3).map((fu) => {
+      const cust = ui.data.customers.find((c) => c.id === fu.customerId);
+      return {
+        title: cust?.centerName || 'مشتری',
+        subtitle: `پیگیری معوق · ${formatPersianDateTime(fu.scheduledAt)}`,
+        badge: 'معوق',
+        tone: 'danger',
+        customerId: fu.customerId,
+      };
+    }),
+    ...unassignedList.slice(0, 2).map((req) => ({
+      title: req.centerName,
+      subtitle: `${req.customerName} · پلن ${getPlanMeta(req.planId).label}`,
+      badge: 'بدون مسئول',
+      tone: 'warning',
+      customerId: req.customerId,
+    })),
+    ...todayList.slice(0, 2).map((fu) => {
+      const cust = ui.data.customers.find((c) => c.id === fu.customerId);
+      return {
+        title: cust?.centerName || 'مشتری',
+        subtitle: `تماس امروز · ${formatPersianDateTime(fu.scheduledAt)}`,
+        badge: 'امروز',
+        tone: 'accent',
+        customerId: fu.customerId,
+      };
+    }),
+  ].slice(0, 3);
 
   return `
-    ${
-      kpis.overdueFollowUps > 0
-        ? `
-        <div class="cc-alert-box">
-          <span>هشدار پیگیری: ${kpis.overdueFollowUps} تماس پیگیری از زمان مقرر عبور کرده است و نیاز به اقدام فوری دارد.</span>
-          <button type="button" class="cc-btn cc-btn-danger cc-btn-sm" data-go-section="followups" data-go-bucket="overdue">مشاهده پیگیری‌های معوق</button>
-        </div>`
-        : ''
-    }
-    ${
-      kpis.unassignedRequests > 0
-        ? `
-        <div class="cc-alert-box is-warning">
-          <span>${kpis.unassignedRequests} درخواست خرید جدید هنوز به هیچ کارشناس فروشی تخصیص داده نشده است.</span>
-          <button type="button" class="cc-btn cc-btn-sm" data-go-section="requests" data-go-assigned="unassigned">بررسی و تخصیص</button>
-        </div>`
-        : ''
-    }
+    <!-- ROW 1: ZELVO ASYMMETRIC HERO ROW -->
+    <section class="cc-bento-hero" aria-label="خلاصه کلیدی فروش و اولویت‌های امروز">
+      <!-- Right Card (Zelvo Active Balance Equivalent) -->
+      <article class="cc-card cc-hero-balance-card">
+        <div class="cc-hero-top">
+          <div class="cc-scope-pills" role="tablist" aria-label="بازه نمایش شاخص اصلی">
+            <button type="button" class="cc-scope-pill ${ui.overviewScope === 'all' ? 'is-active' : ''}" data-overview-scope="all">
+              <span class="cc-scope-dot"></span>
+              <span>همه فعال</span>
+            </button>
+            <button type="button" class="cc-scope-pill ${ui.overviewScope === 'new' ? 'is-active' : ''}" data-overview-scope="new">
+              <span class="cc-scope-dot is-forest"></span>
+              <span>جدید</span>
+            </button>
+            <button type="button" class="cc-scope-pill ${ui.overviewScope === 'awaiting' ? 'is-active' : ''}" data-overview-scope="awaiting">
+              <span class="cc-scope-dot is-warm"></span>
+              <span>در انتظار تماس</span>
+            </button>
+          </div>
 
-    <section class="cc-kpi-grid" aria-label="شاخص‌های کلیدی مرکز کنترل">
-      <button type="button" class="cc-kpi-cell" data-go-section="requests" data-go-status="new_request">
-        <span class="cc-kpi-label">درخواست‌های خرید جدید</span>
-        <span class="cc-kpi-val is-accent">${kpis.newRequests}</span>
-        <span class="cc-kpi-sub">در صف بررسی و اولین تماس</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="requests">
-        <span class="cc-kpi-label">در انتظار اولین تماس</span>
-        <span class="cc-kpi-val">${kpis.awaitingFirstContact}</span>
-        <span class="cc-kpi-sub">بدون سابقه تماس ثبت‌شده</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="followups" data-go-bucket="overdue">
-        <span class="cc-kpi-label">پیگیری‌های معوق</span>
-        <span class="cc-kpi-val ${kpis.overdueFollowUps > 0 ? 'is-danger' : ''}">${kpis.overdueFollowUps}</span>
-        <span class="cc-kpi-sub">نیازمند تماس فوری امروز</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="followups" data-go-bucket="today">
-        <span class="cc-kpi-label">تماس‌های زمان‌بندی‌شده امروز</span>
-        <span class="cc-kpi-val is-warning">${kpis.todayFollowUps}</span>
-        <span class="cc-kpi-sub">برنامه پیگیری شیفت جاری</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="subscriptions">
-        <span class="cc-kpi-label">اشتراک‌های فعال</span>
-        <span class="cc-kpi-val is-success">${kpis.activeSubscriptions}</span>
-        <span class="cc-kpi-sub">پرداخت تاییدشده و فعال</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="subscriptions">
-        <span class="cc-kpi-label">اشتراک در آستانه انقضا</span>
-        <span class="cc-kpi-val is-warning">${kpis.expiringSubscriptions}</span>
-        <span class="cc-kpi-sub">نیازمند تماس تمدید</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="support">
-        <span class="cc-kpi-label">تیکت‌های باز پشتیبانی</span>
-        <span class="cc-kpi-val ${kpis.escalatedTickets > 0 ? 'is-danger' : ''}">${kpis.openTickets}</span>
-        <span class="cc-kpi-sub">${kpis.escalatedTickets} مورد ارجاع تخصصی</span>
-      </button>
-      <button type="button" class="cc-kpi-cell" data-go-section="analytics">
-        <span class="cc-kpi-label">اشتراک‌های تکمیل‌شده ماه</span>
-        <span class="cc-kpi-val is-success">${kpis.monthlyWonCount}</span>
-        <span class="cc-kpi-sub">داده نمونه · پرداخت تاییدشده</span>
-      </button>
+          <div class="cc-hero-code">
+            <span>شناسه پنل فروش</span>
+            <strong class="cc-mono cc-ltr">GD-CTRL-${String(kpis.totalRequests).padStart(4, '0')}</strong>
+          </div>
+        </div>
+
+        <div class="cc-hero-metric-block">
+          <span class="cc-hero-metric-label">${esc(activeScope.label)}</span>
+          <div class="cc-hero-metric-row">
+            <span class="cc-hero-number cc-tabular">${activeScope.value}</span>
+            <span class="cc-hero-unit">${esc(activeScope.unit)}</span>
+            <span class="cc-hero-subchip">${esc(activeScope.sub)}</span>
+          </div>
+        </div>
+
+        <div class="cc-hero-actions">
+          <div class="cc-hero-btn-group">
+            ${
+              can('manage_requests')
+                ? `<button type="button" class="cc-btn cc-btn-primary" data-action="open-new-request">+ ثبت درخواست خرید جدید</button>`
+                : `<button type="button" class="cc-btn cc-btn-primary" data-go-section="requests">مشاهده درخواست‌های خرید</button>`
+            }
+            <button type="button" class="cc-btn cc-btn-outline" data-go-section="requests" data-go-view="pipeline">
+              باز کردن قیف فروش
+            </button>
+          </div>
+
+          <button type="button" class="cc-circle-btn is-lime" data-go-section="followups" aria-label="رفتن به تماس‌ها و پیگیری‌ها" title="تماس‌ها و پیگیری‌ها">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 14 14 6M8 6h6v6"/>
+            </svg>
+          </button>
+        </div>
+      </article>
+
+      <!-- Left Card (Zelvo Priority Bright Lime Card) -->
+      <article class="cc-priority-card">
+        <svg class="cc-priority-star" viewBox="0 0 200 200" fill="currentColor" aria-hidden="true">
+          <path d="M100 0C106 58 142 94 200 100C142 106 106 142 100 200C94 142 58 106 0 100C58 94 94 58 100 0Z"/>
+        </svg>
+
+        <div class="cc-priority-top">
+          <span class="cc-priority-badge">
+            <span class="cc-priority-badge-dot" aria-hidden="true">✦</span>
+            <span>اولویت روزانه</span>
+          </span>
+          <button type="button" class="cc-circle-btn is-sm is-translucent" data-go-section="followups" aria-label="مدیریت پیگیری‌ها">
+            <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/></svg>
+          </button>
+        </div>
+
+        <div class="cc-priority-mid">
+          <div class="cc-priority-label">تماس‌ها و پیگیری‌های فوری تیم</div>
+          <div class="cc-priority-figure-row">
+            <span class="cc-priority-number cc-tabular">${kpis.overdueFollowUps + kpis.todayFollowUps}</span>
+            <span class="cc-priority-pill">
+              ${
+                kpis.overdueFollowUps > 0
+                  ? `${kpis.overdueFollowUps} پیگیری معوق`
+                  : `${kpis.todayFollowUps} تماس امروز`
+              }
+            </span>
+          </div>
+        </div>
+
+        <div class="cc-priority-tiles">
+          <button type="button" class="cc-priority-tile" data-go-section="followups" data-go-bucket="overdue">
+            <span>پیگیری‌های معوق</span>
+            <strong class="cc-tabular">${kpis.overdueFollowUps} مورد</strong>
+          </button>
+          <button type="button" class="cc-priority-tile" data-go-section="requests" data-go-assigned="unassigned">
+            <span>درخواست بدون مسئول</span>
+            <strong class="cc-tabular">${kpis.unassignedRequests} مورد</strong>
+          </button>
+        </div>
+      </article>
     </section>
 
-    <div class="cc-grid-2">
-      <!-- Urgent Daily Queue -->
-      <section class="cc-panel">
-        <div class="cc-panel-head">
-          <div>
-            <h3>اولویت‌های فوری امروز</h3>
-            <p>پیگیری‌های معوق، تماس‌های امروز و درخواست‌های بدون مسئول</p>
+    <!-- ROW 2: ZELVO 3-COLUMN ANALYTICS & ACTION BENTO -->
+    <section class="cc-bento-mid" aria-label="تحلیل پلن‌ها، قیف فروش و اقدامات فوری">
+      <!-- Card A: Plan Distribution Donut (Zelvo Spending Card) -->
+      <article class="cc-card cc-card-pad">
+        <div class="cc-bento-head">
+          <div class="cc-bento-title-wrap">
+            <span class="cc-bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5V10l4.5 3"/></svg>
+            </span>
+            <h3 class="cc-bento-title">توزیع پلن‌های اشتراک</h3>
           </div>
-          <button type="button" class="cc-btn cc-btn-sm" data-go-section="followups">همه پیگیری‌ها</button>
+          <button type="button" class="cc-bento-pill" data-go-section="subscriptions">همه پلن‌ها</button>
         </div>
-        <div>
-          ${
-            overdueList.length === 0 && todayList.length === 0 && unassignedList.length === 0
-              ? `<div class="cc-empty-state"><strong>صف کارهای فوری امروز پاک است</strong><span>هیچ پیگیری معوق یا درخواست بدون مسئولی ثبت نشده است.</span></div>`
-              : [
-                  ...overdueList.map((fu) => renderQuickAttentionRow(fu, 'overdue')),
-                  ...unassignedList.map((req) => `
-                    <div class="cc-list-row">
-                      <div class="cc-list-main">
-                        <strong>${esc(req.centerName)}</strong>
-                        <div class="cc-meta-line">
-                          <span>${esc(req.customerName)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>پلن ${esc(getPlanMeta(req.planId).label)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span class="cc-status is-warning">بدون کارشناس مسئول</span>
-                        </div>
-                      </div>
-                      <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">باز کردن پرونده</button>
-                    </div>
-                  `),
-                  ...todayList.slice(0, 3).map((fu) => renderQuickAttentionRow(fu, 'today')),
-                ].join('')
-          }
-        </div>
-      </section>
 
-      <!-- Sales Pipeline Snapshot -->
-      <section class="cc-panel">
-        <div class="cc-panel-head">
-          <div>
-            <h3>نمای کلی قیف فروش</h3>
-            <p>توزیع فرصت‌های خرید در ۸ مرحله فروش</p>
+        <div class="cc-donut-wrap">
+          <svg class="cc-donut-svg" viewBox="0 0 176 176" aria-hidden="true">
+            ${buildDonutSegmentsSvg(kpis.planDistribution)}
+          </svg>
+          <div class="cc-donut-center">
+            <strong class="cc-tabular">${planTotal}</strong>
+            <span>درخواست ثبت‌شده</span>
           </div>
-          <button type="button" class="cc-btn cc-btn-sm" data-go-section="requests" data-go-view="pipeline">باز کردن کانبان</button>
         </div>
-        <div class="cc-bar-list">
-          ${kpis.pipelineCounts
+
+        <div class="cc-insight-pill">
+          <span aria-hidden="true">✦</span>
+          <span>بیشترین تقاضا: پلن ${esc(topPlan?.label || '—')}</span>
+          <strong class="cc-tabular">${topPlanPct}٪</strong>
+        </div>
+
+        <div class="cc-donut-legend">
+          ${kpis.planDistribution
+            .map(
+              (p, i) => `
+              <div class="cc-legend-item">
+                <span class="cc-legend-label">
+                  <span class="cc-legend-dot" style="background:${getPlanChartColor(p.planId, i)}"></span>
+                  <span>پلن ${esc(p.label)}</span>
+                </span>
+                <strong class="cc-tabular">${p.requestCount}</strong>
+              </div>`
+            )
+            .join('')}
+        </div>
+      </article>
+
+      <!-- Card B: Sales Pipeline Bars (Zelvo Earning Card) -->
+      <article class="cc-card cc-card-pad">
+        <div class="cc-bento-head">
+          <div class="cc-bento-title-wrap">
+            <span class="cc-bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15V9M8.5 15V5M13 15V8M16.5 15V3.5"/></svg>
+            </span>
+            <h3 class="cc-bento-title">قیف فروش</h3>
+          </div>
+          <button type="button" class="cc-bento-pill" data-go-section="requests" data-go-view="pipeline">نمای کانبان</button>
+        </div>
+
+        <div class="cc-progress-hero">
+          <strong class="cc-tabular">${kpis.totalRequests} فرصت فروش</strong>
+          <span><span class="is-positive cc-tabular">${kpis.monthlyWonCount} خرید موفق</span> · ${kpis.activeSubscriptions} اشتراک فعال تاییدشده</span>
+        </div>
+
+        <div class="cc-zbars">
+          ${displayStages
             .map((stage) => {
-              const pct = Math.round((stage.count / maxStageCount) * 100);
+              const sharePct = kpis.totalRequests > 0 ? Math.round((stage.count / kpis.totalRequests) * 100) : 0;
+              const barPct = Math.max(12, Math.round((stage.count / maxStageVal) * 100));
+              const isDom = stage.id === dominantStageId && stage.count > 0;
               return `
-                <div class="cc-bar-row">
-                  <div class="cc-bar-head">
+                <div class="cc-zbar-row">
+                  <div class="cc-zbar-head">
                     <span>${esc(stage.label)}</span>
                     <strong class="cc-tabular">${stage.count} مورد</strong>
                   </div>
-                  <div class="cc-bar-track">
-                    <div class="cc-bar-fill is-${esc(stage.tone)}" style="width: ${pct}%"></div>
+                  <div class="cc-zbar-track">
+                    <div class="cc-zbar-fill ${isDom ? 'is-dominant' : ''}" style="width:${barPct}%">
+                      ${isDom ? `<span class="cc-zbar-capsule cc-tabular">${sharePct}٪</span>` : ''}
+                    </div>
                   </div>
                 </div>
               `;
             })
             .join('')}
         </div>
-      </section>
-    </div>
+      </article>
 
-    <!-- Recent Purchase Requests -->
-    <section class="cc-panel">
-      <div class="cc-panel-head">
-        <div>
-          <h3>آخرین درخواست‌های خرید و مشاوره</h3>
-          <p>دسترسی سریع به پرونده مشتری و ثبت اولین نتیجه تماس</p>
+      <!-- Card C: Urgent Queue & Payment Confirmation (Zelvo Transactions Card) -->
+      <article class="cc-card cc-card-pad">
+        <div class="cc-bento-head">
+          <div class="cc-bento-title-wrap">
+            <span class="cc-bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4.5 5.5h11M4.5 10h11M4.5 14.5h7"/></svg>
+            </span>
+            <h3 class="cc-bento-title">صف اقدامات فوری</h3>
+          </div>
+          <button type="button" class="cc-circle-btn is-sm" data-go-section="followups" aria-label="مشاهده همه پیگیری‌ها">
+            <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/></svg>
+          </button>
         </div>
-        <button type="button" class="cc-btn cc-btn-sm" data-go-section="requests">مدیریت همه درخواست‌ها</button>
-      </div>
-      <div class="cc-table-wrap">
-        <table class="cc-table">
-          <thead>
-            <tr>
-              <th>مشتری و گیم‌نت</th>
-              <th>شماره تماس</th>
-              <th>پلن درخواستی</th>
-              <th>وضعیت فروش</th>
-              <th>مسئول</th>
-              <th>پیگیری بعدی</th>
-              <th>عملیات</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${recentRequests
-              .map((req) => {
-                const st = getSalesStatusMeta(req.salesStatus);
-                return `
-                  <tr>
-                    <td>
-                      <span class="cc-cell-title">${esc(req.centerName)}</span>
-                      <span class="cc-cell-sub">${esc(req.customerName)} · ${esc(req.id)}</span>
-                    </td>
-                    <td class="cc-mono cc-ltr">${esc(req.phone)}</td>
-                    <td>${esc(getPlanMeta(req.planId).label)}</td>
-                    <td><span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span></td>
-                    <td>${esc(getStaffName(req.assignedTo))}</td>
-                    <td class="cc-tabular">${esc(formatPersianDateTime(req.nextFollowUpAt, 'ندارد'))}</td>
-                    <td>
-                      <div class="cc-row-actions">
-                        <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">پرونده CRM</button>
-                        <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(req.customerId)}" data-open-call="1">ثبت تماس</button>
+
+        ${
+          pendingPaymentReq
+            ? `
+            <div class="cc-peach-action">
+              <div class="cc-peach-main">
+                <span class="cc-peach-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 14 15 6M9 6h6v6"/></svg>
+                </span>
+                <div class="cc-peach-copy">
+                  <strong>${esc(pendingPaymentReq.centerName)}</strong>
+                  <span>تایید پرداخت پلن ${esc(getPlanMeta(pendingPaymentReq.planId).label)}</span>
+                </div>
+              </div>
+              <div class="cc-peach-btns">
+                ${
+                  can('verify_payment')
+                    ? `<button type="button" class="cc-action-check" data-verify-payment="${esc(pendingPaymentReq.id)}" title="تایید رسمی پرداخت" aria-label="تایید رسمی پرداخت">✓</button>`
+                    : ''
+                }
+                <button type="button" class="cc-action-open" data-open-customer="${esc(pendingPaymentReq.customerId)}" title="باز کردن پرونده" aria-label="باز کردن پرونده">↗</button>
+              </div>
+            </div>`
+            : featuredOverdue
+              ? `
+              <div class="cc-peach-action">
+                <div class="cc-peach-main">
+                  <span class="cc-peach-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 6v4.5l3 1.5"/><circle cx="10" cy="10" r="6.5"/></svg>
+                  </span>
+                  <div class="cc-peach-copy">
+                    <strong>${esc(featuredOverdueCust?.centerName || 'مشتری')}</strong>
+                    <span>پیگیری معوق · ${esc(formatPersianDateTime(featuredOverdue.scheduledAt))}</span>
+                  </div>
+                </div>
+                <div class="cc-peach-btns">
+                  <button type="button" class="cc-action-check" data-complete-fu="${esc(featuredOverdue.id)}" title="تکمیل پیگیری" aria-label="تکمیل پیگیری">✓</button>
+                  <button type="button" class="cc-action-open" data-open-customer="${esc(featuredOverdue.customerId)}" data-open-call="1" title="ثبت تماس" aria-label="ثبت تماس">↗</button>
+                </div>
+              </div>`
+              : ''
+        }
+
+        <div class="cc-activity-list">
+          ${
+            secondaryRows.length === 0
+              ? `<div class="cc-empty-state" style="padding:20px 8px;"><strong>همه پیگیری‌های فوری رسیدگی شده‌اند</strong><span>صف اقدامات امروز پاک است.</span></div>`
+              : secondaryRows
+                  .map(
+                    (row) => `
+                    <div class="cc-activity-row">
+                      <div class="cc-activity-left">
+                        <span class="cc-bento-icon" aria-hidden="true">
+                          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="7" r="3"/><path d="M4.5 16c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2"/></svg>
+                        </span>
+                        <div class="cc-activity-copy">
+                          <strong>${esc(row.title)}</strong>
+                          <span>${esc(row.subtitle)}</span>
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                `;
-              })
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  `;
-}
-
-function renderQuickAttentionRow(fu, bucket) {
-  const cust = ui.data.customers.find((c) => c.id === fu.customerId);
-  return `
-    <div class="cc-list-row">
-      <div class="cc-list-main">
-        <strong>${esc(cust?.centerName || 'مشتری')} — ${esc(cust?.name || '')}</strong>
-        <div class="cc-meta-line">
-          <span class="cc-status is-${bucket === 'overdue' ? 'danger' : 'warning'}">${bucket === 'overdue' ? 'معوق' : 'امروز'}</span>
-          <span class="cc-tabular">${esc(formatPersianDateTime(fu.scheduledAt))}</span>
-          <span aria-hidden="true">·</span>
-          <span>${esc(getStaffName(fu.assignedTo))}</span>
+                      <button type="button" class="cc-status is-${esc(row.tone)}" style="border:0; cursor:pointer;" data-open-customer="${esc(row.customerId)}">
+                        ${esc(row.badge)}
+                      </button>
+                    </div>`
+                  )
+                  .join('')
+          }
         </div>
-      </div>
-      <div class="cc-row-actions">
-        <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(fu.customerId)}" data-open-call="1">ثبت تماس</button>
-        <button type="button" class="cc-btn cc-btn-xs" data-complete-fu="${esc(fu.id)}">انجام شد</button>
-      </div>
-    </div>
+      </article>
+    </section>
+
+    <!-- ROW 3: RECENT PURCHASE REQUESTS + TEAM & OPERATIONS SUMMARY -->
+    <section class="cc-bento-lower" aria-label="آخرین درخواست‌های خرید و وضعیت تیم">
+      <article class="cc-panel">
+        <div class="cc-panel-head">
+          <div class="cc-bento-title-wrap">
+            <span class="cc-bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M3.5 8.5h13"/></svg>
+            </span>
+            <div>
+              <h3>آخرین درخواست‌های خرید و مشاوره</h3>
+              <p>دسترسی سریع به پرونده مشتری و ثبت اولین نتیجه تماس</p>
+            </div>
+          </div>
+          <button type="button" class="cc-btn cc-btn-xs" data-go-section="requests">مشاهده همه</button>
+        </div>
+
+        <div class="cc-table-wrap">
+          <table class="cc-table" style="min-width: 620px;">
+            <thead>
+              <tr>
+                <th>مشتری و گیم‌نت</th>
+                <th>پلن</th>
+                <th>وضعیت فروش</th>
+                <th>مسئول</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${recentRequests
+                .map((req) => {
+                  const st = getSalesStatusMeta(req.salesStatus);
+                  return `
+                    <tr>
+                      <td>
+                        <span class="cc-cell-title">${esc(req.centerName)}</span>
+                        <span class="cc-cell-sub">${esc(req.customerName)} · <span class="cc-mono cc-ltr">${esc(req.phone)}</span></span>
+                      </td>
+                      <td>${esc(getPlanMeta(req.planId).label)}</td>
+                      <td><span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span></td>
+                      <td>${esc(getStaffName(req.assignedTo))}</td>
+                      <td>
+                        <div class="cc-row-actions">
+                          <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">پرونده</button>
+                          <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(req.customerId)}" data-open-call="1">تماس</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="cc-card cc-card-pad">
+        <div class="cc-bento-head">
+          <div class="cc-bento-title-wrap">
+            <span class="cc-bento-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10.5 16 4l-3.5 12-2.8-4.2L4 10.5Z"/></svg>
+            </span>
+            <h3 class="cc-bento-title">تیم فروش و وضعیت اشتراک‌ها</h3>
+          </div>
+          <button type="button" class="cc-bento-pill" data-go-section="analytics">گزارش‌ها</button>
+        </div>
+
+        <div class="cc-team-chips">
+          ${ui.data.team
+            .slice(0, 4)
+            .map((m) => {
+              const owned = ui.data.requests.filter((r) => r.assignedTo === m.id && r.salesStatus !== 'won' && r.salesStatus !== 'lost').length;
+              return `
+                <div class="cc-team-chip">
+                  <span class="cc-team-avatar">${esc(initials(m.name))}</span>
+                  <div class="cc-team-chip-meta">
+                    <strong>${esc(m.name)}</strong>
+                    <span>${esc(getRoleMeta(m.role).label)} · ${owned} باز</span>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+
+        <div class="cc-mini-kpi-pair">
+          <button type="button" class="cc-mini-kpi-btn" data-go-section="subscriptions">
+            <span>اشتراک فعال / انقضا</span>
+            <strong class="cc-tabular">${kpis.activeSubscriptions} <small>/ ${kpis.expiringSubscriptions} تمدید</small></strong>
+            <small>مدیریت پلن‌ها و پرداخت</small>
+          </button>
+          <button type="button" class="cc-mini-kpi-btn" data-go-section="support">
+            <span>تیکت‌های باز پشتیبانی</span>
+            <strong class="cc-tabular">${kpis.openTickets} <small>/ ${kpis.escalatedTickets} فوری</small></strong>
+            <small>پاسخ‌گویی پس از فروش</small>
+          </button>
+        </div>
+      </article>
+    </section>
   `;
 }
 
@@ -2416,12 +2771,30 @@ async function handleSalesStatusChange(reqId, targetStatus) {
 // Global Click Delegation
 document.addEventListener('click', async (e) => {
   const target = e.target.closest('button, a');
-  if (!target) {
-    if (!e.target.closest('.cc-search-wrap')) dom.searchDropdown.hidden = true;
+  if (!e.target.closest('#ccProfileMenuWrap')) {
+    setProfileMenuOpen(false);
+  }
+  if (!target) return;
+
+  if (target.dataset.themeToggle) {
+    toggleTheme();
     return;
   }
-
+  if (target.dataset.logoutTrigger) {
+    performLogout();
+    return;
+  }
+  if (target.dataset.overviewScope) {
+    ui.overviewScope = target.dataset.overviewScope;
+    renderAll();
+    return;
+  }
+  if (target.dataset.switchStaff) {
+    await switchActiveStaff(target.dataset.switchStaff);
+    return;
+  }
   if (target.dataset.navSection) {
+    closeSpotlight();
     navigateTo(target.dataset.navSection);
     return;
   }
@@ -2566,14 +2939,12 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (target.dataset.searchJumpCust) {
-    dom.searchDropdown.hidden = true;
-    dom.globalSearch.value = '';
+    closeSpotlight();
     navigateTo('customers', { customerId: target.dataset.searchJumpCust });
     return;
   }
   if (target.dataset.searchJumpTicket) {
-    dom.searchDropdown.hidden = true;
-    dom.globalSearch.value = '';
+    closeSpotlight();
     navigateTo('support', { ticketId: target.dataset.searchJumpTicket });
     return;
   }
@@ -2924,32 +3295,23 @@ document.addEventListener('submit', async (e) => {
   }
 });
 
-// Topbar Controls
-dom.openSidebarBtn?.addEventListener('click', () => setSidebarOpen(true));
-dom.closeSidebarBtn?.addEventListener('click', () => setSidebarOpen(false));
-dom.sidebarBackdrop?.addEventListener('click', () => setSidebarOpen(false));
-dom.quickNewRequestBtn?.addEventListener('click', () => openNewRequestModal());
-dom.modalCloseBtn?.addEventListener('click', closeModal);
-dom.modalBackdrop?.addEventListener('click', (e) => {
-  if (e.target === dom.modalBackdrop) closeModal();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !dom.modalBackdrop.hidden) closeModal();
-});
-
-dom.themeToggle?.addEventListener('click', () => {
+/* ==========================================================================
+   THEME TOGGLE, PROFILE SWITCHER, SPOTLIGHT SEARCH & LOGOUT
+   ========================================================================== */
+function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', next);
   try {
     localStorage.setItem(THEME_KEY, next);
   } catch {}
-});
+}
 
-dom.staffSelect?.addEventListener('change', async () => {
+async function switchActiveStaff(staffId) {
+  setProfileMenuOpen(false);
   try {
     const res = await api('/api/control-center/auth/switch-staff', {
       method: 'POST',
-      body: { staffId: dom.staffSelect.value },
+      body: { staffId },
     });
     ui.data = res.state;
     renderAll();
@@ -2957,9 +3319,11 @@ dom.staffSelect?.addEventListener('change', async () => {
   } catch (err) {
     showToast(err.message, 'danger');
   }
-});
+}
 
-dom.logoutBtn?.addEventListener('click', async () => {
+async function performLogout() {
+  setProfileMenuOpen(false);
+  setSidebarOpen(false);
   try {
     await api('/api/control-center/auth/logout', { method: 'POST' });
   } catch {}
@@ -2968,44 +3332,155 @@ dom.logoutBtn?.addEventListener('click', async () => {
   showAuthGate();
   initAuthGate();
   showToast('خروج امن انجام شد.');
-});
+}
 
-// Global Instant Search Dropdown
-dom.globalSearch?.addEventListener('input', () => {
-  if (!ui.data) return;
-  const q = dom.globalSearch.value.trim().toLowerCase();
-  if (q.length < 2) {
-    dom.searchDropdown.hidden = true;
+function renderSpotlightResults() {
+  if (!ui.data || !dom.spotlightResults) return;
+  const q = ui.spotlightQuery.trim().toLowerCase();
+
+  const custMatches = ui.data.customers
+    .filter((c) => !q || [c.name, c.centerName, c.phone, c.city, c.email].filter(Boolean).join(' ').toLowerCase().includes(q))
+    .slice(0, 4);
+
+  const ticketMatches = q
+    ? ui.data.tickets
+        .filter((t) => [t.id, t.subject, t.centerName].filter(Boolean).join(' ').toLowerCase().includes(q))
+        .slice(0, 3)
+    : [];
+
+  const pageMatches = NAVIGATION_SECTIONS.filter(
+    (s) => !q || `${s.label} ${s.subtitle}`.toLowerCase().includes(q)
+  ).slice(0, 5);
+
+  const groups = [];
+
+  if (custMatches.length > 0) {
+    groups.push(`
+      <div>
+        <div class="cc-spotlight-group-label">مشتریان و گیم‌نت‌ها</div>
+        ${custMatches
+          .map(
+            (c) => `
+            <button type="button" class="cc-spotlight-item" data-search-jump-cust="${esc(c.id)}">
+              <span class="cc-spotlight-item-main">
+                <span class="cc-spotlight-avatar">${esc(initials(c.centerName || c.name))}</span>
+                <span class="cc-spotlight-item-copy">
+                  <strong>${esc(c.centerName)}</strong>
+                  <span>${esc(c.name)} · <span class="cc-mono cc-ltr">${esc(c.phone)}</span></span>
+                </span>
+              </span>
+              <span class="cc-spotlight-arrow" aria-hidden="true">←</span>
+            </button>`
+          )
+          .join('')}
+      </div>
+    `);
+  }
+
+  if (ticketMatches.length > 0) {
+    groups.push(`
+      <div>
+        <div class="cc-spotlight-group-label">تیکت‌های پشتیبانی</div>
+        ${ticketMatches
+          .map(
+            (t) => `
+            <button type="button" class="cc-spotlight-item" data-search-jump-ticket="${esc(t.id)}">
+              <span class="cc-spotlight-item-main">
+                <span class="cc-spotlight-avatar is-page">${navIconSvg('support')}</span>
+                <span class="cc-spotlight-item-copy">
+                  <strong>${esc(t.subject)}</strong>
+                  <span>${esc(t.id)} · ${esc(t.centerName)}</span>
+                </span>
+              </span>
+              <span class="cc-spotlight-arrow" aria-hidden="true">←</span>
+            </button>`
+          )
+          .join('')}
+      </div>
+    `);
+  }
+
+  if (pageMatches.length > 0) {
+    groups.push(`
+      <div>
+        <div class="cc-spotlight-group-label">رفتن به بخش</div>
+        ${pageMatches
+          .map(
+            (s) => `
+            <button type="button" class="cc-spotlight-item" data-nav-section="${esc(s.id)}">
+              <span class="cc-spotlight-item-main">
+                <span class="cc-spotlight-avatar is-page">${navIconSvg(s.id)}</span>
+                <span class="cc-spotlight-item-copy">
+                  <strong>${esc(s.label)}</strong>
+                  <span>${esc(s.subtitle)}</span>
+                </span>
+              </span>
+              <span class="cc-spotlight-arrow" aria-hidden="true">←</span>
+            </button>`
+          )
+          .join('')}
+      </div>
+    `);
+  }
+
+  dom.spotlightResults.innerHTML =
+    groups.length > 0
+      ? groups.join('')
+      : `<div class="cc-empty-state" style="padding:28px 12px;"><strong>نتیجه‌ای یافت نشد</strong><span>عبارت دیگری برای مشتری، شماره تماس یا بخش وارد کنید.</span></div>`;
+}
+
+function openSpotlight() {
+  if (!ui.data || !dom.spotlightBackdrop) return;
+  ui.spotlightQuery = '';
+  if (dom.spotlightInput) dom.spotlightInput.value = '';
+  renderSpotlightResults();
+  dom.spotlightBackdrop.hidden = false;
+  dom.spotlightInput?.focus();
+}
+
+function closeSpotlight() {
+  if (!dom.spotlightBackdrop) return;
+  dom.spotlightBackdrop.hidden = true;
+}
+
+// Topbar & Modal Controls
+dom.openSidebarBtn?.addEventListener('click', () => setSidebarOpen(true));
+dom.closeSidebarBtn?.addEventListener('click', () => setSidebarOpen(false));
+dom.sidebarBackdrop?.addEventListener('click', () => setSidebarOpen(false));
+dom.profileMenuBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setProfileMenuOpen(dom.profilePopover.hidden);
+});
+dom.quickNewRequestBtn?.addEventListener('click', () => openNewRequestModal());
+dom.openSpotlightBtn?.addEventListener('click', openSpotlight);
+dom.spotlightCloseBtn?.addEventListener('click', closeSpotlight);
+dom.spotlightBackdrop?.addEventListener('click', (e) => {
+  if (e.target === dom.spotlightBackdrop) closeSpotlight();
+});
+dom.spotlightInput?.addEventListener('input', () => {
+  ui.spotlightQuery = dom.spotlightInput.value;
+  renderSpotlightResults();
+});
+dom.modalCloseBtn?.addEventListener('click', closeModal);
+dom.modalBackdrop?.addEventListener('click', (e) => {
+  if (e.target === dom.modalBackdrop) closeModal();
+});
+dom.logoutBtn?.addEventListener('click', performLogout);
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    if (!dom.appShell.hidden) {
+      e.preventDefault();
+      if (dom.spotlightBackdrop.hidden) openSpotlight();
+      else closeSpotlight();
+    }
     return;
   }
-  const custMatches = ui.data.customers
-    .filter((c) => [c.name, c.centerName, c.phone, c.city].filter(Boolean).join(' ').toLowerCase().includes(q))
-    .slice(0, 5);
-  const ticketMatches = ui.data.tickets
-    .filter((t) => [t.id, t.subject, t.centerName].filter(Boolean).join(' ').toLowerCase().includes(q))
-    .slice(0, 3);
-
-  if (custMatches.length === 0 && ticketMatches.length === 0) {
-    dom.searchDropdown.innerHTML = `<div class="cc-cell-sub" style="padding:10px;">نتیجه‌ای یافت نشد</div>`;
-  } else {
-    dom.searchDropdown.innerHTML = [
-      ...custMatches.map(
-        (c) => `
-          <button type="button" class="cc-search-item" data-search-jump-cust="${esc(c.id)}">
-            <strong>${esc(c.centerName)}</strong>
-            <span>مشتری: ${esc(c.name)} · ${esc(c.phone)}</span>
-          </button>`
-      ),
-      ...ticketMatches.map(
-        (t) => `
-          <button type="button" class="cc-search-item" data-search-jump-ticket="${esc(t.id)}">
-            <strong>${esc(t.subject)}</strong>
-            <span>تیکت ${esc(t.id)} · ${esc(t.centerName)}</span>
-          </button>`
-      ),
-    ].join('');
+  if (e.key === 'Escape') {
+    if (!dom.spotlightBackdrop.hidden) closeSpotlight();
+    else if (!dom.modalBackdrop.hidden) closeModal();
+    else if (!dom.profilePopover.hidden) setProfileMenuOpen(false);
   }
-  dom.searchDropdown.hidden = false;
 });
 
 // Boot
