@@ -33,12 +33,21 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
 } from './control-center-logic.mjs?v=20261130-1';
+import {
+  runThemeRippleTransition,
+  syncElasticPill,
+  animateNumberElement,
+  runZelvoSectionChoreography,
+} from './control-center-motion.mjs?v=20261202-3';
 
 const THEME_KEY = 'mg_theme_v1';
 
 // In-memory session token ONLY (never stored in localStorage or sessionStorage)
 let authToken = null;
 let authMode = 'login';
+let lastRenderedViewKey = '';
+let modalCloseTimer = null;
+let spotlightCloseTimer = null;
 
 const ui = {
   section: 'overview',
@@ -151,7 +160,10 @@ function showToast(message, tone = 'success') {
   el.className = `cc-toast is-${tone}`;
   el.textContent = message;
   dom.toastHost.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  setTimeout(() => {
+    el.classList.add('is-leaving');
+    setTimeout(() => el.remove(), 230);
+  }, 3200);
 }
 
 async function api(path, options = {}) {
@@ -182,6 +194,11 @@ async function api(path, options = {}) {
    MODAL HELPERS
    ========================================================================== */
 function openModal(title, subtitle, bodyHtml) {
+  if (modalCloseTimer) {
+    clearTimeout(modalCloseTimer);
+    modalCloseTimer = null;
+  }
+  dom.modalBackdrop.classList.remove('is-closing');
   dom.modalTitle.textContent = title;
   dom.modalSubtitle.textContent = subtitle || '';
   dom.modalBody.innerHTML = bodyHtml;
@@ -191,8 +208,15 @@ function openModal(title, subtitle, bodyHtml) {
 }
 
 function closeModal() {
-  dom.modalBackdrop.hidden = true;
-  dom.modalBody.innerHTML = '';
+  if (!dom.modalBackdrop || dom.modalBackdrop.hidden) return;
+  if (modalCloseTimer) clearTimeout(modalCloseTimer);
+  dom.modalBackdrop.classList.add('is-closing');
+  modalCloseTimer = setTimeout(() => {
+    dom.modalBackdrop.hidden = true;
+    dom.modalBackdrop.classList.remove('is-closing');
+    dom.modalBody.innerHTML = '';
+    modalCloseTimer = null;
+  }, 180);
 }
 
 /* ==========================================================================
@@ -348,21 +372,36 @@ function renderChrome() {
     support: { count: kpis.openTickets, alert: kpis.escalatedTickets > 0 },
   };
 
-  // Horizontal Zelvo Top Pill Navigation
-  dom.navList.innerHTML = NAVIGATION_SECTIONS.map((sec) => {
-    const active = ui.section === sec.id;
-    const badge = navBadges[sec.id];
-    const badgeHtml =
-      badge && badge.count > 0
-        ? `<span class="cc-nav-pill-badge ${badge.alert ? 'is-alert' : ''}">${badge.count}</span>`
-        : '';
-    return `
-      <button type="button" class="cc-topnav-item ${active ? 'is-active' : ''}" data-nav-section="${esc(sec.id)}" title="${esc(sec.label)}">
-        <span>${esc(COMPACT_NAV_LABELS[sec.id] || sec.label)}</span>
-        ${badgeHtml}
-      </button>
-    `;
-  }).join('');
+  // Persistent Horizontal Zelvo Top Pill Navigation (preserves DOM so elastic pill glides smoothly)
+  const navBuilt = dom.navList.querySelectorAll('.cc-topnav-item').length === NAVIGATION_SECTIONS.length;
+  if (!navBuilt) {
+    dom.navList.innerHTML = NAVIGATION_SECTIONS.map((sec) => {
+      return `
+        <button type="button" class="cc-topnav-item" data-nav-section="${esc(sec.id)}" title="${esc(sec.label)}">
+          <span>${esc(COMPACT_NAV_LABELS[sec.id] || sec.label)}</span>
+          <span class="cc-nav-pill-badge" hidden></span>
+        </button>
+      `;
+    }).join('');
+  }
+  dom.navList.classList.add('has-elastic-pill');
+  dom.navList.querySelectorAll('.cc-topnav-item').forEach((btn) => {
+    const id = btn.dataset.navSection;
+    const isActive = ui.section === id;
+    btn.classList.toggle('is-active', isActive);
+    const badgeEl = btn.querySelector('.cc-nav-pill-badge');
+    const badge = navBadges[id];
+    if (badgeEl) {
+      if (badge && badge.count > 0) {
+        badgeEl.textContent = String(badge.count);
+        badgeEl.classList.toggle('is-alert', Boolean(badge.alert));
+        badgeEl.hidden = false;
+      } else {
+        badgeEl.hidden = true;
+      }
+    }
+  });
+  requestAnimationFrame(() => syncElasticPill(dom.navList, '.cc-topnav-item.is-active', { immediate: !navBuilt }));
 
   // Mobile Drawer Navigation
   if (dom.mobileNavList) {
@@ -455,19 +494,27 @@ function buildDonutSegmentsSvg(planDist) {
       const rawLen = (p.requestCount / total) * circumference;
       const segLen = Math.max(6, rawLen - gap);
       const dashArray = `${segLen.toFixed(1)} ${(circumference - segLen).toFixed(1)}`;
-      const dashOffset = (-offset).toFixed(1);
+      const endOffset = -offset;
+      const startOffset = endOffset + segLen + 26;
+      const pct = Math.round((p.requestCount / total) * 100);
       offset += rawLen;
       return `
         <circle
+          class="cc-donut-seg"
+          data-donut-plan="${esc(p.id)}"
+          data-plan-label="پلن ${esc(p.label)}"
+          data-plan-count="${p.requestCount}"
+          data-plan-pct="${pct}"
           cx="88"
           cy="88"
           r="${radius}"
           fill="none"
-          stroke="${getPlanChartColor(p.planId, idx)}"
+          stroke="${getPlanChartColor(p.id, idx)}"
           stroke-width="17"
           stroke-linecap="round"
           stroke-dasharray="${dashArray}"
-          stroke-dashoffset="${dashOffset}"
+          stroke-dashoffset="${endOffset.toFixed(1)}"
+          style="--cc-seg-start:${startOffset.toFixed(1)}; --cc-seg-end:${endOffset.toFixed(1)};"
         />
       `;
     })
@@ -589,11 +636,11 @@ function renderOverview() {
         </div>
 
         <div class="cc-hero-metric-block">
-          <span class="cc-hero-metric-label">${esc(activeScope.label)}</span>
+          <span class="cc-hero-metric-label" id="ccHeroMetricLabel">${esc(activeScope.label)}</span>
           <div class="cc-hero-metric-row">
-            <span class="cc-hero-number cc-tabular">${activeScope.value}</span>
-            <span class="cc-hero-unit">${esc(activeScope.unit)}</span>
-            <span class="cc-hero-subchip">${esc(activeScope.sub)}</span>
+            <span class="cc-hero-number cc-tabular" id="ccHeroMetricNumber" data-count-to="${activeScope.value}">${activeScope.value}</span>
+            <span class="cc-hero-unit" id="ccHeroMetricUnit">${esc(activeScope.unit)}</span>
+            <span class="cc-hero-subchip" id="ccHeroMetricSub">${esc(activeScope.sub)}</span>
           </div>
         </div>
 
@@ -636,7 +683,7 @@ function renderOverview() {
         <div class="cc-priority-mid">
           <div class="cc-priority-label">تماس‌ها و پیگیری‌های فوری تیم</div>
           <div class="cc-priority-figure-row">
-            <span class="cc-priority-number cc-tabular">${kpis.overdueFollowUps + kpis.todayFollowUps}</span>
+            <span class="cc-priority-number cc-tabular" data-count-to="${kpis.overdueFollowUps + kpis.todayFollowUps}">${kpis.overdueFollowUps + kpis.todayFollowUps}</span>
             <span class="cc-priority-pill">
               ${
                 kpis.overdueFollowUps > 0
@@ -663,7 +710,7 @@ function renderOverview() {
     <!-- ROW 2: ZELVO 3-COLUMN ANALYTICS & ACTION BENTO -->
     <section class="cc-bento-mid" aria-label="تحلیل پلن‌ها، قیف فروش و اقدامات فوری">
       <!-- Card A: Plan Distribution Donut (Zelvo Spending Card) -->
-      <article class="cc-card cc-card-pad">
+      <article class="cc-card cc-card-pad cc-donut-card" data-donut-total="${planTotal}">
         <div class="cc-bento-head">
           <div class="cc-bento-title-wrap">
             <span class="cc-bento-icon" aria-hidden="true">
@@ -679,8 +726,8 @@ function renderOverview() {
             ${buildDonutSegmentsSvg(kpis.planDistribution)}
           </svg>
           <div class="cc-donut-center">
-            <strong class="cc-tabular">${planTotal}</strong>
-            <span>درخواست ثبت‌شده</span>
+            <strong class="cc-tabular" data-donut-center-val data-count-to="${planTotal}">${planTotal}</strong>
+            <span data-donut-center-label>درخواست ثبت‌شده</span>
           </div>
         </div>
 
@@ -692,16 +739,17 @@ function renderOverview() {
 
         <div class="cc-donut-legend">
           ${kpis.planDistribution
-            .map(
-              (p, i) => `
-              <div class="cc-legend-item">
+            .map((p, i) => {
+              const pct = planTotal > 0 ? Math.round((p.requestCount / planTotal) * 100) : 0;
+              return `
+              <div class="cc-legend-item" data-donut-plan="${esc(p.id)}" data-plan-label="پلن ${esc(p.label)}" data-plan-count="${p.requestCount}" data-plan-pct="${pct}">
                 <span class="cc-legend-label">
-                  <span class="cc-legend-dot" style="background:${getPlanChartColor(p.planId, i)}"></span>
+                  <span class="cc-legend-dot" style="background:${getPlanChartColor(p.id, i)}"></span>
                   <span>پلن ${esc(p.label)}</span>
                 </span>
                 <strong class="cc-tabular">${p.requestCount}</strong>
-              </div>`
-            )
+              </div>`;
+            })
             .join('')}
         </div>
       </article>
@@ -2670,9 +2718,95 @@ function openNewTicketModal(defaultCustomerId = '') {
 /* ==========================================================================
    MASTER RENDER & EVENT DELEGATION
    ========================================================================== */
+function bindDonutInteractions() {
+  const card = dom.mainContent.querySelector('.cc-donut-card');
+  if (!card) return;
+  const centerVal = card.querySelector('[data-donut-center-val]');
+  const centerLabel = card.querySelector('[data-donut-center-label]');
+  const totalCount = card.dataset.donutTotal || '0';
+
+  const setFocus = (planId, label, count, pct) => {
+    card.setAttribute('data-hover-plan', planId);
+    card.querySelectorAll('[data-donut-plan]').forEach((node) => {
+      node.classList.toggle('is-focused', node.dataset.donutPlan === planId);
+    });
+    if (centerVal) centerVal.textContent = String(count);
+    if (centerLabel) centerLabel.textContent = `${label} · ${pct}٪`;
+  };
+
+  const clearFocus = () => {
+    card.removeAttribute('data-hover-plan');
+    card.querySelectorAll('[data-donut-plan].is-focused').forEach((n) => n.classList.remove('is-focused'));
+    if (centerVal) centerVal.textContent = totalCount;
+    if (centerLabel) centerLabel.textContent = 'درخواست ثبت‌شده';
+  };
+
+  card.querySelectorAll('[data-donut-plan]').forEach((el) => {
+    el.addEventListener('mouseenter', () => {
+      setFocus(el.dataset.donutPlan, el.dataset.planLabel, el.dataset.planCount, el.dataset.planPct);
+    });
+    el.addEventListener('mouseleave', clearFocus);
+  });
+}
+
+function updateOverviewScopeSmooth(nextScope) {
+  if (!ui.data || ui.overviewScope === nextScope) return;
+  ui.overviewScope = nextScope;
+  const scopeWrap = dom.mainContent.querySelector('.cc-scope-pills');
+  const numEl = document.getElementById('ccHeroMetricNumber');
+  const labelEl = document.getElementById('ccHeroMetricLabel');
+  const unitEl = document.getElementById('ccHeroMetricUnit');
+  const subEl = document.getElementById('ccHeroMetricSub');
+
+  if (!scopeWrap || !numEl) {
+    renderAll();
+    return;
+  }
+
+  const kpis = computeDashboardKpis(ui.data);
+  const openCount = ui.data.requests.filter((r) => r.salesStatus !== 'won' && r.salesStatus !== 'lost').length;
+  const scopeConfig = {
+    all: {
+      label: 'درخواست‌های فعال در قیف فروش',
+      value: openCount,
+      unit: 'پرونده باز',
+      sub: `${kpis.totalRequests} کل درخواست · ${kpis.activeSubscriptions} اشتراک فعال`,
+    },
+    new: {
+      label: 'درخواست‌های خرید جدید ثبت‌شده',
+      value: kpis.newRequests,
+      unit: 'درخواست جدید',
+      sub: `${kpis.unassignedRequests} مورد بدون کارشناس مسئول`,
+    },
+    awaiting: {
+      label: 'مشتریان در انتظار اولین تماس',
+      value: kpis.awaitingFirstContact,
+      unit: 'مشتری منتظر',
+      sub: `${kpis.todayFollowUps} تماس زمان‌بندی‌شده برای امروز`,
+    },
+  };
+  const next = scopeConfig[nextScope] || scopeConfig.all;
+  const prevVal = Number.parseInt(numEl.textContent || '0', 10) || 0;
+
+  scopeWrap.classList.add('has-elastic-pill');
+  scopeWrap.querySelectorAll('.cc-scope-pill').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.overviewScope === nextScope);
+  });
+  syncElasticPill(scopeWrap, '.cc-scope-pill.is-active');
+
+  if (labelEl) labelEl.textContent = next.label;
+  if (unitEl) unitEl.textContent = next.unit;
+  if (subEl) subEl.textContent = next.sub;
+  animateNumberElement(numEl, prevVal, next.value, 420);
+}
+
 function renderAll() {
   if (!ui.data) return;
   renderChrome();
+
+  const viewKey = `${ui.section}:${ui.selectedCustomerId || ''}:${ui.requestsView}`;
+  const shouldChoreograph = viewKey !== lastRenderedViewKey;
+  lastRenderedViewKey = viewKey;
 
   let html = '';
   if (ui.section === 'overview') html = renderOverview();
@@ -2686,6 +2820,18 @@ function renderAll() {
 
   dom.mainContent.innerHTML = html;
   bindDragAndDrop();
+  bindDonutInteractions();
+
+  // Position Hero Scope elastic pill immediately on render
+  const scopeWrap = dom.mainContent.querySelector('.cc-scope-pills');
+  if (scopeWrap) {
+    scopeWrap.classList.add('has-elastic-pill');
+    requestAnimationFrame(() => syncElasticPill(scopeWrap, '.cc-scope-pill.is-active', { immediate: true }));
+  }
+
+  if (shouldChoreograph) {
+    runZelvoSectionChoreography(dom.mainContent, { animateNumbers: ui.section === 'overview' });
+  }
 }
 
 function bindDragAndDrop() {
@@ -2777,7 +2923,7 @@ document.addEventListener('click', async (e) => {
   if (!target) return;
 
   if (target.dataset.themeToggle) {
-    toggleTheme();
+    toggleTheme(target);
     return;
   }
   if (target.dataset.logoutTrigger) {
@@ -2785,8 +2931,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (target.dataset.overviewScope) {
-    ui.overviewScope = target.dataset.overviewScope;
-    renderAll();
+    updateOverviewScopeSmooth(target.dataset.overviewScope);
     return;
   }
   if (target.dataset.switchStaff) {
@@ -3298,12 +3443,14 @@ document.addEventListener('submit', async (e) => {
 /* ==========================================================================
    THEME TOGGLE, PROFILE SWITCHER, SPOTLIGHT SEARCH & LOGOUT
    ========================================================================== */
-function toggleTheme() {
+function toggleTheme(triggerEl) {
   const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {}
+  runThemeRippleTransition(triggerEl, () => {
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+  });
 }
 
 async function switchActiveStaff(staffId) {
@@ -3431,6 +3578,11 @@ function renderSpotlightResults() {
 
 function openSpotlight() {
   if (!ui.data || !dom.spotlightBackdrop) return;
+  if (spotlightCloseTimer) {
+    clearTimeout(spotlightCloseTimer);
+    spotlightCloseTimer = null;
+  }
+  dom.spotlightBackdrop.classList.remove('is-closing');
   ui.spotlightQuery = '';
   if (dom.spotlightInput) dom.spotlightInput.value = '';
   renderSpotlightResults();
@@ -3439,9 +3591,23 @@ function openSpotlight() {
 }
 
 function closeSpotlight() {
-  if (!dom.spotlightBackdrop) return;
-  dom.spotlightBackdrop.hidden = true;
+  if (!dom.spotlightBackdrop || dom.spotlightBackdrop.hidden) return;
+  if (spotlightCloseTimer) clearTimeout(spotlightCloseTimer);
+  dom.spotlightBackdrop.classList.add('is-closing');
+  spotlightCloseTimer = setTimeout(() => {
+    dom.spotlightBackdrop.hidden = true;
+    dom.spotlightBackdrop.classList.remove('is-closing');
+    spotlightCloseTimer = null;
+  }, 180);
 }
+
+window.addEventListener('resize', () => {
+  if (!dom.appShell.hidden) {
+    syncElasticPill(dom.navList, '.cc-topnav-item.is-active', { immediate: true });
+    const scopeWrap = dom.mainContent.querySelector('.cc-scope-pills');
+    if (scopeWrap) syncElasticPill(scopeWrap, '.cc-scope-pill.is-active', { immediate: true });
+  }
+});
 
 // Topbar & Modal Controls
 dom.openSidebarBtn?.addEventListener('click', () => setSidebarOpen(true));

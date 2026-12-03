@@ -6,68 +6,75 @@
 :root,
 html[data-theme="light"] {
   color-scheme: light;
-  --cc-canvas: #eef0ed;
-  --cc-surface: #ffffff;
-  --cc-surface-soft: #f5f7f4;
-  --cc-surface-hover: #f1f4ef;
-  --cc-surface-raised: #ffffff;
-  --cc-border: rgba(20, 34, 18, 0.08);
-  --cc-border-strong: rgba(20, 34, 18, 0.16);
+  --cc-canvas: #e5ede4;
+  --cc-surface: rgba(255, 255, 255, 0.62);
+  --cc-surface-soft: rgba(255, 255, 255, 0.46);
+  --cc-surface-hover: rgba(255, 255, 255, 0.78);
+  --cc-surface-raised: rgba(255, 255, 255, 0.82);
+  --cc-glass-topbar: rgba(255, 255, 255, 0.54);
+  --cc-glass-border: rgba(255, 255, 255, 0.76);
+  --cc-glass-border-outer: rgba(20, 42, 18, 0.08);
+  --cc-glass-specular: rgba(255, 255, 255, 0.92);
+  --cc-glass-bottom-edge: rgba(18, 38, 16, 0.05);
+  --cc-glass-blur: blur(20px) saturate(165%);
+  --cc-glass-blur-strong: blur(26px) saturate(175%);
+  --cc-border: rgba(20, 38, 18, 0.1);
+  --cc-border-strong: rgba(20, 38, 18, 0.18);
 
-  --cc-ink: #121811;
-  --cc-ink-secondary: #535d52;
-  --cc-ink-muted: #7d877b;
+  --cc-ink: #111910;
+  --cc-ink-secondary: #435042;
+  --cc-ink-muted: #697668;
 
   /* Zelvo Signature Lime & Forest Botanical Palette */
   --cc-lime: #a9e86a;
   --cc-lime-hover: #9be057;
-  --cc-lime-ink: #15370e;
+  --cc-lime-ink: #14350d;
   --cc-forest: #1b4b13;
   --cc-forest-hover: #143b0e;
   --cc-forest-ink: #ffffff;
-  --cc-sage-soft: rgba(169, 232, 106, 0.22);
+  --cc-sage-soft: rgba(169, 232, 106, 0.28);
 
-  /* Priority Lime Hero Card */
-  --cc-priority-bg: linear-gradient(142deg, #b8f17c 0%, #98dc58 100%);
-  --cc-priority-border: rgba(27, 75, 19, 0.12);
-  --cc-priority-ink: #10250c;
-  --cc-priority-sub: #22471a;
-  --cc-priority-badge-bg: #1b4b13;
-  --cc-priority-badge-ink: #cbf79d;
-  --cc-priority-tile-bg: rgba(255, 255, 255, 0.44);
-  --cc-priority-tile-hover: rgba(255, 255, 255, 0.62);
-  --cc-priority-star: rgba(255, 255, 255, 0.28);
+  /* Priority Lime Hero Card (Frosted Lime Botanical Glass) */
+  --cc-priority-bg: linear-gradient(142deg, rgba(184, 244, 122, 0.76) 0%, rgba(148, 222, 84, 0.68) 100%);
+  --cc-priority-border: rgba(255, 255, 255, 0.62);
+  --cc-priority-ink: #0f240b;
+  --cc-priority-sub: #1e4317;
+  --cc-priority-badge-bg: rgba(27, 75, 19, 0.92);
+  --cc-priority-badge-ink: #d2fbab;
+  --cc-priority-tile-bg: rgba(255, 255, 255, 0.42);
+  --cc-priority-tile-hover: rgba(255, 255, 255, 0.64);
+  --cc-priority-star: rgba(255, 255, 255, 0.34);
 
-  /* Urgent Action Highlight Card (Zelvo Peach Confirmation Card) */
-  --cc-peach-bg: #fff5ef;
-  --cc-peach-border: #f4d3c1;
+  /* Urgent Action Highlight Card (Frosted Peach Glass) */
+  --cc-peach-bg: rgba(255, 241, 232, 0.72);
+  --cc-peach-border: rgba(244, 202, 178, 0.78);
   --cc-peach-accent: #c44a1c;
 
   /* Semantic Status Colors */
-  --cc-success: #1a7a2e;
-  --cc-success-bg: rgba(26, 122, 46, 0.11);
-  --cc-warning: #b85c0b;
-  --cc-warning-bg: rgba(217, 119, 6, 0.12);
-  --cc-danger: #c83333;
-  --cc-danger-bg: rgba(200, 51, 51, 0.11);
-  --cc-info: #1d6487;
-  --cc-info-bg: rgba(29, 100, 135, 0.11);
-  --cc-neutral: #586357;
-  --cc-neutral-bg: rgba(88, 99, 87, 0.1);
+  --cc-success: #167329;
+  --cc-success-bg: rgba(26, 122, 46, 0.14);
+  --cc-warning: #ad5608;
+  --cc-warning-bg: rgba(217, 119, 6, 0.15);
+  --cc-danger: #c42f2f;
+  --cc-danger-bg: rgba(200, 51, 51, 0.14);
+  --cc-info: #195e80;
+  --cc-info-bg: rgba(29, 100, 135, 0.14);
+  --cc-neutral: #4d5a4c;
+  --cc-neutral-bg: rgba(88, 99, 87, 0.13);
 
   /* Chart Palette */
   --cc-chart-1: #1a4d12;
   --cc-chart-2: #a5e665;
   --cc-chart-3: #6c9d45;
-  --cc-chart-4: #a7b0a4;
-  --cc-bar-track: #edf0eb;
-  --cc-bar-muted: #c7cdc5;
+  --cc-chart-4: #9ea99b;
+  --cc-bar-track: rgba(22, 40, 20, 0.08);
+  --cc-bar-muted: rgba(112, 130, 108, 0.48);
 
-  /* Shadows & Radii */
-  --cc-shadow-sm: 0 2px 10px rgba(17, 29, 15, 0.04);
-  --cc-shadow-md: 0 14px 36px rgba(17, 29, 15, 0.08);
-  --cc-shadow-lg: 0 24px 64px rgba(14, 24, 12, 0.16);
-  --cc-backdrop: rgba(16, 24, 15, 0.42);
+  /* Glass Shadows & Radii */
+  --cc-shadow-sm: 0 8px 28px rgba(17, 34, 15, 0.06), inset 0 1px 0 var(--cc-glass-specular), inset 0 -1px 0 var(--cc-glass-bottom-edge);
+  --cc-shadow-md: 0 16px 42px rgba(17, 34, 15, 0.1), inset 0 1px 0 var(--cc-glass-specular), inset 0 -1px 0 var(--cc-glass-bottom-edge);
+  --cc-shadow-lg: 0 26px 68px rgba(14, 28, 12, 0.16), inset 0 1px 0 var(--cc-glass-specular);
+  --cc-backdrop: rgba(16, 26, 15, 0.34);
   --cc-radius-card: 24px;
   --cc-radius-md: 16px;
   --cc-radius-sm: 12px;
@@ -76,17 +83,24 @@ html[data-theme="light"] {
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --cc-canvas: #0b0e0b;
-  --cc-surface: #141914;
-  --cc-surface-soft: #1b221b;
-  --cc-surface-hover: #212a21;
-  --cc-surface-raised: #1a211a;
-  --cc-border: rgba(235, 248, 232, 0.08);
-  --cc-border-strong: rgba(235, 248, 232, 0.16);
+  --cc-canvas: #070b08;
+  --cc-surface: rgba(18, 26, 20, 0.56);
+  --cc-surface-soft: rgba(255, 255, 255, 0.06);
+  --cc-surface-hover: rgba(255, 255, 255, 0.105);
+  --cc-surface-raised: rgba(17, 25, 19, 0.78);
+  --cc-glass-topbar: rgba(16, 24, 18, 0.52);
+  --cc-glass-border: rgba(218, 248, 210, 0.14);
+  --cc-glass-border-outer: rgba(218, 248, 210, 0.1);
+  --cc-glass-specular: rgba(228, 255, 222, 0.15);
+  --cc-glass-bottom-edge: rgba(0, 0, 0, 0.34);
+  --cc-glass-blur: blur(20px) saturate(165%);
+  --cc-glass-blur-strong: blur(26px) saturate(175%);
+  --cc-border: rgba(225, 248, 220, 0.12);
+  --cc-border-strong: rgba(225, 248, 220, 0.22);
 
-  --cc-ink: #f1f6ef;
-  --cc-ink-secondary: #a2b09f;
-  --cc-ink-muted: #728070;
+  --cc-ink: #f2f7f0;
+  --cc-ink-secondary: #aec0ab;
+  --cc-ink-muted: #7f917d;
 
   /* Dark Mode Zelvo Lime & Forest Parity (WCAG AAA Contrast) */
   --cc-lime: #a9e86a;
@@ -95,49 +109,49 @@ html[data-theme="dark"] {
   --cc-forest: #a9e86a;
   --cc-forest-hover: #baf281;
   --cc-forest-ink: #10260a;
-  --cc-sage-soft: rgba(169, 232, 106, 0.15);
+  --cc-sage-soft: rgba(169, 232, 106, 0.18);
 
-  /* Priority Lime Hero Card (Deep Botanical Emerald-Moss Night Variant) */
-  --cc-priority-bg: linear-gradient(142deg, #213d18 0%, #142710 100%);
-  --cc-priority-border: rgba(169, 232, 106, 0.26);
-  --cc-priority-ink: #f2f9ee;
-  --cc-priority-sub: #b9d7b0;
+  /* Priority Lime Hero Card (Smoked Botanical Emerald Glass) */
+  --cc-priority-bg: linear-gradient(142deg, rgba(38, 78, 28, 0.62) 0%, rgba(18, 40, 15, 0.68) 100%);
+  --cc-priority-border: rgba(169, 232, 106, 0.3);
+  --cc-priority-ink: #f3faf0;
+  --cc-priority-sub: #c2e0ba;
   --cc-priority-badge-bg: #a9e86a;
   --cc-priority-badge-ink: #10260a;
-  --cc-priority-tile-bg: rgba(255, 255, 255, 0.06);
-  --cc-priority-tile-hover: rgba(255, 255, 255, 0.11);
-  --cc-priority-star: rgba(169, 232, 106, 0.11);
+  --cc-priority-tile-bg: rgba(255, 255, 255, 0.08);
+  --cc-priority-tile-hover: rgba(255, 255, 255, 0.14);
+  --cc-priority-star: rgba(169, 232, 106, 0.14);
 
-  /* Urgent Action Highlight Card (Warm Ember Night Variant) */
-  --cc-peach-bg: rgba(224, 106, 59, 0.12);
-  --cc-peach-border: rgba(234, 128, 82, 0.3);
-  --cc-peach-accent: #ff9c73;
+  /* Urgent Action Highlight Card (Smoked Ember Glass) */
+  --cc-peach-bg: rgba(224, 106, 59, 0.16);
+  --cc-peach-border: rgba(242, 140, 96, 0.34);
+  --cc-peach-accent: #ffa47d;
 
   /* Semantic Status Colors */
-  --cc-success: #6ce384;
-  --cc-success-bg: rgba(108, 227, 132, 0.14);
-  --cc-warning: #f7b955;
-  --cc-warning-bg: rgba(247, 185, 85, 0.14);
-  --cc-danger: #ff7a7a;
-  --cc-danger-bg: rgba(255, 122, 122, 0.15);
-  --cc-info: #6ec8f5;
-  --cc-info-bg: rgba(110, 200, 245, 0.14);
-  --cc-neutral: #9caaa0;
-  --cc-neutral-bg: rgba(156, 170, 160, 0.14);
+  --cc-success: #70e888;
+  --cc-success-bg: rgba(108, 227, 132, 0.16);
+  --cc-warning: #f9be5c;
+  --cc-warning-bg: rgba(247, 185, 85, 0.16);
+  --cc-danger: #ff8282;
+  --cc-danger-bg: rgba(255, 122, 122, 0.17);
+  --cc-info: #78cef8;
+  --cc-info-bg: rgba(110, 200, 245, 0.16);
+  --cc-neutral: #a6b6aa;
+  --cc-neutral-bg: rgba(156, 170, 160, 0.16);
 
   /* Chart Palette */
   --cc-chart-1: #a9e86a;
   --cc-chart-2: #579c36;
   --cc-chart-3: #83c963;
-  --cc-chart-4: #4d594b;
-  --cc-bar-track: #202820;
-  --cc-bar-muted: #3f4b3e;
+  --cc-chart-4: #566454;
+  --cc-bar-track: rgba(255, 255, 255, 0.08);
+  --cc-bar-muted: rgba(180, 204, 176, 0.32);
 
-  /* Shadows */
-  --cc-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.25);
-  --cc-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.42);
-  --cc-shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.65);
-  --cc-backdrop: rgba(4, 7, 4, 0.72);
+  /* Smoked Glass Shadows */
+  --cc-shadow-sm: 0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 var(--cc-glass-specular), inset 0 -1px 0 var(--cc-glass-bottom-edge);
+  --cc-shadow-md: 0 18px 46px rgba(0, 0, 0, 0.46), inset 0 1px 0 var(--cc-glass-specular), inset 0 -1px 0 var(--cc-glass-bottom-edge);
+  --cc-shadow-lg: 0 28px 76px rgba(0, 0, 0, 0.66), inset 0 1px 0 var(--cc-glass-specular);
+  --cc-backdrop: rgba(3, 6, 4, 0.64);
 }
 
 /* ==========================================================================
@@ -161,6 +175,55 @@ body {
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+/* Ambient Atmospheric Glass Backdrop (Day & Night) */
+body.cc-body {
+  position: relative;
+  isolation: isolate;
+}
+
+body.cc-body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(68vw 56vh at 86% 8%, rgba(169, 232, 106, 0.42), transparent 62%),
+    radial-gradient(54vw 50vh at 10% 14%, rgba(124, 214, 198, 0.30), transparent 60%),
+    radial-gradient(60vw 52vh at 56% 96%, rgba(126, 208, 134, 0.26), transparent 64%),
+    radial-gradient(46vw 42vh at 8% 86%, rgba(255, 206, 170, 0.30), transparent 60%),
+    linear-gradient(155deg, #edf4ec 0%, #e1ebe1 48%, #dce7e2 100%);
+}
+
+html[data-theme="dark"] body.cc-body::before {
+  background:
+    radial-gradient(66vw 54vh at 86% 10%, rgba(154, 232, 88, 0.19), transparent 60%),
+    radial-gradient(56vw 50vh at 10% 16%, rgba(36, 152, 120, 0.22), transparent 60%),
+    radial-gradient(58vw 50vh at 60% 94%, rgba(56, 138, 66, 0.18), transparent 62%),
+    radial-gradient(46vw 44vh at 12% 88%, rgba(58, 122, 168, 0.16), transparent 60%),
+    linear-gradient(155deg, #060b07 0%, #09110c 52%, #070d0e 100%);
+}
+
+/* Subtle Frosted Specular Glass Sheen Texture */
+body.cc-body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.14) 72%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 1px 1px, rgba(24, 48, 22, 0.045) 1px, transparent 0);
+  background-size: 100% 100%, 28px 28px;
+}
+
+html[data-theme="dark"] body.cc-body::after {
+  background:
+    linear-gradient(125deg, rgba(190, 248, 168, 0.055) 0%, rgba(255, 255, 255, 0) 40%, rgba(120, 212, 188, 0.04) 74%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 1px 1px, rgba(215, 248, 208, 0.045) 1px, transparent 0);
+  background-size: 100% 100%, 28px 28px;
 }
 
 [hidden] {
@@ -215,17 +278,11 @@ html[data-theme="dark"] .cc-icon-moon { display: none; }
   justify-content: center;
   padding: 28px 20px;
   position: relative;
-  background:
-    radial-gradient(640px 420px at 85% 12%, rgba(169, 232, 106, 0.22), transparent 62%),
-    radial-gradient(520px 380px at 12% 88%, rgba(27, 75, 19, 0.08), transparent 60%),
-    var(--cc-canvas);
+  background: transparent;
 }
 
 html[data-theme="dark"] .cc-auth-gate {
-  background:
-    radial-gradient(640px 420px at 85% 12%, rgba(169, 232, 106, 0.11), transparent 62%),
-    radial-gradient(520px 380px at 12% 88%, rgba(65, 128, 45, 0.12), transparent 60%),
-    var(--cc-canvas);
+  background: transparent;
 }
 
 .cc-auth-topbar {
@@ -2488,12 +2545,13 @@ html[data-theme="dark"] .cc-zbar-capsule {
   position: fixed;
   inset: 0;
   background: var(--cc-backdrop);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 10vh 18px 24px;
   z-index: 95;
+  will-change: opacity;
 }
 
 .cc-spotlight-card {
@@ -2870,3 +2928,574 @@ html[data-theme="dark"] .cc-zbar-capsule {
     padding: 24px 20px;
   }
 }
+
+/* ==========================================================================
+   ZELVO MOTION SYSTEM — CHOREOGRAPHY, ELASTIC PILLS, SPRINGS & RIPPLE THEME
+   ========================================================================== */
+
+/* 1. Circular View-Transition Theme Wipe (Exact Zelvo Day <-> Night Ripple) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-group(root) {
+  animation: none;
+}
+
+/* 2. Elastic Liquid-Stretch Sliding Pill Indicator (Nav & Scope Pills) */
+.cc-topnav,
+.cc-scope-pills {
+  position: relative;
+}
+
+.cc-topnav > .cc-elastic-pill {
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-lime);
+  box-shadow: 0 6px 18px rgba(169, 232, 106, 0.3);
+  pointer-events: none;
+  will-change: left, right;
+}
+
+.cc-topnav-item {
+  position: relative;
+  z-index: 1;
+  transition: color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-topnav.has-elastic-pill .cc-topnav-item.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cc-topnav-item:active {
+  transform: scale(0.96);
+}
+
+.cc-scope-pills > .cc-elastic-pill {
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--cc-radius-pill);
+  background: var(--cc-surface);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  will-change: left, right;
+}
+
+.cc-scope-pill {
+  position: relative;
+  z-index: 1;
+  transition: color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-scope-pills.has-elastic-pill .cc-scope-pill.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 3. Keyframes (Direct Zelvo Easing Curves) */
+@keyframes cc-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cc-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cc-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cc-capsule-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.76);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+@keyframes cc-seg-draw {
+  from {
+    stroke-dashoffset: var(--cc-seg-start, 428);
+  }
+  to {
+    stroke-dashoffset: var(--cc-seg-end, 0);
+  }
+}
+
+@keyframes cc-flash {
+  0% {
+    color: var(--cc-forest);
+  }
+  100% {
+    color: inherit;
+  }
+}
+
+@keyframes cc-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.7);
+    opacity: 0.55;
+  }
+}
+
+@keyframes cc-star-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(-4px, 5px, 0) rotate(5deg) scale(1.03);
+  }
+}
+
+@keyframes cc-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cc-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cc-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cc-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+}
+
+/* 4. Choreographed Section & Card Entrances */
+.cc-enter-card {
+  transform-origin: 50% 0%;
+  animation: cc-card-enter 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--cc-enter-delay, 0ms);
+}
+
+.cc-enter-row {
+  animation: cc-row-enter 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--cc-row-delay, 0ms);
+}
+
+.cc-auth-card {
+  animation: cc-dialog-in 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 5. Zelvo Horizontal Progress Bars & Percentage Capsule */
+.cc-zbar-fill,
+.cc-bar-fill {
+  transform-origin: 100% 50%;
+}
+
+.cc-animate-bar {
+  animation: cc-bar-grow 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--cc-bar-delay, 160ms);
+}
+
+.cc-animate-bar .cc-zbar-capsule {
+  animation: cc-capsule-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--cc-bar-delay, 160ms) + 320ms);
+}
+
+/* 6. Zelvo Interactive Donut Chart (Draw-In + Linked Hover Focus) */
+.cc-donut-seg {
+  cursor: pointer;
+  transition: opacity 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              stroke-width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-donut-seg.cc-animate-seg {
+  animation: cc-seg-draw 0.92s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--cc-seg-delay, 140ms);
+}
+
+.cc-donut-card[data-hover-plan] .cc-donut-seg {
+  opacity: 0.28;
+}
+
+.cc-donut-card[data-hover-plan] .cc-donut-seg.is-focused {
+  opacity: 1;
+  stroke-width: 21;
+}
+
+.cc-legend-item {
+  padding: 5px 8px;
+  margin: -5px -8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: opacity 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-legend-item:hover {
+  background: var(--cc-surface-soft);
+}
+
+.cc-donut-card[data-hover-plan] .cc-legend-item {
+  opacity: 0.42;
+}
+
+.cc-donut-card[data-hover-plan] .cc-legend-item.is-focused {
+  opacity: 1;
+  background: var(--cc-surface-soft);
+}
+
+.cc-donut-center strong,
+.cc-donut-center span {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.22s ease;
+}
+
+.cc-num-flash {
+  animation: cc-flash 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 7. Zelvo Card Hover Polish, Priority Star Ambient Motion & Live Pulse Dots */
+.cc-card,
+.cc-panel {
+  transition: box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s ease;
+}
+
+.cc-card:hover {
+  box-shadow: var(--cc-shadow-md);
+}
+
+.cc-priority-star {
+  animation: cc-star-float 9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.cc-bell-dot::after,
+.cc-demo-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: cc-breathe 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.cc-bell-dot {
+  color: #e14232;
+}
+
+.cc-demo-dot {
+  position: relative;
+  color: var(--cc-lime);
+}
+
+/* Tactile Press & Micro-Interactions */
+.cc-btn:active:not(:disabled),
+.cc-circle-btn:active,
+.cc-bell-pill:active,
+.cc-priority-tile:active,
+.cc-mini-kpi-btn:active,
+.cc-action-check:active,
+.cc-action-open:active {
+  transform: scale(0.96);
+}
+
+.cc-circle-btn.is-lime svg {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-circle-btn.is-lime:hover svg {
+  transform: translate(2px, -2px);
+}
+
+.cc-peach-action {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-peach-action:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(196, 74, 28, 0.08);
+}
+
+.cc-activity-row {
+  border-radius: 14px;
+  padding-inline: 8px;
+  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-activity-row:hover {
+  background: var(--cc-surface-soft);
+}
+
+.cc-team-chip {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.22s ease,
+              background-color 0.22s ease;
+}
+
+.cc-team-chip:hover {
+  transform: translateY(-2px);
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+}
+
+.cc-spotlight-arrow {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+
+.cc-spotlight-item:hover .cc-spotlight-arrow,
+.cc-spotlight-item.is-selected .cc-spotlight-arrow {
+  transform: translateX(-4px);
+  color: var(--cc-forest);
+}
+
+.cc-theme-btn svg {
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cc-theme-btn:hover svg {
+  transform: rotate(-16deg) scale(1.08);
+}
+
+.cc-zbar-row {
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: 12px;
+  transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-zbar-row:hover {
+  background: var(--cc-surface-soft);
+}
+
+.cc-zbar-row:hover .cc-zbar-fill:not(.is-dominant) {
+  filter: brightness(0.92);
+}
+
+html[data-theme="dark"] .cc-zbar-row:hover .cc-zbar-fill:not(.is-dominant) {
+  filter: brightness(1.18);
+}
+
+.cc-priority-tile {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.22s ease,
+              box-shadow 0.24s ease;
+}
+
+.cc-priority-tile:hover {
+  transform: translateY(-2px);
+}
+
+/* Pause background infinite ambient loops while modal/spotlight backdrop blur is visible */
+body:has(.cc-spotlight-backdrop:not([hidden]), .cc-modal-backdrop:not([hidden])) .cc-priority-star,
+body:has(.cc-spotlight-backdrop:not([hidden]), .cc-modal-backdrop:not([hidden])) .cc-bell-dot::after,
+body:has(.cc-spotlight-backdrop:not([hidden]), .cc-modal-backdrop:not([hidden])) .cc-demo-dot::after {
+  animation-play-state: paused;
+}
+
+/* 8. Modals, Spotlight, Popover & Toast Springs */
+.cc-spotlight-backdrop:not([hidden]),
+.cc-modal-backdrop:not([hidden]) {
+  animation: cc-backdrop-in 0.22s ease both;
+}
+
+.cc-spotlight-backdrop:not([hidden]) .cc-spotlight-card,
+.cc-modal-backdrop:not([hidden]) .cc-modal {
+  animation: cc-dialog-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cc-spotlight-backdrop.is-closing,
+.cc-modal-backdrop.is-closing {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.cc-spotlight-backdrop.is-closing .cc-spotlight-card,
+.cc-modal-backdrop.is-closing .cc-modal {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-profile-popover:not([hidden]) {
+  transform-origin: top right;
+  animation: cc-popover-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cc-toast {
+  animation: cc-toast-in 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.cc-toast.is-leaving {
+  animation: cc-toast-out 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 9. Respect Reduced Motion Accessibility Preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   FROSTED GLASSMORPHISM LAYER (DAY & NIGHT)
+   ========================================================================== */
+.cc-topbar {
+  background: var(--cc-glass-topbar);
+  -webkit-backdrop-filter: var(--cc-glass-blur);
+  backdrop-filter: var(--cc-glass-blur);
+  border: 1px solid var(--cc-glass-border);
+  border-radius: 26px;
+  padding: 8px 14px;
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.cc-card,
+.cc-panel,
+.cc-auth-card,
+.cc-demo-strip,
+.cc-kanban-col,
+.cc-contact-card,
+.cc-pill-link,
+.cc-circle-btn,
+.cc-bell-pill {
+  -webkit-backdrop-filter: var(--cc-glass-blur);
+  backdrop-filter: var(--cc-glass-blur);
+  border-color: var(--cc-glass-border);
+}
+
+.cc-priority-card {
+  -webkit-backdrop-filter: var(--cc-glass-blur);
+  backdrop-filter: var(--cc-glass-blur);
+  box-shadow: var(--cc-shadow-sm);
+}
+
+.cc-priority-tile {
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
+  border: 1px solid var(--cc-glass-border);
+}
+
+.cc-peach-action {
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+}
+
+.cc-scope-pills {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-color: var(--cc-glass-border);
+}
+
+.cc-scope-pills > .cc-elastic-pill {
+  background: var(--cc-surface-raised);
+  border: 1px solid var(--cc-glass-border);
+}
+
+/* Floating Glass Overlays (Stronger Frost for Razor-Sharp Legibility) */
+.cc-profile-popover,
+.cc-spotlight-card,
+.cc-modal,
+.cc-mobile-drawer {
+  background: var(--cc-surface-raised);
+  -webkit-backdrop-filter: var(--cc-glass-blur-strong);
+  backdrop-filter: var(--cc-glass-blur-strong);
+  border-color: var(--cc-glass-border);
+}
+
+.cc-toast {
+  -webkit-backdrop-filter: var(--cc-glass-blur-strong);
+  backdrop-filter: var(--cc-glass-blur-strong);
+  border: 1px solid var(--cc-glass-border);
+}
+
+.cc-input,
+.cc-select,
+.cc-textarea {
+  background: var(--cc-surface-soft);
+}
+
+html[data-theme="dark"] .cc-select option {
+  background: #121a14;
+  color: #f2f7f0;
+}
+
+@media (max-width: 720px) {
+  .cc-topbar {
+    border-radius: 20px;
+    padding: 6px 10px;
+  }
+}
+
+
