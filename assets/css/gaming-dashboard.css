@@ -10649,7 +10649,60 @@ html[data-theme="light"] .mg-inspector-confirm-text {
   padding: 28px;
   text-align: center;
   color: #e2e8f0;
-  font-size: 0.95rem;
+  font-size: 14px;
+}
+
+.mg3d-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 28px;
+  text-align: center;
+  background: #0b0f1a;
+  color: #e2e8f0;
+}
+
+.mg3d-loading-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(148, 163, 184, 0.22);
+  border-top-color: var(--mg-accent-1, #7c3aed);
+  animation: mg3dSpin 0.75s linear infinite;
+}
+
+@keyframes mg3dSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mg3d-loading-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.mg3d-loading-sub {
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+html[data-theme="light"] .mg3d-loading-state {
+  background: #e9eef6;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .mg3d-loading-title {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .mg3d-loading-sub {
+  color: #475569;
 }
 
 /* Top Minimal Spec, Multi-Floor & Contextual Banner Stack (Zero Overlap) */

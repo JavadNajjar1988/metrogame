@@ -524,6 +524,7 @@ async function switchSpaSection(targetKey, options = {}) {
 
   // 5. Swap main view panes without synchronous layout thrashing so sidebar spring animation stays at 60fps
   if (sectionKey === 'overview' || sectionKey === 'tables' || sectionKey === 'my-gamenet') {
+    const gamenet3dPromise = sectionKey === 'my-gamenet' ? preloadMyGamenet3D() : null;
     await ensureIndexViewsPresent();
     if (currentSpaSectionKey !== sectionKey) return;
 
@@ -553,22 +554,38 @@ async function switchSpaSection(targetKey, options = {}) {
       }
     });
 
+    if (sectionKey === 'my-gamenet') {
+      const shell = document.getElementById('mg3dBuilderShell');
+      if (shell && !shell.querySelector('[data-testid="mg3d-canvas"]') && !shell.querySelector('.mg3d-loading-state')) {
+        shell.innerHTML =
+          '<div class="mg3d-loading-state" role="status" aria-live="polite">' +
+          '<div class="mg3d-loading-spinner" aria-hidden="true"></div>' +
+          '<strong class="mg3d-loading-title">در حال آماده‌سازی فضای سه‌بعدی گیم‌نت...</strong>' +
+          '<span class="mg3d-loading-sub">بارگذاری موتور سه‌بعدی و چیدمان سالن</span>' +
+          '</div>';
+      }
+      (gamenet3dPromise || preloadMyGamenet3D())
+        .then((mod) => {
+          if (currentSpaSectionKey === 'my-gamenet' && mod && typeof mod.mountMyGamenet3D === 'function') {
+            return mod.mountMyGamenet3D();
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to mount 3D Gamenet Builder:', err);
+          const s = document.getElementById('mg3dBuilderShell');
+          if (s && !s.querySelector('[data-testid="mg3d-canvas"]')) {
+            s.innerHTML =
+              '<div class="mg3d-fallback">خطا در بارگذاری فضای سه‌بعدی گیم‌نت. لطفاً صفحه را یک‌بار تازه‌سازی کنید.</div>';
+          }
+        });
+    }
+
     requestAnimationFrame(() => {
       if (currentSpaSectionKey !== sectionKey) return;
       if (sectionKey === 'overview') {
         loadAndRenderKPIs({ forceFresh: true });
       } else if (sectionKey === 'tables' && typeof window.renderTablesWorkspace === 'function') {
         window.renderTablesWorkspace({ forceFresh: true });
-      } else if (sectionKey === 'my-gamenet') {
-        import('./gamenet-3d.js?v=20261127-1')
-          .then((mod) => {
-            if (currentSpaSectionKey === 'my-gamenet' && typeof mod.mountMyGamenet3D === 'function') {
-              mod.mountMyGamenet3D();
-            }
-          })
-          .catch((err) => {
-            console.error('Failed to mount 3D Gamenet Builder:', err);
-          });
       }
       initScrollAndEntranceAnimations();
       initExclamationTooltips();
@@ -3271,6 +3288,65 @@ function initAppearanceSettings() {
   syncAppearanceModalUI();
 }
 
+const GAMENET_3D_MODULE_URL = './gamenet-3d.js?v=20261208-3';
+const GAMENET_3D_PRELOAD_URLS = [
+  './JS/gamenet-3d.js?v=20261208-3',
+  './JS/gamenet-3d-models.js?v=20261127-1',
+  './JS/gamenet-3d-engine.mjs?v=20261127-1',
+  './node_modules/three/build/three.module.js',
+  './node_modules/three/build/three.core.js',
+  './node_modules/three/examples/jsm/controls/OrbitControls.js',
+  './node_modules/three/examples/jsm/environments/RoomEnvironment.js',
+];
+
+let gamenet3DPreloadInjected = false;
+let gamenet3DModulePromise = null;
+
+function injectGamenet3DModulePreloads() {
+  if (gamenet3DPreloadInjected || !document.head) return;
+  gamenet3DPreloadInjected = true;
+  for (const href of GAMENET_3D_PRELOAD_URLS) {
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+}
+
+function preloadMyGamenet3D() {
+  injectGamenet3DModulePreloads();
+  if (!gamenet3DModulePromise) {
+    gamenet3DModulePromise = import(GAMENET_3D_MODULE_URL).catch((err) => {
+      gamenet3DModulePromise = null;
+      throw err;
+    });
+  }
+  return gamenet3DModulePromise;
+}
+
+function initMyGamenetPrewarming() {
+  // Start downloading the 3D graph as soon as the user hovers or focuses "گیم نت من"
+  const navTargets = document.querySelectorAll('[data-nav-view="my-gamenet"], a[href*="#my-gamenet"]');
+  navTargets.forEach((el) => {
+    const warm = () => {
+      preloadMyGamenet3D().catch(() => {});
+    };
+    el.addEventListener('pointerenter', warm, { passive: true, once: true });
+    el.addEventListener('focus', warm, { passive: true, once: true });
+  });
+
+  // Automatically prewarm during browser idle time after initial dashboard paint (unless Data Saver is enabled)
+  if (navigator.connection?.saveData) return;
+  const runIdlePrewarm = () => {
+    preloadMyGamenet3D().catch(() => {});
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(runIdlePrewarm, { timeout: 2200 });
+  } else {
+    window.setTimeout(runIdlePrewarm, 1400);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initThemeSwitcher();
   initFontSwitcher();
@@ -3279,6 +3355,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initIgnaraSidebarFeatures();
   initAppearanceSettings();
   initIndexViewRouter();
+  initMyGamenetPrewarming();
   initCommandPalette();
   initQuickPresets();
   initTableSearchAndFilter();

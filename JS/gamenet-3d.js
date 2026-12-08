@@ -69,17 +69,25 @@ const _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
 
+let cachedSoftwareGl = null;
+
 function detectSoftwareGl() {
+  if (cachedSoftwareGl !== null) return cachedSoftwareGl;
   try {
     const probe = document.createElement('canvas');
     const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
+    if (!gl) {
+      cachedSoftwareGl = true;
+      return true;
+    }
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    cachedSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return cachedSoftwareGl;
   } catch {
+    cachedSoftwareGl = true;
     return true;
   }
 }
@@ -146,7 +154,8 @@ const builder = {
   wallPreviewGroup: null,
 
   // On-demand render & camera transition state
-  frameId: 0,
+  rafId: 0,
+  afterDrawTimerId: 0,
   renderBusy: false,
   renderDirty: false,
   camTransitionActive: false,
@@ -194,6 +203,11 @@ const builder = {
   redoStack: [],
   lastHistoryKey: '',
   lastHistoryAt: 0,
+  lastLayoutSignature: '',
+  lastReservationSignature: '',
+  mountPromise: null,
+  lastHostW: 0,
+  lastHostH: 0,
 };
 
 const MAX_HISTORY_STEPS = 30;
@@ -288,33 +302,47 @@ function redoLayout() {
 function afterDraw(cb) {
   if (!builder.renderer) return;
   const gl = builder.renderer.getContext();
-  if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext && gl.fenceSync) {
+  if (
+    typeof WebGL2RenderingContext !== 'undefined' &&
+    gl instanceof WebGL2RenderingContext &&
+    gl.fenceSync &&
+    gl.clientWaitSync
+  ) {
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
+    const startedAt = performance.now();
+    const maxWaitMs = 220;
     const poll = () => {
-      if (!builder.renderer) return;
-      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-      if (state === gl.UNSIGNALED) {
-        builder.frameId = window.setTimeout(poll, 5);
+      if (!builder.renderer) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const status = sync ? gl.clientWaitSync(sync, 0, 0) : gl.ALREADY_SIGNALED;
+      const elapsed = performance.now() - startedAt;
+      if (status === gl.TIMEOUT_EXPIRED && elapsed < maxWaitMs) {
+        gl.flush();
+        builder.afterDrawTimerId = window.setTimeout(poll, 12);
       } else {
         if (sync) gl.deleteSync(sync);
-        builder.frameId = window.setTimeout(cb, 80);
+        builder.afterDrawTimerId = window.setTimeout(cb, 80);
       }
     };
-    builder.frameId = window.setTimeout(poll, 5);
+    builder.afterDrawTimerId = window.setTimeout(poll, 12);
   } else {
-    builder.frameId = window.setTimeout(cb, 80);
+    builder.afterDrawTimerId = window.setTimeout(cb, 80);
   }
 }
 
 function requestRender() {
   if (!builder.renderer || !builder.scene || !builder.camera) return;
+  const pane = document.getElementById('mgMyGamenetView');
+  if (pane && pane.hasAttribute('hidden')) return;
   if (builder.renderBusy) {
     builder.renderDirty = true;
     return;
   }
   builder.renderBusy = true;
-  builder.frameId = requestAnimationFrame((nowPerf) => {
+  builder.rafId = requestAnimationFrame((nowPerf) => {
     builder.renderDirty = false;
 
     if (builder.camTransitionActive && builder.controls) {
@@ -355,7 +383,7 @@ function requestRender() {
   });
 }
 
-function setCameraPreset(preset, instant = false) {
+function setCameraPreset(preset, instant = false, { silent = false } = {}) {
   if (!builder.camera || !builder.controls) return;
   builder.lastCameraPreset = preset || 'hero';
   const fl = activeFloor();
@@ -389,16 +417,16 @@ function setCameraPreset(preset, instant = false) {
     builder.controls.target.copy(_camGoalTarget);
     builder.camTransitionActive = false;
     builder.controls.update();
-    requestRender();
+    if (!silent) requestRender();
     return;
   }
 
   builder.camTransitionActive = true;
   builder.lastTransitionPerf = performance.now();
-  requestRender();
+  if (!silent) requestRender();
 }
 
-function applyLightingMood() {
+function applyLightingMood({ silent = false } = {}) {
   if (!builder.scene || !builder.keyLight || !builder.hemiLight || !builder.rimLight) return;
   const fl = activeFloor();
   const mood = fl.room.mood;
@@ -455,7 +483,7 @@ function applyLightingMood() {
 
   builder.scene.background = new THREE.Color(bgHex);
   builder.scene.fog = new THREE.FogExp2(bgHex, builder.viewAllFloors ? 0.009 : 0.014);
-  requestRender();
+  if (!silent) requestRender();
 }
 
 function getFloorsToRender() {
@@ -479,7 +507,7 @@ function getFloorsToRender() {
   ];
 }
 
-function rebuildRoom3D() {
+function rebuildRoom3D({ silent = false } = {}) {
   if (!builder.roomContainer || !builder.renderer) return;
   while (builder.roomContainer.children.length > 0) {
     const child = builder.roomContainer.children[0];
@@ -523,12 +551,14 @@ function rebuildRoom3D() {
     builder.keyLight.shadow.camera.updateProjectionMatrix();
   }
 
-  applyLightingMood();
-  applyRenderMode();
-  requestRender();
+  applyLightingMood({ silent });
+  if (!silent) {
+    applyRenderMode();
+    requestRender();
+  }
 }
 
-function rebuildWalls3D() {
+function rebuildWalls3D({ silent = false } = {}) {
   if (!builder.wallsContainer || !builder.renderer) return;
   while (builder.wallsContainer.children.length > 0) {
     const child = builder.wallsContainer.children[0];
@@ -560,11 +590,13 @@ function rebuildWalls3D() {
     }
   }
 
-  applyRenderMode();
-  requestRender();
+  if (!silent) {
+    applyRenderMode();
+    requestRender();
+  }
 }
 
-function applyRenderMode() {
+function applyRenderMode({ silent = false } = {}) {
   const fl = activeFloor();
   const style = resolveGridRenderStyle(builder.renderMode, fl.room.floor, builder.gridSnap);
 
@@ -637,7 +669,7 @@ function applyRenderMode() {
     }
   }
 
-  requestRender();
+  if (!silent) requestRender();
 }
 
 function toggleRenderMode() {
@@ -717,7 +749,7 @@ function ensure3DTimerLoop() {
   }, 1000);
 }
 
-function rebuildItems3D() {
+function rebuildItems3D({ silent = false } = {}) {
   if (!builder.itemsContainer || !builder.renderer) return;
   while (builder.itemsContainer.children.length > 0) {
     const child = builder.itemsContainer.children[0];
@@ -757,9 +789,11 @@ function rebuildItems3D() {
     }
   }
 
-  applyRenderMode();
-  updateSelectionRing();
-  requestRender();
+  if (!silent) {
+    applyRenderMode({ silent: true });
+    updateSelectionRing({ silent: true });
+    requestRender();
+  }
 }
 
 function rebuildSingleItem3D(item) {
@@ -790,25 +824,28 @@ function rebuildSingleItem3D(item) {
   registerStationTimerSprite(item, model);
   const proxy = model.getObjectByName('PickProxy');
   if (proxy) builder.pickProxies.push(proxy);
-  applyRenderMode();
-  updateSelectionRing();
+  applyRenderMode({ silent: true });
+  updateSelectionRing({ silent: true });
   requestRender();
 }
 
-function rebuildAll3D() {
+function rebuildAll3D({ silent = false } = {}) {
   syncActiveFloorAliases(builder.layout);
-  rebuildRoom3D();
-  rebuildWalls3D();
-  rebuildItems3D();
+  rebuildRoom3D({ silent: true });
+  rebuildWalls3D({ silent: true });
+  rebuildItems3D({ silent: true });
+  applyRenderMode({ silent: true });
+  updateSelectionRing({ silent: true });
+  if (!silent) requestRender();
 }
 
-function updateSelectionRing() {
+function updateSelectionRing({ silent = false } = {}) {
   if (!builder.selectionRing) return;
   const fl = activeFloor();
   const item = fl.items.find((i) => i.id === builder.selectedId);
   if (!item) {
     builder.selectionRing.visible = false;
-    requestRender();
+    if (!silent) requestRender();
     return;
   }
   const spec = getCatalogItem(item.type);
@@ -830,7 +867,7 @@ function updateSelectionRing() {
   builder.selectionRing.position.set(item.x, activeElevationY(), item.z);
   builder.selectionRing.rotation.y = THREE.MathUtils.degToRad(item.rotation || 0);
   builder.selectionRing.visible = true;
-  requestRender();
+  if (!silent) requestRender();
 }
 
 function clearPlacementMode() {
@@ -1426,8 +1463,8 @@ function applyStarterPreset(preset) {
   builder.viewAllFloors = false;
   if (builder.activeTab === 'selected') builder.activeTab = 'catalog';
   builder.layout = createStarterLayout(preset);
-  rebuildAll3D();
-  setCameraPreset('hero', false);
+  rebuildAll3D({ silent: true });
+  setCameraPreset('hero', builder.isSoftwareGl);
   markDirty();
   syncDockUI();
   const labels = {
@@ -1475,9 +1512,81 @@ async function saveLayoutToServer() {
   }
 }
 
+function applyLoadedData({ layoutData, reservations, clicks, finishes }, { onlyReservations = false } = {}) {
+  let layoutChanged = false;
+  let reservationsChanged = false;
+
+  if (Array.isArray(reservations) || Array.isArray(clicks) || Array.isArray(finishes)) {
+    const resList = Array.isArray(reservations) ? reservations : [];
+    const clickList = Array.isArray(clicks) ? clicks : [];
+    const finishList = Array.isArray(finishes) ? finishes : [];
+    const nextResSig = JSON.stringify([resList, clickList, finishList]);
+    if (nextResSig !== builder.lastReservationSignature) {
+      builder.lastReservationSignature = nextResSig;
+      reservationsChanged = true;
+    }
+    builder.occupiedTables = new Set(resList.map((r) => String(r.tableNumber)));
+    builder.reservationsByTable = new Map(resList.map((r) => [String(r.tableNumber), r]));
+    builder.clickTimesByTable = new Map(clickList.map((c) => [String(c.tableNumber), Number(c.clickTime)]));
+    builder.finishTimesByTable = new Map(finishList.map((f) => [String(f.tableNumber), Number(f.finishTime)]));
+  }
+
+  if (!onlyReservations && layoutData && (Array.isArray(layoutData.floors) || (layoutData.room && Array.isArray(layoutData.items)))) {
+    const sanitized = sanitizeLayout(layoutData);
+    const nextLayoutSig = JSON.stringify(sanitized);
+    if (nextLayoutSig !== builder.lastLayoutSignature) {
+      builder.layout = sanitized;
+      builder.lastLayoutSignature = nextLayoutSig;
+      builder.hasUnsavedChanges = false;
+      layoutChanged = true;
+    }
+  }
+
+  return { layoutChanged, reservationsChanged };
+}
+
+function hydrateFromCachedBundle() {
+  try {
+    const raw = sessionStorage.getItem('mg_bundle_v1');
+    if (!raw) return false;
+    const bundle = JSON.parse(raw);
+    if (!bundle || typeof bundle !== 'object') return false;
+    applyLoadedData({
+      layoutData: bundle['gamenet_layout.json'],
+      reservations: bundle['reservations.json'],
+      clicks: bundle['clickTime.json'],
+      finishes: bundle['finishTime.json'],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function loadSavedLayoutAndReservations({ onlyReservations = false } = {}) {
   try {
     const bust = Date.now();
+    // Single compressed bundle fetch avoids 4 separate round-trips on high-latency networks
+    if (!onlyReservations) {
+      const bundleRes = await fetch('./bundle.json?t=' + bust, { cache: 'no-store' }).catch(() => null);
+      if (bundleRes && bundleRes.ok) {
+        const bundle = await bundleRes.json().catch(() => null);
+        if (bundle && typeof bundle === 'object') {
+          try {
+            sessionStorage.setItem('mg_bundle_v1', JSON.stringify(bundle));
+          } catch {
+            // ignore storage errors
+          }
+          return applyLoadedData({
+            layoutData: bundle['gamenet_layout.json'],
+            reservations: bundle['reservations.json'],
+            clicks: bundle['clickTime.json'],
+            finishes: bundle['finishTime.json'],
+          });
+        }
+      }
+    }
+
     const [layoutRes, resRes, clickRes, finishRes] = await Promise.all([
       onlyReservations
         ? Promise.resolve(null)
@@ -1487,36 +1596,19 @@ async function loadSavedLayoutAndReservations({ onlyReservations = false } = {})
       fetch('./finishTime.json?t=' + bust, { cache: 'no-store' }).catch(() => null),
     ]);
 
-    if (resRes && resRes.ok) {
-      const reservations = await resRes.json().catch(() => []);
-      const list = Array.isArray(reservations) ? reservations : [];
-      builder.occupiedTables = new Set(list.map((r) => String(r.tableNumber)));
-      builder.reservationsByTable = new Map(list.map((r) => [String(r.tableNumber), r]));
-    }
+    const [layoutData, reservations, clicks, finishes] = await Promise.all([
+      !onlyReservations && layoutRes && layoutRes.ok ? layoutRes.json().catch(() => null) : null,
+      resRes && resRes.ok ? resRes.json().catch(() => []) : [],
+      clickRes && clickRes.ok ? clickRes.json().catch(() => []) : [],
+      finishRes && finishRes.ok ? finishRes.json().catch(() => []) : [],
+    ]);
 
-    if (clickRes && clickRes.ok) {
-      const clicks = await clickRes.json().catch(() => []);
-      builder.clickTimesByTable = new Map(
-        (Array.isArray(clicks) ? clicks : []).map((c) => [String(c.tableNumber), Number(c.clickTime)])
-      );
-    }
-
-    if (finishRes && finishRes.ok) {
-      const finishes = await finishRes.json().catch(() => []);
-      builder.finishTimesByTable = new Map(
-        (Array.isArray(finishes) ? finishes : []).map((f) => [String(f.tableNumber), Number(f.finishTime)])
-      );
-    }
-
-    if (!onlyReservations && layoutRes && layoutRes.ok) {
-      const saved = await layoutRes.json().catch(() => null);
-      if (saved && (Array.isArray(saved.floors) || (saved.room && Array.isArray(saved.items)))) {
-        builder.layout = sanitizeLayout(saved);
-        builder.hasUnsavedChanges = false;
-      }
-    }
+    return applyLoadedData(
+      { layoutData, reservations, clicks, finishes },
+      { onlyReservations }
+    );
   } catch {
-    // Keep clean blank starter layout
+    return { layoutChanged: false, reservationsChanged: false };
   }
 }
 
@@ -2636,15 +2728,21 @@ function bindHudEvents(shell) {
   }
 }
 
-function resizeRendererToHost() {
+function resizeRendererToHost({ silent = false, force = false } = {}) {
   const host = document.getElementById('mg3dCanvasHost');
-  if (!host || !builder.renderer || !builder.camera) return;
+  if (!host || !builder.renderer || !builder.camera) return false;
   const w = Math.max(320, host.clientWidth);
   const h = Math.max(360, host.clientHeight);
+  if (!force && w === builder.lastHostW && h === builder.lastHostH) {
+    return false;
+  }
+  builder.lastHostW = w;
+  builder.lastHostH = h;
   builder.camera.aspect = w / h;
   builder.camera.updateProjectionMatrix();
   builder.renderer.setSize(w, h, false);
-  requestRender();
+  if (!silent) requestRender();
+  return true;
 }
 
 function initThreeScene(host) {
@@ -2676,8 +2774,8 @@ function initThreeScene(host) {
 
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    cancelAnimationFrame(builder.frameId);
-    clearTimeout(builder.frameId);
+    cancelAnimationFrame(builder.rafId);
+    clearTimeout(builder.afterDrawTimerId);
     builder.renderBusy = false;
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -2745,11 +2843,6 @@ function initThreeScene(host) {
 
   bindCanvasPointerEvents(renderer.domElement);
 
-  if (typeof ResizeObserver !== 'undefined') {
-    builder.resizeObserver = new ResizeObserver(() => resizeRendererToHost());
-    builder.resizeObserver.observe(host);
-  }
-
   builder.themeObserver = new MutationObserver(() => {
     if (!builder.mounted) return;
     rebuildAll3D();
@@ -2758,10 +2851,6 @@ function initThreeScene(host) {
     attributes: true,
     attributeFilter: ['data-theme', 'data-accent'],
   });
-
-  if (!builder.isSoftwareGl) {
-    renderer.compile(scene, camera);
-  }
 
   return true;
 }
@@ -2774,90 +2863,140 @@ export async function mountMyGamenet3D() {
   if (!shell) return;
 
   if (!builder.mounted) {
-    builder.mounted = true;
-    buildHudMarkup(shell);
-    bindHudEvents(shell);
-    await loadSavedLayoutAndReservations();
+    if (builder.mountPromise) return builder.mountPromise;
 
-    const host = document.getElementById('mg3dCanvasHost');
-    if (host && initThreeScene(host)) {
-      rebuildAll3D();
-      resizeRendererToHost();
-      setCameraPreset('hero', true);
-      syncDockUI();
-      ensure3DTimerLoop();
-      requestRender();
-    }
+    builder.mountPromise = (async () => {
+      builder.mounted = true;
 
-    // Safe read/test helper for verification
-    window.__mg3dBuilder = {
-      getState: () => ({
-        floorCount: builder.layout.floors.length,
-        activeFloorIndex: builder.layout.activeFloorIndex,
-        viewAllFloors: builder.viewAllFloors,
-        wallCount: activeFloor().walls.length,
-        itemCount: activeFloor().items.length,
-        wallDrawMode: builder.wallDrawMode,
-        wallStyle: builder.wallStyle,
-      }),
-      addWallDirect: (x1, z1, x2, z2, style = 'full') => {
-        const fl = activeFloor();
-        const seg = createWallSegment(x1, z1, x2, z2, fl.room, style);
-        if (!seg) return false;
-        pushHistorySnapshot();
-        fl.walls.push(seg);
-        syncActiveFloorAliases(builder.layout);
-        rebuildWalls3D();
-        markDirty();
+      // Hydrate synchronously from already-loaded dashboard bundle (0ms wait!)
+      const hadCachedBundle = hydrateFromCachedBundle();
+      // Always kick off a background refresh in parallel so we never block WebGL setup on network I/O
+      const refreshPromise = loadSavedLayoutAndReservations();
+
+      buildHudMarkup(shell);
+      bindHudEvents(shell);
+
+      const host = document.getElementById('mg3dCanvasHost');
+      if (host && initThreeScene(host)) {
+        if (!hadCachedBundle) {
+          await refreshPromise;
+        }
+        rebuildAll3D({ silent: true });
+        resizeRendererToHost({ silent: true, force: true });
+        setCameraPreset('hero', true, { silent: true });
+        if (!builder.isSoftwareGl && builder.renderer && builder.scene && builder.camera) {
+          builder.renderer.compile(builder.scene, builder.camera);
+        }
         syncDockUI();
-        return true;
-      },
-      placeItemDirect: (type, x, z, rotation = 0) => {
-        const fl = activeFloor();
-        const spec = getCatalogItem(type);
-        if (!spec) return false;
-        const item = clampItemToRoom(
-          {
-            id: `it-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-            type,
-            x,
-            z,
-            rotation,
-            tableNumber: assignNextStationNumber(builder.layout, type),
-            ...(spec.defaultVariant ? { variant: spec.defaultVariant } : {}),
-          },
-          fl.room,
-          0.5
-        );
-        pushHistorySnapshot();
-        fl.items.push(item);
-        syncActiveFloorAliases(builder.layout);
-        rebuildSingleItem3D(item);
-        markDirty();
-        syncDockUI();
-        return true;
-      },
-      addFloor: (copyWalls = false) => addNewFloor(copyWalls),
-      switchFloor: (idx) => switchActiveFloor(idx),
-      toggleAllFloors: () => toggleViewAllFloors(),
-      setCamera: (preset) => setCameraPreset(preset, true),
-    };
+        ensure3DTimerLoop();
+        requestRender();
 
-    if (!window.__mg3dTablesSyncBound) {
-      window.__mg3dTablesSyncBound = true;
-      window.addEventListener('mg:tables-updated', async () => {
-        if (!builder.mounted) return;
-        await loadSavedLayoutAndReservations({ onlyReservations: true });
-        rebuildItems3D();
-      });
-    }
-    return;
+        if (typeof ResizeObserver !== 'undefined') {
+          builder.resizeObserver = new ResizeObserver(() => resizeRendererToHost());
+          builder.resizeObserver.observe(host);
+        }
+
+        if (hadCachedBundle) {
+          refreshPromise.then(({ layoutChanged, reservationsChanged }) => {
+            if (!builder.mounted) return;
+            if (layoutChanged) {
+              rebuildAll3D();
+              setCameraPreset(builder.lastCameraPreset || 'hero', true);
+              syncDockUI();
+            } else if (reservationsChanged) {
+              refreshStationTimerSprites();
+            }
+          });
+        }
+      }
+
+      // Safe read/test helper for verification
+      window.__mg3dBuilder = {
+        getState: () => ({
+          floorCount: builder.layout.floors.length,
+          activeFloorIndex: builder.layout.activeFloorIndex,
+          viewAllFloors: builder.viewAllFloors,
+          wallCount: activeFloor().walls.length,
+          itemCount: activeFloor().items.length,
+          wallDrawMode: builder.wallDrawMode,
+          wallStyle: builder.wallStyle,
+        }),
+        addWallDirect: (x1, z1, x2, z2, style = 'full') => {
+          const fl = activeFloor();
+          const seg = createWallSegment(x1, z1, x2, z2, fl.room, style);
+          if (!seg) return false;
+          pushHistorySnapshot();
+          fl.walls.push(seg);
+          syncActiveFloorAliases(builder.layout);
+          rebuildWalls3D();
+          markDirty();
+          syncDockUI();
+          return true;
+        },
+        placeItemDirect: (type, x, z, rotation = 0) => {
+          const fl = activeFloor();
+          const spec = getCatalogItem(type);
+          if (!spec) return false;
+          const item = clampItemToRoom(
+            {
+              id: `it-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+              type,
+              x,
+              z,
+              rotation,
+              tableNumber: assignNextStationNumber(builder.layout, type),
+              ...(spec.defaultVariant ? { variant: spec.defaultVariant } : {}),
+            },
+            fl.room,
+            0.5
+          );
+          pushHistorySnapshot();
+          fl.items.push(item);
+          syncActiveFloorAliases(builder.layout);
+          rebuildSingleItem3D(item);
+          markDirty();
+          syncDockUI();
+          return true;
+        },
+        addFloor: (copyWalls = false) => addNewFloor(copyWalls),
+        switchFloor: (idx) => switchActiveFloor(idx),
+        toggleAllFloors: () => toggleViewAllFloors(),
+        setCamera: (preset) => setCameraPreset(preset, true),
+      };
+
+      if (!window.__mg3dTablesSyncBound) {
+        window.__mg3dTablesSyncBound = true;
+        window.addEventListener('mg:tables-updated', async () => {
+          if (!builder.mounted) return;
+          const { reservationsChanged } = await loadSavedLayoutAndReservations({ onlyReservations: true });
+          if (reservationsChanged) {
+            refreshStationTimerSprites();
+          }
+        });
+      }
+    })().finally(() => {
+      builder.mountPromise = null;
+    });
+
+    return builder.mountPromise;
   }
 
-  await loadSavedLayoutAndReservations({ onlyReservations: builder.hasUnsavedChanges });
-  rebuildItems3D();
+  // Instant re-entry: show current 3D scene immediately with zero network blocking
   resizeRendererToHost();
   syncDockUI();
   ensure3DTimerLoop();
   requestRender();
+
+  // Quietly refresh layout/timers in background and update only what changed
+  loadSavedLayoutAndReservations({ onlyReservations: builder.hasUnsavedChanges }).then(
+    ({ layoutChanged, reservationsChanged }) => {
+      if (!builder.mounted) return;
+      if (layoutChanged) {
+        rebuildAll3D();
+        syncDockUI();
+      } else if (reservationsChanged) {
+        refreshStationTimerSprites();
+      }
+    }
+  );
 }

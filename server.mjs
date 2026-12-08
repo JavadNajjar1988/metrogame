@@ -1,8 +1,17 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { isAction, isDataFile, readData, runAction } from './backend.mjs';
 import { handleControlCenterApi } from './control-center-backend.mjs';
+import {
+  isCompressibleExt,
+  selectContentEncoding,
+  isImmutableVendorFile,
+  resolveAssetCacheControl,
+  computeWeakEtag,
+  etagMatches,
+  compressPayload,
+} from './server-assets.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -23,6 +32,22 @@ const types = {
 };
 
 const assetCache = new Map();
+
+async function sendCompressedJson(request, response, status, body) {
+  const raw = Buffer.from(JSON.stringify(body), 'utf8');
+  const preferred = selectContentEncoding(request?.headers?.['accept-encoding']);
+  const { body: payload, encoding } = await compressPayload(raw, preferred);
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(payload.byteLength),
+    'Cache-Control': 'no-store',
+    Vary: 'Accept-Encoding',
+  };
+  if (encoding !== 'identity') {
+    headers['Content-Encoding'] = encoding;
+  }
+  response.writeHead(status, headers).end(payload);
+}
 
 function json(response, status, body) {
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
@@ -60,8 +85,11 @@ async function readForm(request) {
 const server = createServer(async (request, response) => {
   let file;
   let pathname = '';
+  let search = '';
   try {
-    pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname).replace(/^\/+/, '/');
+    const parsedUrl = new URL(request.url, 'http://localhost');
+    search = parsedUrl.search || '';
+    pathname = decodeURIComponent(parsedUrl.pathname).replace(/^\/+/, '/');
     if (pathname === '/') {
       file = 'index.html';
     } else if (pathname === '/landing' || pathname === '/landing/') {
@@ -148,7 +176,7 @@ const server = createServer(async (request, response) => {
         readData('tournament_challenges.json'),
         readData('tournament_direct_challenges.json'),
       ]);
-      return json(response, 200, {
+      return await sendCompressedJson(request, response, 200, {
         'data.json': data,
         'reservations.json': reservations,
         'products.json': products,
@@ -169,9 +197,10 @@ const server = createServer(async (request, response) => {
       });
     }
 
-    if (isDataFile(file)) return json(response, 200, await readData(file));
+    if (isDataFile(file)) return await sendCompressedJson(request, response, 200, await readData(file));
 
-    const type = types[extname(file)];
+    const ext = extname(file);
+    const type = types[ext];
     const isPage = /^[\w-]+\.html$/.test(file);
     const isAsset =
       /^(?:assets|build|fontello|JS|src|vendors)\/[\w./@ -]+$/.test(file) ||
@@ -180,25 +209,79 @@ const server = createServer(async (request, response) => {
       return response.writeHead(404).end();
     }
 
-    const ext = extname(file);
-    const isCodeAsset = ext === '.js' || ext === '.mjs' || ext === '.css';
-    const shouldMemoryCache = isAsset && !isCodeAsset;
+    const fileUrl = new URL(file, import.meta.url);
+    const isVendor = isImmutableVendorFile(file);
+    const compressible = isCompressibleExt(ext);
+    let entry = assetCache.get(file);
 
-    let content = shouldMemoryCache ? assetCache.get(file) : undefined;
-    if (!content) {
-      content = await readFile(new URL(file, import.meta.url));
-      if (shouldMemoryCache) assetCache.set(file, content);
+    if (!entry) {
+      const [fileStat, raw] = await Promise.all([stat(fileUrl), readFile(fileUrl)]);
+      entry = {
+        mtimeMs: fileStat.mtimeMs,
+        raw,
+        etag: computeWeakEtag(raw),
+        encoded: new Map(),
+      };
+      assetCache.set(file, entry);
+    } else if (!isVendor) {
+      const fileStat = await stat(fileUrl);
+      if (fileStat.mtimeMs !== entry.mtimeMs) {
+        const raw = await readFile(fileUrl);
+        entry = {
+          mtimeMs: fileStat.mtimeMs,
+          raw,
+          etag: computeWeakEtag(raw),
+          encoded: new Map(),
+        };
+        assetCache.set(file, entry);
+      }
     }
 
-    response.writeHead(200, {
+    const cacheControl = resolveAssetCacheControl(file, ext, search);
+    if (etagMatches(request.headers['if-none-match'], entry.etag)) {
+      response.writeHead(304, {
+        ETag: entry.etag,
+        'Cache-Control': cacheControl,
+        Vary: 'Accept-Encoding',
+      }).end();
+      return;
+    }
+
+    const preferredEncoding = compressible ? selectContentEncoding(request.headers['accept-encoding']) : 'identity';
+    let payload = entry.raw;
+    let usedEncoding = 'identity';
+
+    if (compressible && preferredEncoding !== 'identity') {
+      let cachedBuf = entry.encoded.get(preferredEncoding);
+      if (!cachedBuf) {
+        const compressed = await compressPayload(entry.raw, preferredEncoding, { isVendor });
+        cachedBuf = compressed.encoding !== 'identity' ? compressed.body : entry.raw;
+        entry.encoded.set(preferredEncoding, {
+          body: cachedBuf,
+          encoding: compressed.encoding,
+        });
+      }
+      const encodedItem = entry.encoded.get(preferredEncoding);
+      payload = encodedItem.body;
+      usedEncoding = encodedItem.encoding;
+    }
+
+    const headers = {
       'Content-Type': type,
-      'Content-Length': String(content.byteLength),
-      'Cache-Control': isAsset && !isCodeAsset ? 'public, max-age=86400' : 'no-cache',
-    });
+      'Content-Length': String(payload.byteLength),
+      'Cache-Control': cacheControl,
+      ETag: entry.etag,
+      Vary: 'Accept-Encoding',
+    };
+    if (usedEncoding !== 'identity') {
+      headers['Content-Encoding'] = usedEncoding;
+    }
+
+    response.writeHead(200, headers);
     if (request.method === 'HEAD') {
       response.end();
     } else {
-      response.end(content);
+      response.end(payload);
     }
   } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'EISDIR') return response.writeHead(404).end();
@@ -208,5 +291,46 @@ const server = createServer(async (request, response) => {
   }
 });
 
+const PREWARM_ASSETS = [
+  'node_modules/three/build/three.core.js',
+  'node_modules/three/build/three.module.js',
+  'node_modules/three/examples/jsm/controls/OrbitControls.js',
+  'node_modules/three/examples/jsm/environments/RoomEnvironment.js',
+  'JS/gamenet-3d.js',
+  'JS/gamenet-3d-models.js',
+  'JS/gamenet-3d-engine.mjs',
+  'assets/css/gaming-dashboard.css',
+];
+
+async function prewarmCompressedAssets() {
+  for (const file of PREWARM_ASSETS) {
+    try {
+      const fileUrl = new URL(file, import.meta.url);
+      const isVendor = isImmutableVendorFile(file);
+      const [fileStat, raw] = await Promise.all([stat(fileUrl), readFile(fileUrl)]);
+      const [brRes, gzRes] = await Promise.all([
+        compressPayload(raw, 'br', { isVendor }),
+        compressPayload(raw, 'gzip', { isVendor }),
+      ]);
+      const encoded = new Map();
+      encoded.set('br', { body: brRes.body, encoding: brRes.encoding });
+      encoded.set('gzip', { body: gzRes.body, encoding: gzRes.encoding });
+      assetCache.set(file, {
+        mtimeMs: fileStat.mtimeMs,
+        raw,
+        etag: computeWeakEtag(raw),
+        encoded,
+      });
+    } catch {
+      // Ignore optional missing files during warm-up
+    }
+  }
+}
+
 const port = Number(process.env.PORT ?? 3000);
-server.listen(port, process.env.HOST ?? '0.0.0.0', () => console.log('Metrogame listening on port ' + server.address().port));
+server.listen(port, process.env.HOST ?? '0.0.0.0', () => {
+  console.log('Metrogame listening on port ' + server.address().port);
+  setTimeout(() => {
+    prewarmCompressedAssets().catch(() => {});
+  }, 50);
+});
