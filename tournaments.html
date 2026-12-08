@@ -10,7 +10,7 @@
   <link href="assets/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/bootstrap/bootstrap-rtl.css" rel="stylesheet">
   <link href="fontello/css/my-icon.css" rel="stylesheet">
-  <link href="assets/css/gaming-dashboard.css?v=20261126-2" rel="stylesheet">
+  <link href="assets/css/gaming-dashboard.css?v=20261207-3" rel="stylesheet">
   <script type="importmap">
     {
       "imports": {
@@ -306,6 +306,69 @@
 
           <!-- SECTION 1: TOURNAMENT OVERVIEW -->
           <section id="trnTabOverview" class="trn-tab-pane is-active" data-trn-pane="overview" aria-label="نمای کلی تورنومنت">
+            <!-- LIVE COMPETITION RACE TRACK (پیست زنده رقابت‌ها) -->
+            <section id="trnLiveTrackSection" class="mg-card mg-arena-shell trn-live-track-shell trn-glass-surface" aria-labelledby="trnLiveTrackHeading">
+              <div class="mg-arena-header trn-track-header">
+                <div class="mg-arena-title-group">
+                  <div class="trn-track-title-row">
+                    <h2 id="trnLiveTrackHeading" class="mg-card-title">پیست زنده رقابت‌ها</h2>
+                    <span id="trnTrackLivePill" class="trn-track-live-pill" data-state="live">رقابت زنده</span>
+                  </div>
+                  <p id="trnTrackMeta" class="mg-arena-meta">در حال بارگذاری وضعیت لحظه‌ای رقابت‌ها...</p>
+                </div>
+
+                <div class="mg-arena-controls trn-track-controls">
+                  <select id="trnTrackTournamentSelect" class="form-control mg-select trn-track-select" aria-label="انتخاب مسابقه برای نمایش روی پیست زنده"></select>
+
+                  <div id="trnTrackViewSwitch" class="mg-arena-mode-switch" role="group" aria-label="نمای شرکت‌کنندگان روی پیست">
+                    <button type="button" class="mg-mode-btn is-active" data-trn-track-view="competitors" aria-pressed="true">تیم‌ها</button>
+                    <button type="button" class="mg-mode-btn" data-trn-track-view="gamenets" aria-pressed="false">گیم‌نت‌ها</button>
+                  </div>
+
+                  <button type="button" id="trnTrackOpenBracketBtn" class="btn mg-btn mg-btn-primary mg-btn-sm trn-track-bracket-btn">
+                    <span>جدول مسابقه &larr;</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="trnArenaLayout" class="mg-arena-layout">
+                <div class="trn-track-stage-col">
+                  <div class="mg-oval-stage-wrap trn-oval-stage-wrap">
+                    <div class="mg-oval-stage trn-oval-stage" id="trnOvalStage">
+                      <svg id="trnTrackSvg" class="mg-track-svg" viewBox="0 0 820 320" role="img" aria-label="پیست بیضی زنده رقابت تیم‌ها و گیم‌نت‌ها"></svg>
+                      <div class="mg-track-center trn-track-center" aria-live="polite">
+                        <div id="trnTrackCenterPrimary" class="mg-track-center-primary trn-track-center-primary">پیشتاز رقابت</div>
+                        <div id="trnTrackCenterSub" class="mg-track-center-sub trn-track-center-sub">در حال محاسبه رده‌بندی زنده...</div>
+                        <div id="trnTrackCenterBadge" class="mg-track-center-badge trn-track-center-badge" data-state="leader">مسابقه زنده</div>
+                      </div>
+                      <div id="trnRunnersLayer" class="mg-runners-layer trn-runners-layer" role="group" aria-label="تیم‌ها و گیم‌نت‌های در حال رقابت روی پیست"></div>
+                    </div>
+                  </div>
+                  <div id="trnTrackPodiumStrip" class="trn-track-podium-strip" aria-label="رده‌بندی زنده پیست"></div>
+                </div>
+
+                <!-- Frosted-Glass Competitor Inspector Drawer -->
+                <aside id="trnTrackInspector" class="mg-track-inspector trn-track-inspector" aria-label="جزئیات تیم یا گیم‌نت انتخاب‌شده" hidden>
+                  <div class="mg-inspector-head">
+                    <div>
+                      <div class="mg-inspector-title-row">
+                        <h3 id="trnInspectorTitle" class="mg-inspector-title">—</h3>
+                        <span id="trnInspectorStatus" class="mg-inspector-status trn-insp-status" data-state="competing">در رقابت</span>
+                      </div>
+                      <p id="trnInspectorMeta" class="mg-inspector-meta">—</p>
+                    </div>
+                    <button type="button" id="trnInspectorCloseBtn" class="mg-inspector-close" aria-label="بستن جزئیات شرکت‌کننده" title="بستن">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="trnInspectorBody" class="trn-inspector-body"></div>
+                </aside>
+              </div>
+            </section>
+
             <div id="trnOverviewRoot" class="trn-overview-wrap"></div>
           </section>
 
@@ -1338,7 +1401,7 @@
   </div>
 
   <script src="vendors/Flot/jquery.js"></script>
-  <script src="JS/tournaments.js?v=20261126-2"></script>
-  <script type="module" src="JS/dashboard-ui.js?v=20261126-2"></script>
+  <script src="JS/tournaments.js?v=20261207-3"></script>
+  <script type="module" src="JS/dashboard-ui.js?v=20261207-1"></script>
 </body>
 </html>

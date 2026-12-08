@@ -5,13 +5,13 @@
 
 export const NAVIGATION_SECTIONS = Object.freeze([
   { id: 'overview', label: 'پیشخوان', enLabel: 'Control Center Overview', subtitle: 'نمای کلی درخواست‌ها، تماس‌های امروز، اشتراک‌ها و تیکت‌های باز' },
-  { id: 'requests', label: 'درخواست‌های خرید', enLabel: 'Purchase Requests', subtitle: 'مدیریت استعلام‌ها، تخصیص کارشناس و قیف فروش تعاملی' },
-  { id: 'customers', label: 'مدیریت مشتریان', enLabel: 'Customer CRM', subtitle: 'پرونده یکپارچه مشتریان، سوابق تماس، فرصت‌های فروش و پشتیبانی' },
-  { id: 'followups', label: 'تماس‌ها و پیگیری‌ها', enLabel: 'Calls & Follow-ups', subtitle: 'پیشگیری از فراموشی درخواست‌ها، تماس‌های معوق و برنامه امروز' },
-  { id: 'subscriptions', label: 'اشتراک‌ها', enLabel: 'Subscription Management', subtitle: 'وضعیت پلن‌های عادی، نقره‌ای، طلایی و ویژه بدون ابهام در پرداخت' },
-  { id: 'support', label: 'مرکز پشتیبانی', enLabel: 'Support Center', subtitle: 'مدیریت تیکت‌های پس از فروش، اولویت‌بندی و ارجاع تخصصی' },
-  { id: 'analytics', label: 'گزارش‌های فروش', enLabel: 'Sales Analytics', subtitle: 'تحلیل مراحل قیف فروش، تقاضای پلن‌ها و عملکرد پیگیری تیم' },
-  { id: 'settings', label: 'تنظیمات', enLabel: 'Settings', subtitle: 'تیم داخلی، سطح دسترسی نقش‌ها، ورودی درخواست‌ها و امنیت پنل' },
+  { id: 'requests', label: 'درخواست‌های خرید', enLabel: 'Purchase Requests', subtitle: 'مدیریت درخواست‌ها، ارجاع به کارشناس و پیگیری مراحل فروش' },
+  { id: 'customers', label: 'مدیریت مشتریان', enLabel: 'Customer CRM', subtitle: 'پرونده کامل مشتریان، سوابق تماس، درخواست‌های فروش و تیکت‌های پشتیبانی' },
+  { id: 'followups', label: 'تماس‌ها و پیگیری‌ها', enLabel: 'Calls & Follow-ups', subtitle: 'مدیریت تماس‌های معوق، برنامه پیگیری امروز و یادآورهای فروش' },
+  { id: 'subscriptions', label: 'اشتراک‌ها', enLabel: 'Subscription Management', subtitle: 'مدیریت پلن‌های عادی، نقره‌ای، طلایی و ویژه و وضعیت تمدید و پرداخت' },
+  { id: 'support', label: 'مرکز پشتیبانی', enLabel: 'Support Center', subtitle: 'رسیدگی به تیکت‌های مشتریان، اولویت‌بندی و ارجاع به تیم فنی' },
+  { id: 'analytics', label: 'گزارش‌های فروش', enLabel: 'Sales Analytics', subtitle: 'آمار مراحل فروش، میزان تقاضای هر پلن و عملکرد تیم فروش' },
+  { id: 'settings', label: 'تنظیمات', enLabel: 'Settings', subtitle: 'مدیریت تیم، سطوح دسترسی، اتصال فرم سایت و امنیت پنل' },
 ]);
 
 export const INTERNAL_ROLES = Object.freeze({
@@ -58,7 +58,7 @@ export const INTERNAL_ROLES = Object.freeze({
     id: 'sales_rep',
     label: 'کارشناس فروش',
     enLabel: 'Sales Representative',
-    description: 'تماس با مشتریان، ثبت نتایج تماس، زمان‌بندی پیگیری، پیشبرد قیف فروش و مشاهده سابقه مشتری',
+    description: 'تماس با مشتریان، ثبت نتایج مکالمه، زمان‌بندی پیگیری، پیشبرد مراحل فروش و مشاهده پرونده مشتری',
     permissions: Object.freeze([
       'view_all',
       'manage_requests',
@@ -85,25 +85,25 @@ export const INTERNAL_ROLES = Object.freeze({
 
 export const SALES_STATUSES = Object.freeze([
   { id: 'new_request', label: 'درخواست جدید', enLabel: 'New Request', tone: 'accent', pipelineStage: 'new_leads' },
-  { id: 'assigned', label: 'تخصیص داده‌شده', enLabel: 'Assigned', tone: 'neutral', pipelineStage: 'new_leads' },
-  { id: 'contact_attempted', label: 'تلاش برای تماس', enLabel: 'Contact Attempted', tone: 'info', pipelineStage: 'contacting' },
+  { id: 'assigned', label: 'ارجاع‌شده به کارشناس', enLabel: 'Assigned', tone: 'neutral', pipelineStage: 'new_leads' },
+  { id: 'contact_attempted', label: 'در حال پیگیری تماس', enLabel: 'Contact Attempted', tone: 'info', pipelineStage: 'contacting' },
   { id: 'in_consultation', label: 'در حال مشاوره', enLabel: 'In Consultation', tone: 'info', pipelineStage: 'consultation' },
   { id: 'proposal_sent', label: 'پیشنهاد ارسال‌شده', enLabel: 'Proposal Sent', tone: 'accent', pipelineStage: 'proposal' },
   { id: 'awaiting_decision', label: 'در انتظار تصمیم مشتری', enLabel: 'Awaiting Customer Decision', tone: 'warning', pipelineStage: 'negotiation' },
   { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', tone: 'warning', pipelineStage: 'awaiting_payment' },
-  { id: 'won', label: 'تکمیل‌شده / خرید موفق', enLabel: 'Completed / Won', tone: 'success', pipelineStage: 'won' },
-  { id: 'lost', label: 'بسته‌شده / از دست رفته', enLabel: 'Closed / Lost', tone: 'danger', pipelineStage: 'lost' },
+  { id: 'won', label: 'خرید موفق', enLabel: 'Completed / Won', tone: 'success', pipelineStage: 'won' },
+  { id: 'lost', label: 'بسته‌شده / انصراف', enLabel: 'Closed / Lost', tone: 'danger', pipelineStage: 'lost' },
 ]);
 
 export const PIPELINE_STAGES = Object.freeze([
-  { id: 'new_leads', label: 'سرنخ‌های جدید', enLabel: 'New Leads', defaultStatus: 'new_request', tone: 'accent' },
-  { id: 'contacting', label: 'در حال تماس', enLabel: 'Contacting', defaultStatus: 'contact_attempted', tone: 'info' },
+  { id: 'new_leads', label: 'درخواست‌های جدید', enLabel: 'New Leads', defaultStatus: 'new_request', tone: 'accent' },
+  { id: 'contacting', label: 'تماس اولیه', enLabel: 'Contacting', defaultStatus: 'contact_attempted', tone: 'info' },
   { id: 'consultation', label: 'مشاوره و دمو', enLabel: 'Consultation', defaultStatus: 'in_consultation', tone: 'info' },
   { id: 'proposal', label: 'ارسال پیشنهاد', enLabel: 'Proposal', defaultStatus: 'proposal_sent', tone: 'accent' },
   { id: 'negotiation', label: 'مذاکره و تصمیم‌گیری', enLabel: 'Negotiation', defaultStatus: 'awaiting_decision', tone: 'warning' },
   { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', defaultStatus: 'awaiting_payment', tone: 'warning' },
   { id: 'won', label: 'خرید موفق', enLabel: 'Won', defaultStatus: 'won', tone: 'success' },
-  { id: 'lost', label: 'از دست رفته', enLabel: 'Lost', defaultStatus: 'lost', tone: 'danger' },
+  { id: 'lost', label: 'انصراف / بسته', enLabel: 'Lost', defaultStatus: 'lost', tone: 'danger' },
 ]);
 
 export const CALL_OUTCOMES = Object.freeze([
@@ -122,7 +122,7 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
     id: 'basic',
     label: 'عادی',
     enLabel: 'Basic',
-    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    pricePlaceholder: 'بر اساس تعرفه مصوب',
     capabilities: Object.freeze([
       'مدیریت میزها و تایمر زنده ایستگاه‌ها',
       'تعرفه‌گذاری کنسول‌ها و تعداد دسته‌ها',
@@ -133,7 +133,7 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
     id: 'silver',
     label: 'نقره‌ای',
     enLabel: 'Silver',
-    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    pricePlaceholder: 'بر اساس تعرفه مصوب',
     capabilities: Object.freeze([
       'تمام امکانات پلن عادی',
       'مدیریت بوفه، موجودی و اتصال مستقیم به فاکتور میز',
@@ -144,7 +144,7 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
     id: 'gold',
     label: 'طلایی',
     enLabel: 'Gold',
-    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    pricePlaceholder: 'بر اساس تعرفه مصوب',
     capabilities: Object.freeze([
       'تمام امکانات پلن نقره‌ای',
       'گزارش‌های مالی تفکیکی و حسابرسی شیفت',
@@ -156,9 +156,9 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
     id: 'ultimate',
     label: 'ویژه',
     enLabel: 'Ultimate',
-    pricePlaceholder: 'مطابق تعرفه رسمی مصوب',
+    pricePlaceholder: 'بر اساس تعرفه مصوب',
     capabilities: Object.freeze([
-      'دسترسی کامل به تمام امکانات نرم‌افزار مترو گیم',
+      'دسترسی کامل به تمام امکانات نرم‌افزار گیم دیستریکت',
       'شبکه رقابت و تورنومنت بین گیم‌نت‌ها و چالش مستقیم',
       'چیدمان سه‌بعدی و پیست زنده پیشرفته سالن',
       'پشتیبانی اولویت‌دار و همراهی استقرار',
@@ -167,10 +167,10 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
 });
 
 export const SUBSCRIPTION_STATUSES = Object.freeze([
-  { id: 'inquiry', label: 'استعلام خرید', enLabel: 'Purchase Inquiry', tone: 'neutral' },
+  { id: 'inquiry', label: 'درخواست اولیه', enLabel: 'Purchase Inquiry', tone: 'neutral' },
   { id: 'awaiting_payment', label: 'در انتظار پرداخت', enLabel: 'Awaiting Payment', tone: 'warning' },
   { id: 'active', label: 'اشتراک فعال', enLabel: 'Active Subscription', tone: 'success' },
-  { id: 'expiring', label: 'در آستانه انقضا', enLabel: 'Expiring Subscription', tone: 'warning' },
+  { id: 'expiring', label: 'نزدیک به انقضا', enLabel: 'Expiring Subscription', tone: 'warning' },
   { id: 'expired', label: 'منقضی‌شده', enLabel: 'Expired Subscription', tone: 'danger' },
   { id: 'cancelled', label: 'لغوشده', enLabel: 'Cancelled Subscription', tone: 'danger' },
 ]);
@@ -186,7 +186,7 @@ export const SUPPORT_STATUSES = Object.freeze([
   { id: 'new', label: 'جدید', enLabel: 'New', tone: 'accent' },
   { id: 'in_progress', label: 'در حال بررسی', enLabel: 'In Progress', tone: 'info' },
   { id: 'awaiting_customer', label: 'در انتظار پاسخ مشتری', enLabel: 'Awaiting Customer', tone: 'warning' },
-  { id: 'escalated', label: 'ارجاع تخصصی (Escalated)', enLabel: 'Escalated', tone: 'danger' },
+  { id: 'escalated', label: 'ارجاع به تیم فنی', enLabel: 'Escalated', tone: 'danger' },
   { id: 'resolved', label: 'حل‌شده', enLabel: 'Resolved', tone: 'success' },
   { id: 'closed', label: 'بسته‌شده', enLabel: 'Closed', tone: 'neutral' },
 ]);
@@ -199,10 +199,10 @@ export const SUPPORT_PRIORITIES = Object.freeze([
 ]);
 
 export const REQUEST_SOURCES = Object.freeze([
-  { id: 'landing_page', label: 'صفحه فرود (Landing Page)' },
-  { id: 'inbound_call', label: 'تماس ورودی مستقیم' },
+  { id: 'landing_page', label: 'فرم سایت' },
+  { id: 'inbound_call', label: 'تماس تلفنی مستقیم' },
   { id: 'referral', label: 'معرفی گیم‌نت دیگر' },
-  { id: 'social_dm', label: 'پیام‌رسان / شبکه اجتماعی' },
+  { id: 'social_dm', label: 'تلگرام و شبکه‌های اجتماعی' },
 ]);
 
 const SALES_STATUS_MAP = Object.fromEntries(SALES_STATUSES.map((s) => [s.id, s]));
@@ -378,14 +378,14 @@ export function validatePipelineStageTransition({
     return { ok: false, error: 'مرحله فروش انتخاب‌شده معتبر نیست.' };
   }
   if (!hasRolePermission(roleId, 'move_pipeline')) {
-    return { ok: false, error: 'نقش فعلی شما مجوز تغییر مرحله در قیف فروش را ندارد.' };
+    return { ok: false, error: 'نقش فعلی شما مجوز تغییر مرحله فروش را ندارد.' };
   }
   if (targetStage === 'won') {
     if (!paymentVerified) {
       return {
         ok: false,
         requiresPaymentVerification: true,
-        error: 'تا پیش از تایید رسمی پرداخت، امکان انتقال فرصت به مرحله «خرید موفق» وجود ندارد.',
+        error: 'تا پیش از تایید رسمی پرداخت، امکان انتقال درخواست به مرحله «خرید موفق» وجود ندارد.',
       };
     }
     if (!hasRolePermission(roleId, 'verify_payment')) {
@@ -399,7 +399,7 @@ export function validatePipelineStageTransition({
     return {
       ok: false,
       requiresLossReason: true,
-      error: 'برای بستن درخواست به‌عنوان از دست رفته، ثبت دلیل عدم خرید الزامی است.',
+      error: 'برای بستن درخواست، ثبت دلیل انصراف مشتری الزامی است.',
     };
   }
   return {
@@ -491,7 +491,7 @@ export function buildCustomerTimeline(customerId, dataset = {}) {
       kind: 'inquiry',
       title: `ثبت درخواست خرید پلن ${getPlanMeta(req.planId).label}`,
       detail: `منبع: ${getRequestSourceLabel(req.source)} — وضعیت فعلی: ${getSalesStatusMeta(req.salesStatus).label}`,
-      actor: req.assignedTo ? staffMap[req.assignedTo] || 'تخصیص داده‌شده' : 'ورودی سامانه',
+      actor: req.assignedTo ? staffMap[req.assignedTo] || 'ارجاع‌شده' : 'فرم سایت',
       tone: 'accent',
     });
   }

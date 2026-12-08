@@ -10,6 +10,7 @@
     import('./tournaments-competition.mjs?v=20261126-2'),
     import('./tournaments-competition-renderers.mjs?v=20261126-2'),
     import('./dashboard-metrics.mjs?v=20261109-3'),
+    import('./tournament-track.js?v=20261207-3'),
   ]);
 
   const state = {
@@ -34,6 +35,7 @@
     comp: null,
     compUi: null,
     metrics: null,
+    track: null,
   };
 
   function formatFaNum(num) {
@@ -1254,10 +1256,56 @@
     document.getElementById('trnDirectRejectModal')?.removeAttribute('hidden');
   }
 
+  function renderLiveTrack() {
+    if (!state.track?.updateTournamentLiveTrack) return;
+    const cat = state.filters.category || 'all';
+    const matching =
+      cat === 'all'
+        ? state.tournaments
+        : state.tournaments.filter((t) => t.category === cat);
+    const trackList = matching.length > 0 ? matching : state.tournaments;
+
+    state.track.updateTournamentLiveTrack({
+      tournaments: trackList,
+      preferredTournamentId: state.selectedId,
+      callbacks: {
+        onSelectTournament: (trnId) => {
+          state.selectedId = trnId;
+          renderBracketDetail();
+        },
+        onOpenBracket: (trnId) => {
+          state.selectedId = trnId;
+          switchTab('brackets');
+          renderBracketDetail();
+        },
+        onRecordMatch: (trnId, matchId) => {
+          state.selectedId = trnId;
+          openMatchModal(matchId);
+        },
+        onUpdateLiveScore: async ({ tournamentId, matchId, scoreA, scoreB }) => {
+          try {
+            await postTournamentAction({
+              action: 'update_live_score',
+              tournamentId,
+              matchId,
+              scoreA,
+              scoreB,
+            });
+            state.selectedId = tournamentId;
+            renderAll();
+          } catch (err) {
+            showToast(err.message);
+          }
+        },
+      },
+    });
+  }
+
   function renderAll() {
     populateDynamicPickers();
     renderKPIsAndHero();
     renderCategoryBar();
+    renderLiveTrack();
     renderOverview();
     renderChallenges();
     renderDirectChallenges();
@@ -1291,6 +1339,7 @@
       if (catBtn) {
         state.filters.category = catBtn.getAttribute('data-trn-category') || 'all';
         renderCategoryBar();
+        renderLiveTrack();
         renderOverview();
         renderChallenges();
         renderDirectChallenges();
@@ -2240,12 +2289,13 @@
 
   async function renderTournamentsPage() {
     if (!document.getElementById('mgTournamentsRoot')) return;
-    const [engine, ui, comp, compUi, metrics] = await modulesPromise;
+    const [engine, ui, comp, compUi, metrics, track] = await modulesPromise;
     state.engine = engine;
     state.ui = ui;
     state.comp = comp;
     state.compUi = compUi;
     state.metrics = metrics;
+    state.track = track;
     bindEventsOnce();
     await fetchFreshData();
     switchTab(state.activeTab || 'overview');

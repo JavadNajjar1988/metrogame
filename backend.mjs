@@ -804,6 +804,46 @@ const routes = {
       return bundleResp({ tournament: target });
     }
 
+    if (action === 'update_live_score') {
+      const tournamentId = field(form, 'tournamentId');
+      const matchId = field(form, 'matchId');
+      const target = tournaments.find((t) => same(t.id, tournamentId));
+      if (!target || !target.bracket || !Array.isArray(target.bracket.rounds)) {
+        invalid('تورنومنت یا جدول مسابقه پیدا نشد.');
+      }
+
+      const rawA = Number(normalizeDigits(form.get('scoreA') ?? 0));
+      const rawB = Number(normalizeDigits(form.get('scoreB') ?? 0));
+      if (
+        !Number.isFinite(rawA) ||
+        !Number.isFinite(rawB) ||
+        rawA < 0 ||
+        rawB < 0 ||
+        rawA > 999 ||
+        rawB > 999
+      ) {
+        invalid('امتیاز زنده واردشده معتبر نیست.');
+      }
+
+      let foundMatch = null;
+      for (const round of target.bracket.rounds) {
+        const m = (round.matches || []).find((item) => item.id === matchId);
+        if (m) {
+          foundMatch = m;
+          break;
+        }
+      }
+      if (!foundMatch) invalid('دیدار مورد نظر پیدا نشد.');
+      if (foundMatch.status !== 'ready' || !foundMatch.playerA || !foundMatch.playerB) {
+        invalid('امکان تغییر امتیاز زنده فقط برای دیدارهای در جریان وجود دارد.');
+      }
+
+      foundMatch.scoreA = Math.floor(rawA);
+      foundMatch.scoreB = Math.floor(rawB);
+      await save('tournaments.json', tournaments);
+      return bundleResp({ tournament: target });
+    }
+
     if (action === 'update_tournament_prize') {
       const tournamentId = field(form, 'tournamentId');
       const modeAction = cleanText(form.get('modeAction'), 30) || 'confirm';

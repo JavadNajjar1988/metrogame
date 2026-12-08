@@ -32,7 +32,8 @@ import {
   buildCustomerTimeline,
   computeDashboardKpis,
   formatPersianDateTime,
-} from './control-center-logic.mjs?v=20261130-1';
+  formatPersianDate,
+} from './control-center-logic.mjs?v=20261203-1';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -146,7 +147,7 @@ function toLocalInputDateTime(iso = new Date().toISOString()) {
 }
 
 function getStaffName(staffId) {
-  if (!staffId) return 'تخصیص‌نیافته';
+  if (!staffId) return 'بدون کارشناس';
   const m = ui.data?.team?.find((t) => t.id === staffId);
   return m ? m.name : 'نامشخص';
 }
@@ -240,25 +241,25 @@ async function initAuthGate() {
 
     if (authMode === 'needs_claim') {
       dom.authNotice.textContent =
-        'اولین راه‌اندازی امنیتی: هنوز رمز عبور داخلی تنظیم نشده است. یک رمز عبور مدیریتی (حداقل ۸ کاراکتر) تعریف کنید تا مرکز کنترل قفل و فعال شود.';
-      dom.authPasscodeLabel.textContent = 'تعیین رمز عبور مدیر اولیه';
+        'اولین راه‌اندازی: هنوز رمز عبور پنل تنظیم نشده است. یک رمز عبور مدیریتی (حداقل ۸ کاراکتر) تعریف کنید تا دسترسی فعال شود.';
+      dom.authPasscodeLabel.textContent = 'تعیین رمز عبور مدیریت';
       dom.authConfirmWrap.hidden = false;
       dom.authPasscodeConfirm.required = true;
-      dom.authSubmitBtn.textContent = 'ثبت رمز عبور و ورود به مرکز کنترل';
+      dom.authSubmitBtn.textContent = 'ثبت رمز عبور و ورود به پنل';
     } else if (authMode === 'env_configured') {
       dom.authNotice.textContent =
-        'رمز عبور مرکز کنترل از طریق متغیر محیطی سرور (CONTROL_CENTER_PASSCODE) محافظت می‌شود. کارشناس داخلی و رمز عبور را وارد کنید.';
-      dom.authPasscodeLabel.textContent = 'رمز عبور داخلی';
+        'دسترسی به پنل فروش با رمز عبور سازمانی محافظت می‌شود. کارشناس و رمز عبور خود را وارد کنید.';
+      dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
-      dom.authSubmitBtn.textContent = 'ورود امن به مرکز کنترل';
+      dom.authSubmitBtn.textContent = 'ورود به پنل فروش';
     } else {
       dom.authNotice.textContent =
-        'دسترسی به این بخش فقط برای تیم فروش، مدیریت و پشتیبانی Game District مجاز است. پروفایل و رمز عبور داخلی خود را وارد کنید.';
-      dom.authPasscodeLabel.textContent = 'رمز عبور داخلی';
+        'ورود به این بخش مخصوص تیم فروش، مدیریت و پشتیبانی گیم دیستریکت است. نام کارشناس و رمز عبور را وارد کنید.';
+      dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
-      dom.authSubmitBtn.textContent = 'ورود به مرکز کنترل';
+      dom.authSubmitBtn.textContent = 'ورود به پنل فروش';
     }
   } catch (err) {
     dom.authNotice.textContent = err.message;
@@ -541,7 +542,7 @@ function renderOverview() {
   const openCount = ui.data.requests.filter((r) => r.salesStatus !== 'won' && r.salesStatus !== 'lost').length;
   const scopeConfig = {
     all: {
-      label: 'درخواست‌های فعال در قیف فروش',
+      label: 'درخواست‌های فعال در مراحل فروش',
       value: openCount,
       unit: 'پرونده باز',
       sub: `${kpis.totalRequests} کل درخواست · ${kpis.activeSubscriptions} اشتراک فعال`,
@@ -614,14 +615,14 @@ function renderOverview() {
       <!-- Right Card (Zelvo Active Balance Equivalent) -->
       <article class="cc-card cc-hero-balance-card">
         <div class="cc-hero-top">
-          <div class="cc-scope-pills" role="tablist" aria-label="بازه نمایش شاخص اصلی">
+          <div class="cc-scope-pills" role="tablist" aria-label="فیلتر نمای اصلی">
             <button type="button" class="cc-scope-pill ${ui.overviewScope === 'all' ? 'is-active' : ''}" data-overview-scope="all">
               <span class="cc-scope-dot"></span>
-              <span>همه فعال</span>
+              <span>همه پرونده‌ها</span>
             </button>
             <button type="button" class="cc-scope-pill ${ui.overviewScope === 'new' ? 'is-active' : ''}" data-overview-scope="new">
               <span class="cc-scope-dot is-forest"></span>
-              <span>جدید</span>
+              <span>درخواست جدید</span>
             </button>
             <button type="button" class="cc-scope-pill ${ui.overviewScope === 'awaiting' ? 'is-active' : ''}" data-overview-scope="awaiting">
               <span class="cc-scope-dot is-warm"></span>
@@ -630,8 +631,8 @@ function renderOverview() {
           </div>
 
           <div class="cc-hero-code">
-            <span>شناسه پنل فروش</span>
-            <strong class="cc-mono cc-ltr">GD-CTRL-${String(kpis.totalRequests).padStart(4, '0')}</strong>
+            <span>تاریخ امروز</span>
+            <strong class="cc-tabular">${esc(formatPersianDate(new Date().toISOString()))}</strong>
           </div>
         </div>
 
@@ -652,7 +653,7 @@ function renderOverview() {
                 : `<button type="button" class="cc-btn cc-btn-primary" data-go-section="requests">مشاهده درخواست‌های خرید</button>`
             }
             <button type="button" class="cc-btn cc-btn-outline" data-go-section="requests" data-go-view="pipeline">
-              باز کردن قیف فروش
+              مشاهده مراحل فروش
             </button>
           </div>
 
@@ -708,7 +709,7 @@ function renderOverview() {
     </section>
 
     <!-- ROW 2: ZELVO 3-COLUMN ANALYTICS & ACTION BENTO -->
-    <section class="cc-bento-mid" aria-label="تحلیل پلن‌ها، قیف فروش و اقدامات فوری">
+    <section class="cc-bento-mid" aria-label="تحلیل پلن‌ها، مراحل فروش و اقدامات فوری">
       <!-- Card A: Plan Distribution Donut (Zelvo Spending Card) -->
       <article class="cc-card cc-card-pad cc-donut-card" data-donut-total="${planTotal}">
         <div class="cc-bento-head">
@@ -761,14 +762,14 @@ function renderOverview() {
             <span class="cc-bento-icon" aria-hidden="true">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 15V9M8.5 15V5M13 15V8M16.5 15V3.5"/></svg>
             </span>
-            <h3 class="cc-bento-title">قیف فروش</h3>
+            <h3 class="cc-bento-title">مراحل فروش</h3>
           </div>
-          <button type="button" class="cc-bento-pill" data-go-section="requests" data-go-view="pipeline">نمای کانبان</button>
+          <button type="button" class="cc-bento-pill" data-go-section="requests" data-go-view="pipeline">تابلو فروش</button>
         </div>
 
         <div class="cc-progress-hero">
-          <strong class="cc-tabular">${kpis.totalRequests} فرصت فروش</strong>
-          <span><span class="is-positive cc-tabular">${kpis.monthlyWonCount} خرید موفق</span> · ${kpis.activeSubscriptions} اشتراک فعال تاییدشده</span>
+          <strong class="cc-tabular">${kpis.totalRequests} پرونده فروش</strong>
+          <span><span class="is-positive cc-tabular">${kpis.monthlyWonCount} خرید موفق</span> · ${kpis.activeSubscriptions} اشتراک فعال</span>
         </div>
 
         <div class="cc-zbars">
@@ -854,7 +855,7 @@ function renderOverview() {
         <div class="cc-activity-list">
           ${
             secondaryRows.length === 0
-              ? `<div class="cc-empty-state" style="padding:20px 8px;"><strong>همه پیگیری‌های فوری رسیدگی شده‌اند</strong><span>صف اقدامات امروز پاک است.</span></div>`
+              ? `<div class="cc-empty-state" style="padding:20px 8px;"><strong>همه پیگیری‌های فوری رسیدگی شده‌اند</strong><span>مورد فوری در صف انتظار نیست.</span></div>`
               : secondaryRows
                   .map(
                     (row) => `
@@ -940,7 +941,7 @@ function renderOverview() {
             <span class="cc-bento-icon" aria-hidden="true">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10.5 16 4l-3.5 12-2.8-4.2L4 10.5Z"/></svg>
             </span>
-            <h3 class="cc-bento-title">تیم فروش و وضعیت اشتراک‌ها</h3>
+            <h3 class="cc-bento-title">کارشناسان و وضعیت اشتراک‌ها</h3>
           </div>
           <button type="button" class="cc-bento-pill" data-go-section="analytics">گزارش‌ها</button>
         </div>
@@ -955,7 +956,7 @@ function renderOverview() {
                   <span class="cc-team-avatar">${esc(initials(m.name))}</span>
                   <div class="cc-team-chip-meta">
                     <strong>${esc(m.name)}</strong>
-                    <span>${esc(getRoleMeta(m.role).label)} · ${owned} باز</span>
+                    <span>${esc(getRoleMeta(m.role).label)} · ${owned} پرونده فعال</span>
                   </div>
                 </div>
               `;
@@ -993,13 +994,13 @@ function renderRequestsSection() {
     <div class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>درخواست‌های خرید و قیف فروش</h3>
+          <h3>درخواست‌های خرید و مراحل فروش</h3>
           <p>${filtered.length} درخواست نمایش داده می‌شود · ${unassignedCount} مورد بدون کارشناس مسئول</p>
         </div>
         <div class="cc-filters">
           <div class="cc-seg" role="tablist" aria-label="نحوه نمایش درخواست‌ها">
             <button type="button" class="cc-seg-btn ${ui.requestsView === 'table' ? 'is-active' : ''}" data-req-view="table">نمای جدول</button>
-            <button type="button" class="cc-seg-btn ${ui.requestsView === 'pipeline' ? 'is-active' : ''}" data-req-view="pipeline">قیف فروش (Kanban)</button>
+            <button type="button" class="cc-seg-btn ${ui.requestsView === 'pipeline' ? 'is-active' : ''}" data-req-view="pipeline">نمای ستونی مراحل</button>
           </div>
           ${
             can('manage_requests')
@@ -1112,8 +1113,8 @@ function renderRequestsTable(rows) {
                   <td>
                     ${
                       canAssign
-                        ? `<select class="cc-stage-select" data-assign-req="${esc(req.id)}" aria-label="تخصیص کارشناس">
-                            <option value="">تخصیص‌نیافته</option>
+                        ? `<select class="cc-stage-select" data-assign-req="${esc(req.id)}" aria-label="انتخاب کارشناس">
+                            <option value="">بدون کارشناس</option>
                             ${ui.data.team
                               .map(
                                 (m) => `<option value="${esc(m.id)}" ${req.assignedTo === m.id ? 'selected' : ''}>${esc(m.name)}</option>`
@@ -1127,7 +1128,7 @@ function renderRequestsTable(rows) {
                   <td class="cc-tabular">${esc(formatPersianDateTime(req.createdAt))}</td>
                   <td>
                     <div class="cc-row-actions">
-                      <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">جزئیات و CRM</button>
+                      <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">مشاهده پرونده</button>
                       <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(req.customerId)}" data-open-call="1">تماس</button>
                     </div>
                   </td>
@@ -1159,7 +1160,7 @@ function renderPipelineKanban(rows) {
               <div class="cc-kanban-body">
                 ${
                   cards.length === 0
-                    ? `<div class="cc-cell-sub" style="padding: 16px 6px; text-align: center;">فرصتی در این مرحله نیست</div>`
+                    ? `<div class="cc-cell-sub" style="padding: 16px 6px; text-align: center;">درخواستی در این مرحله نیست</div>`
                     : cards
                         .map((req) => {
                           const st = getSalesStatusMeta(req.salesStatus);
@@ -1189,7 +1190,7 @@ function renderPipelineKanban(rows) {
                                       </select>`
                                     : `<span class="cc-cell-sub">فقط مشاهده</span>`
                                 }
-                                <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">پروفایل</button>
+                                <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">پرونده</button>
                               </div>
                             </article>
                           `;
@@ -1225,8 +1226,8 @@ function renderCustomersSection() {
     <div class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>فهرست یکپارچه مشتریان و گیم‌نت‌ها (CRM)</h3>
-          <p>${list.length} پرونده ثبت‌شده · روی هر مشتری کلیک کنید تا پروفایل کامل و تایم‌لاین باز شود</p>
+          <h3>فهرست مشتریان و گیم‌نت‌ها</h3>
+          <p>${list.length} پرونده ثبت‌شده · روی هر مشتری کلیک کنید تا پرونده کامل و تاریخچه فعالیت‌ها باز شود</p>
         </div>
         <div class="cc-filters">
           <input
@@ -1253,7 +1254,7 @@ function renderCustomersSection() {
               <th>شماره تماس</th>
               <th>آخرین وضعیت فروش</th>
               <th>اشتراک</th>
-              <th>تلاش‌های تماس</th>
+              <th>تعداد تماس‌ها</th>
               <th>کارشناس مسئول</th>
               <th>عملیات</th>
             </tr>
@@ -1278,7 +1279,7 @@ function renderCustomersSection() {
                     <td>${esc(getStaffName(cust.assignedTo || req?.assignedTo))}</td>
                     <td>
                       <div class="cc-row-actions">
-                        <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(cust.id)}">پروفایل کامل</button>
+                        <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(cust.id)}">مشاهده پرونده</button>
                         <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(cust.id)}" data-open-call="1">ثبت تماس</button>
                       </div>
                     </td>
@@ -1313,7 +1314,7 @@ function renderUnifiedCustomerProfile(cust) {
   const tabs = [
     { id: 'overview', label: 'نمای کلی' },
     { id: 'calls', label: `سوابق تماس (${customerCalls.length})` },
-    { id: 'opportunities', label: `فرصت‌های فروش (${customerReqs.length})` },
+    { id: 'opportunities', label: `درخواست‌های فروش (${customerReqs.length})` },
     { id: 'subscriptions', label: `اشتراک‌ها (${customerSubs.length})` },
     { id: 'tickets', label: `تیکت‌های پشتیبانی (${customerTickets.length})` },
     { id: 'notes', label: `یادداشت‌ها و فعالیت‌ها (${timeline.length})` },
@@ -1346,20 +1347,20 @@ function renderUnifiedCustomerProfile(cust) {
           <div class="cc-phone-number cc-mono cc-ltr">${esc(cust.phone)}</div>
           ${
             dialable
-              ? `<a href="tel:${esc(dialable)}" class="cc-btn cc-btn-primary cc-btn-full" data-dial-clicked="1">تماس با مشتری (باز کردن شماره‌گیر)</a>`
+              ? `<a href="tel:${esc(dialable)}" class="cc-btn cc-btn-primary cc-btn-full" data-dial-clicked="1">شماره‌گیری تماس</a>`
               : `<button type="button" class="cc-btn cc-btn-full" disabled>شماره تماس معتبر نیست</button>`
           }
           <p class="cc-contact-disclaimer">
-            دکمه تماس فقط شماره‌گیر دستگاه را باز می‌کند و تماس به‌صورت خودکار ثبت نمی‌شود؛ پس از مکالمه، نتیجه را از فرم «ثبت نتیجه تماس» ثبت کنید.
+            پس از پایان مکالمه، نتیجه تماس را از بخش «ثبت نتیجه تماس» ذخیره کنید.
           </p>
         </div>
 
         <div class="cc-kv-list">
           <div class="cc-kv-row"><span>تجهیزات سالن</span><strong>${esc(cust.stationCount || 'ثبت نشده')}</strong></div>
           <div class="cc-kv-row"><span>ایمیل</span><strong class="cc-ltr">${esc(cust.email || 'ثبت نشده')}</strong></div>
-          <div class="cc-kv-row"><span>آخرین تلاش تماس</span><strong class="cc-tabular">${esc(formatPersianDateTime(cust.lastContactAt, 'هنوز تماس گرفته نشده'))}</strong></div>
-          <div class="cc-kv-row"><span>تعداد تلاش‌های تماس</span><strong class="cc-tabular">${cust.contactAttempts || 0} بار</strong></div>
-          <div class="cc-kv-row"><span>پیگیری برنامه‌ریزی‌شده بعدی</span><strong class="cc-tabular">${esc(formatPersianDateTime(nextPendingFu?.scheduledAt || primaryReq?.nextFollowUpAt, 'زمان‌بندی نشده'))}</strong></div>
+          <div class="cc-kv-row"><span>آخرین تماس</span><strong class="cc-tabular">${esc(formatPersianDateTime(cust.lastContactAt, 'هنوز تماس گرفته نشده'))}</strong></div>
+          <div class="cc-kv-row"><span>تعداد تماس‌ها</span><strong class="cc-tabular">${cust.contactAttempts || 0} بار</strong></div>
+          <div class="cc-kv-row"><span>پیگیری بعدی</span><strong class="cc-tabular">${esc(formatPersianDateTime(nextPendingFu?.scheduledAt || primaryReq?.nextFollowUpAt, 'زمان‌بندی نشده'))}</strong></div>
           <div class="cc-kv-row"><span>کارشناس مسئول</span><strong>${esc(getStaffName(responsibleId))}</strong></div>
         </div>
 
@@ -1388,7 +1389,7 @@ function renderUnifiedCustomerProfile(cust) {
                 <div class="cc-field is-span-2">
                   <label for="ccProfileAssignSelect">تغییر کارشناس مسئول</label>
                   <select id="ccProfileAssignSelect" class="cc-select" data-assign-req="${esc(primaryReq.id)}">
-                    <option value="">تخصیص‌نیافته</option>
+                    <option value="">بدون کارشناس</option>
                     ${ui.data.team
                       .map(
                         (m) => `<option value="${esc(m.id)}" ${primaryReq.assignedTo === m.id ? 'selected' : ''}>${esc(m.name)}</option>`
@@ -1442,7 +1443,7 @@ function renderInlineCallResultForm(cust, primaryReq) {
       <div class="cc-panel-head">
         <div>
           <h3>ثبت نتیجه تماس با ${esc(cust.name)} (${esc(cust.centerName)})</h3>
-          <p>پس از ثبت، تاریخچه تماس، شمارنده تلاش‌ها، تایم‌لاین و پیگیری بعدی به‌صورت خودکار به‌روزرسانی می‌شود.</p>
+          <p>پس از ذخیره، سوابق تماس، تعداد تماس‌ها، تاریخچه فعالیت‌ها و پیگیری بعدی به‌روزرسانی می‌شود.</p>
         </div>
       </div>
       <div class="cc-panel-pad">
@@ -1489,7 +1490,7 @@ function renderInlineCallResultForm(cust, primaryReq) {
           <p class="cc-form-error" id="ccCallFormError"></p>
           <div class="cc-form-actions">
             <button type="button" class="cc-btn cc-btn-sm" data-toggle-inline-call="1">انصراف</button>
-            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ذخیره نتیجه تماس و ثبت در تایم‌لاین</button>
+            <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ذخیره نتیجه تماس</button>
           </div>
         </form>
       </div>
@@ -1513,7 +1514,7 @@ function renderCustomerTabBody(cust, ctx) {
             : ''
         }
         <div>
-          <h4 style="margin:0 0 8px; font-size:14px; font-weight:800;">تایم‌لاین زمانی فعالیت‌های مشتری</h4>
+          <h4 style="margin:0 0 8px; font-size:14px; font-weight:800;">تاریخچه فعالیت‌های مشتری</h4>
           ${renderTimelineList(ctx.timeline)}
         </div>
       </div>
@@ -1562,7 +1563,7 @@ function renderCustomerTabBody(cust, ctx) {
 
   if (ui.customerTab === 'opportunities') {
     if (ctx.customerReqs.length === 0) {
-      return `<div class="cc-empty-state"><strong>فرصت فروشی ثبت نشده است</strong></div>`;
+      return `<div class="cc-empty-state"><strong>درخواست فروشی ثبت نشده است</strong></div>`;
     }
     return `
       <div style="display:flex; flex-direction:column; gap:12px;">
@@ -1576,7 +1577,7 @@ function renderCustomerTabBody(cust, ctx) {
                   <strong>${esc(req.id)} · پلن ${esc(getPlanMeta(req.planId).label)}</strong>
                   <div class="cc-meta-line">
                     <span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span>
-                    <span>مرحله قیف: ${esc(stage.label)}</span>
+                    <span>مرحله فروش: ${esc(stage.label)}</span>
                     <span>· پرداخت: ${req.paymentVerified ? 'تاییدشده' : 'تایید نشده'}</span>
                   </div>
                   ${req.lossReason ? `<span class="cc-cell-sub">دلیل بسته شدن: ${esc(req.lossReason)}</span>` : ''}
@@ -1619,7 +1620,7 @@ function renderCustomerTabBody(cust, ctx) {
             return `
               <div class="cc-list-row" style="border:1px solid var(--cc-border); border-radius:var(--cc-radius-md); align-items:flex-start;">
                 <div class="cc-list-main">
-                  <strong>${esc(sub.id)} · پلن ${esc(plan.label)} (${esc(plan.enLabel)})</strong>
+                  <strong>${esc(sub.id)} · پلن ${esc(plan.label)}</strong>
                   <div class="cc-meta-line">
                     <span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span>
                     <span class="cc-status is-${esc(pay.tone)}">${esc(pay.label)}</span>
@@ -1688,7 +1689,7 @@ function renderCustomerTabBody(cust, ctx) {
           <textarea id="ccNoteBody" name="note" class="cc-textarea" placeholder="نکات داخلی مذاکره، شرایط ویژه مجموعه یا هماهنگی با تیم پشتیبانی..." required></textarea>
         </div>
         <div style="display:flex; justify-content:flex-end;">
-          <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ثبت یادداشت در تایم‌لاین</button>
+          <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ثبت یادداشت</button>
         </div>
       </form>
       ${renderTimelineList(ctx.timeline)}
@@ -1741,18 +1742,18 @@ function renderFollowUpsSection() {
       buckets.overdue.length > 0
         ? `
         <div class="cc-alert-box">
-          <span>هشدار: ${buckets.overdue.length} پیگیری معوق در انتظار تماس است. برای جلوگیری از از دست رفتن فرصت‌های فروش، ابتدا موارد معوق را رسیدگی کنید.</span>
+          <span>هشدار: ${buckets.overdue.length} پیگیری معوق در انتظار تماس است. برای حفظ مشتریان، ابتدا موارد معوق را پیگیری کنید.</span>
           <button type="button" class="cc-btn cc-btn-danger cc-btn-sm" data-fu-bucket="overdue">نمایش معوق‌ها</button>
         </div>`
         : ''
     }
 
-    <!-- Compact Daily Activity Highlights -->
+    <!-- Daily Priority Calls -->
     <div class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>نمای فشرده توجه روزانه</h3>
-          <p>درخواست‌هایی که هنوز اولین تماس با آن‌ها برقرار نشده یا پیگیری فوری دارند</p>
+          <h3>اولویت‌های تماس امروز</h3>
+          <p>مشتریانی که هنوز اولین تماس با آن‌ها گرفته نشده یا نیاز به پیگیری فوری دارند</p>
         </div>
         <div class="cc-meta-line">
           <span>معوق: <strong class="cc-tabular">${buckets.overdue.length}</strong></span>
@@ -1834,7 +1835,7 @@ function renderFollowUpsSection() {
                             ${
                               can('assign_owner')
                                 ? `<select class="cc-stage-select" data-reassign-fu="${esc(fu.id)}" aria-label="تغییر مسئول پیگیری">
-                                    <option value="">تخصیص‌نیافته</option>
+                                    <option value="">بدون کارشناس</option>
                                     ${ui.data.team
                                       .map(
                                         (m) => `<option value="${esc(m.id)}" ${fu.assignedTo === m.id ? 'selected' : ''}>${esc(m.name)}</option>`
@@ -1890,12 +1891,10 @@ function renderSubscriptionsSection() {
             <div class="cc-plan-card ${plan.id === 'ultimate' ? 'is-ultimate' : ''}">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <h4>پلن ${esc(plan.label)}</h4>
-                <span class="cc-cell-sub cc-mono">${esc(plan.enLabel)}</span>
+                <span class="cc-status is-${plan.id === 'ultimate' ? 'accent' : 'neutral'} cc-tabular">${activeCount} اشتراک فعال</span>
               </div>
               <div class="cc-meta-line">
                 <span>تعرفه: ${esc(plan.pricePlaceholder)}</span>
-                <span aria-hidden="true">·</span>
-                <strong class="cc-tabular">${activeCount} فعال</strong>
               </div>
               <ul class="cc-plan-caps">
                 ${plan.capabilities.map((c) => `<li>• ${esc(c)}</li>`).join('')}
@@ -1909,8 +1908,8 @@ function renderSubscriptionsSection() {
     <section class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>وضعیت اشتراک‌ها و تفکیک پرداخت</h3>
-          <p>تفکیک دقیق میان استعلام خرید، انتظار پرداخت، اشتراک فعال، در آستانه انقضا، منقضی و لغوشده</p>
+          <h3>وضعیت اشتراک‌ها و پرداخت‌ها</h3>
+          <p>پیگیری کامل اشتراک‌ها از درخواست اولیه تا فعال‌سازی، تمدید و تسویه مالی</p>
         </div>
         <div class="cc-seg" role="tablist">
           <button type="button" class="cc-seg-btn ${ui.subscriptionFilter === 'all' ? 'is-active' : ''}" data-sub-filter="all">همه (${ui.data.subscriptions.length})</button>
@@ -1960,7 +1959,7 @@ function renderSubscriptionsSection() {
                           <td>${esc(sub.renewalStatus)}</td>
                           <td>
                             <div class="cc-row-actions">
-                              <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(sub.customerId)}">پروفایل</button>
+                              <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(sub.customerId)}">پرونده</button>
                               ${
                                 can('manage_subscriptions')
                                   ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-edit-sub="${esc(sub.id)}">مدیریت</button>`
@@ -2092,12 +2091,12 @@ function renderSupportSection() {
                   }
                   ${
                     can('escalate_tickets') && activeTicket.status !== 'escalated'
-                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-danger" data-ticket-quick-status="${esc(activeTicket.id)}" data-status="escalated">ارجاع تخصصی</button>`
+                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-danger" data-ticket-quick-status="${esc(activeTicket.id)}" data-status="escalated">ارجاع به تیم فنی</button>`
                       : ''
                   }
                   ${
                     can('manage_tickets') && activeTicket.status !== 'resolved'
-                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-ticket-quick-status="${esc(activeTicket.id)}" data-status="resolved">علامت حل‌شده</button>`
+                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-ticket-quick-status="${esc(activeTicket.id)}" data-status="resolved">تایید حل مشکل</button>`
                       : ''
                   }
                 </div>
@@ -2122,7 +2121,7 @@ function renderSupportSection() {
                       </select>
                       <label class="cc-cell-sub">مسئول:</label>
                       <select class="cc-stage-select" style="width:150px;" data-ticket-field="assignedTo" data-ticket-id="${esc(activeTicket.id)}">
-                        <option value="">تخصیص‌نیافته</option>
+                        <option value="">بدون کارشناس</option>
                         ${ui.data.team
                           .map(
                             (m) => `<option value="${esc(m.id)}" ${activeTicket.assignedTo === m.id ? 'selected' : ''}>${esc(m.name)}</option>`
@@ -2200,15 +2199,11 @@ function renderAnalyticsSection() {
   });
 
   return `
-    <div class="cc-alert-box is-warning">
-      <span>گزارش‌های زیر بر اساس رکوردهای ثبت‌شده در پایگاه داده مرکز کنترل (شامل داده‌های نمونه اولیه) محاسبه می‌شوند و هیچ عدد یا درآمد ساختگی نمایش داده نمی‌شود.</span>
-    </div>
-
     <div class="cc-grid-equal">
       <section class="cc-panel">
         <div class="cc-panel-head">
           <div>
-            <h3>توزیع فرصت‌ها در قیف فروش</h3>
+            <h3>توزیع درخواست‌ها در مراحل فروش</h3>
             <p>مجموع ${kpis.totalRequests} درخواست ثبت‌شده در کل مراحل</p>
           </div>
         </div>
@@ -2243,7 +2238,7 @@ function renderAnalyticsSection() {
               (p) => `
               <div class="cc-bar-row">
                 <div class="cc-bar-head">
-                  <span>پلن ${esc(p.label)} (${esc(p.enLabel)})</span>
+                  <span>پلن ${esc(p.label)}</span>
                   <strong class="cc-tabular">${p.requestCount} درخواست · ${p.activeSubCount} فعال</strong>
                 </div>
                 <div class="cc-bar-track">
@@ -2309,7 +2304,7 @@ function renderSettingsSection() {
       <section class="cc-panel">
         <div class="cc-panel-head">
           <div>
-            <h3>نقش‌های داخلی و ماتریس دسترسی</h3>
+            <h3>نقش‌ها و سطوح دسترسی تیم</h3>
             <p>تفکیک مسئولیت میان مدیریت، فروش و پشتیبانی</p>
           </div>
         </div>
@@ -2319,7 +2314,7 @@ function renderSettingsSection() {
               (r) => `
               <div class="cc-list-row">
                 <div class="cc-list-main">
-                  <strong>${esc(r.label)} <span class="cc-cell-sub" style="display:inline;">(${esc(r.enLabel)})</span></strong>
+                  <strong>${esc(r.label)}</strong>
                   <span class="cc-cell-sub">${esc(r.description)}</span>
                 </div>
                 ${
@@ -2336,15 +2331,15 @@ function renderSettingsSection() {
       <section class="cc-panel">
         <div class="cc-panel-head">
           <div>
-            <h3>امنیت دسترسی و اتصال ورودی درخواست‌ها</h3>
-            <p>مدیریت کانال دریافت استعلام خرید و محافظت از مسیر مرکز کنترل</p>
+            <h3>امنیت ورود و اتصال فرم سایت</h3>
+            <p>وضعیت دریافت خودکار درخواست‌های خرید و محافظت از دسترسی پنل</p>
           </div>
         </div>
         <div class="cc-panel-pad cc-kv-list">
-          <div class="cc-kv-row"><span>نشانی مستقل مرکز کنترل</span><strong class="cc-mono cc-ltr">/control-center</strong></div>
-          <div class="cc-kv-row"><span>مسیر ثبت استعلام خرید از صفحه فرود</span><strong class="cc-mono cc-ltr">POST /api/control-center/public/inquiries</strong></div>
-          <div class="cc-kv-row"><span>وضعیت احراز هویت سرور</span><strong>${ui.data.meta?.authMode === 'env_configured' ? 'متغیر محیطی CONTROL_CENTER_PASSCODE' : 'رمز عبور هش‌شده در سرور (scrypt)'}</strong></div>
-          <div class="cc-kv-row"><span>ذخیره توکن نشست</span><strong>فقط در حافظه موقت مرورگر (بدون localStorage)</strong></div>
+          <div class="cc-kv-row"><span>نشانی پنل فروش و پشتیبانی</span><strong class="cc-mono cc-ltr">/control-center</strong></div>
+          <div class="cc-kv-row"><span>اتصال فرم درخواست سایت</span><strong>فعال (ثبت خودکار در بخش درخواست‌ها)</strong></div>
+          <div class="cc-kv-row"><span>وضعیت امنیت ورود</span><strong>${ui.data.meta?.authMode === 'env_configured' ? 'محافظت‌شده با رمز عبور سازمانی' : 'محافظت‌شده با رمز عبور اختصاصی'}</strong></div>
+          <div class="cc-kv-row"><span>سیاست نشست کاربری</span><strong>نشست امن موقت (نیازمند ورود مجدد پس از بستن صفحه)</strong></div>
         </div>
       </section>
     </div>
@@ -2352,7 +2347,7 @@ function renderSettingsSection() {
     <section class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>اعضای تیم داخلی Game District</h3>
+          <h3>اعضای تیم گیم دیستریکت</h3>
           <p>${ui.data.team.length} عضو فعال ثبت‌شده</p>
         </div>
       </div>
@@ -2427,7 +2422,7 @@ function renderSettingsSection() {
 function openNewRequestModal() {
   openModal(
     'ثبت درخواست خرید یا مشاوره جدید',
-    'درخواست ثبت‌شده وارد جدول فروش، قیف کانبان و پرونده CRM مشتری می‌شود.',
+    'درخواست جدید در فهرست فروش، مراحل پیگیری و پرونده مشتری ثبت می‌شود.',
     `
       <form class="cc-form" id="ccNewRequestForm">
         <div class="cc-form-grid">
@@ -2451,7 +2446,7 @@ function openNewRequestModal() {
             <label for="nrPlan">پلن مورد نظر *</label>
             <select id="nrPlan" name="planId" class="cc-select">
               ${Object.values(SUBSCRIPTION_PLANS)
-                .map((p) => `<option value="${esc(p.id)}" ${p.id === 'ultimate' ? 'selected' : ''}>پلن ${esc(p.label)} (${esc(p.enLabel)})</option>`)
+                .map((p) => `<option value="${esc(p.id)}" ${p.id === 'ultimate' ? 'selected' : ''}>پلن ${esc(p.label)}</option>`)
                 .join('')}
             </select>
           </div>
@@ -2462,9 +2457,9 @@ function openNewRequestModal() {
             </select>
           </div>
           <div class="cc-field">
-            <label for="nrAssign">تخصیص کارشناس (اختیاری)</label>
+            <label for="nrAssign">کارشناس مسئول (اختیاری)</label>
             <select id="nrAssign" name="assignedTo" class="cc-select">
-              <option value="">تخصیص‌نیافته (صف جدید)</option>
+              <option value="">بدون کارشناس (صف جدید)</option>
               ${ui.data.team.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}
             </select>
           </div>
@@ -2527,8 +2522,8 @@ function openWonConfirmationModal(req) {
 
 function openLostConfirmationModal(req) {
   openModal(
-    `ثبت بستن درخواست (از دست رفته) — ${req.centerName}`,
-    'ثبت دلیل عدم خرید به تحلیل دقیق‌تر قیف فروش کمک می‌کند.',
+    `بستن درخواست (انصراف مشتری) — ${req.centerName}`,
+    'ثبت دلیل انصراف به بهبود روند فروش و تحلیل گزارش‌ها کمک می‌کند.',
     `
       <form class="cc-form" id="ccLostConfirmForm" data-req-id="${esc(req.id)}">
         <div class="cc-field">
@@ -2548,7 +2543,7 @@ function openLostConfirmationModal(req) {
 function openScheduleFollowUpModal(defaultCustomerId = '') {
   openModal(
     'زمان‌بندی پیگیری جدید',
-    'پیگیری جدید در داشبورد پیگیری‌ها و تایم‌لاین مشتری ثبت می‌شود.',
+    'پیگیری جدید در فهرست پیگیری‌ها و تاریخچه فعالیت‌های مشتری ثبت می‌شود.',
     `
       <form class="cc-form" id="ccScheduleFuForm">
         <div class="cc-form-grid">
@@ -2618,7 +2613,7 @@ function openRescheduleFollowUpModal(fu) {
 function openEditSubscriptionModal(sub) {
   openModal(
     `مدیریت اشتراک — ${sub.centerName}`,
-    'تغییر پلن، وضعیت اشتراک، تایید پرداخت و وضعیت تمدید (بدون درج قیمت یا تاریخ ساختگی)',
+    'ویرایش پلن، وضعیت اشتراک، پرداخت و تاریخ تمدید',
     `
       <form class="cc-form" id="ccEditSubForm" data-sub-id="${esc(sub.id)}">
         <div class="cc-form-grid">
@@ -2651,11 +2646,11 @@ function openEditSubscriptionModal(sub) {
             <input id="esRenewal" name="renewalStatus" class="cc-input" value="${esc(sub.renewalStatus || '')}">
           </div>
           <div class="cc-field">
-            <label for="esStart">تاریخ / برچسب شروع</label>
+            <label for="esStart">تاریخ شروع اشتراک</label>
             <input id="esStart" name="startDateLabel" class="cc-input" value="${esc(sub.startDateLabel || '')}">
           </div>
           <div class="cc-field">
-            <label for="esEnd">تاریخ / برچسب انقضا</label>
+            <label for="esEnd">تاریخ پایان اشتراک</label>
             <input id="esEnd" name="expirationDateLabel" class="cc-input" value="${esc(sub.expirationDateLabel || '')}">
           </div>
         </div>
@@ -2671,8 +2666,8 @@ function openEditSubscriptionModal(sub) {
 
 function openNewTicketModal(defaultCustomerId = '') {
   openModal(
-    'ثبت تیکت پشتیبانی پس از فروش',
-    'تیکت به پرونده CRM مشتری متصل می‌شود و وضعیت مستقل پشتیبانی دارد.',
+    'ثبت تیکت پشتیبانی',
+    'تیکت به پرونده مشتری متصل می‌شود و از بخش پشتیبانی قابل پیگیری است.',
     `
       <form class="cc-form" id="ccNewTicketForm">
         <div class="cc-form-grid">
@@ -2767,7 +2762,7 @@ function updateOverviewScopeSmooth(nextScope) {
   const openCount = ui.data.requests.filter((r) => r.salesStatus !== 'won' && r.salesStatus !== 'lost').length;
   const scopeConfig = {
     all: {
-      label: 'درخواست‌های فعال در قیف فروش',
+      label: 'درخواست‌های فعال در مراحل فروش',
       value: openCount,
       unit: 'پرونده باز',
       sub: `${kpis.totalRequests} کل درخواست · ${kpis.activeSubscriptions} اشتراک فعال`,
@@ -3240,7 +3235,7 @@ document.addEventListener('submit', async (e) => {
       ui.showInlineCallForm = false;
       ui.customerTab = 'calls';
       renderAll();
-      showToast('نتیجه تماس ثبت شد و تایم‌لاین مشتری به‌روزرسانی گردید.');
+      showToast('نتیجه تماس ثبت شد و تاریخچه فعالیت‌های مشتری به‌روزرسانی گردید.');
     } catch (err) {
       if (errEl) errEl.textContent = err.message;
     }
@@ -3462,7 +3457,7 @@ async function switchActiveStaff(staffId) {
     });
     ui.data = res.state;
     renderAll();
-    showToast(`پروفایل فعال به «${ui.data.currentUser.name}» تغییر یافت.`);
+    showToast(`کارشناس فعال به «${ui.data.currentUser.name}» تغییر یافت.`);
   } catch (err) {
     showToast(err.message, 'danger');
   }
@@ -3478,7 +3473,7 @@ async function performLogout() {
   ui.data = null;
   showAuthGate();
   initAuthGate();
-  showToast('خروج امن انجام شد.');
+  showToast('خروج از حساب کاربری انجام شد.');
 }
 
 function renderSpotlightResults() {

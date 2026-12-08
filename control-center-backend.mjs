@@ -66,7 +66,7 @@ function buildDemoSeedData() {
       createdAt: shiftHours(now, -3),
       lastContactAt: '',
       contactAttempts: 0,
-      tags: ['ورودی صفحه فرود', 'مجموعه بزرگ'],
+      tags: ['ورودی سایت', 'مجموعه بزرگ'],
       isDemo: true,
     },
     {
@@ -141,7 +141,7 @@ function buildDemoSeedData() {
       createdAt: shiftHours(now, -760),
       lastContactAt: shiftHours(now, -96),
       contactAttempts: 3,
-      tags: ['در آستانه تمدید', 'پلن طلایی'],
+      tags: ['نزدیک به تمدید', 'پلن طلایی'],
       isDemo: true,
     },
   ];
@@ -164,7 +164,7 @@ function buildDemoSeedData() {
       nextFollowUpAt: shiftHours(now, 2),
       contactAttempts: 0,
       lastContactOutcome: '',
-      internalNotes: 'درخواست مشاوره از فرم صفحه فرود جهت مدیریت همزمان ۱۸ ایستگاه و برگزاری تورنومنت بین گیم‌نت‌ها.',
+      internalNotes: 'درخواست مشاوره از فرم سایت جهت مدیریت همزمان ۱۸ ایستگاه و برگزاری تورنومنت بین گیم‌نت‌ها.',
       paymentVerified: false,
       lossReason: '',
       isDemo: true,
@@ -289,7 +289,7 @@ function buildDemoSeedData() {
       requestId: 'REQ-1040',
       calledAt: shiftHours(now, -22),
       outcome: 'no_answer',
-      summary: 'تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی مترو گیم ارسال شد.',
+      summary: 'تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی گیم دیستریکت ارسال شد.',
       requirements: 'مدیریت ۱۲ کنسول و گزارش درآمد شیفتی',
       nextAction: 'تماس مجدد روز بعد ساعت ۱۱',
       nextFollowUpAt: shiftHours(now, -5),
@@ -356,7 +356,7 @@ function buildDemoSeedData() {
       assignedTo: '',
       previousOutcome: '',
       salesStatus: 'new_request',
-      note: 'اولین تماس خوش‌آمدگویی و نیازسنجی درخواست جدید از صفحه فرود.',
+      note: 'اولین تماس خوش‌آمدگویی و نیازسنجی درخواست جدید از فرم سایت.',
       status: 'pending',
       completedAt: '',
     },
@@ -422,9 +422,9 @@ function buildDemoSeedData() {
       planId: 'ultimate',
       status: 'active',
       paymentStatus: 'verified',
-      startDateLabel: 'فعال (تاریخ دقیق در پرونده رسمی)',
-      expirationDateLabel: 'دوره جاری فعال — در انتظار همگام‌سازی تقویم مالی',
-      renewalStatus: 'تمدید خودکار برنامه‌ریزی‌شده',
+      startDateLabel: '۱ آذر ۱۴۰۴',
+      expirationDateLabel: '۱ دی ۱۴۰۴',
+      renewalStatus: 'تمدید خودکار فعال',
       notes: 'دسترسی کامل به تمام بخش‌ها شامل شبکه تورنومنت بین گیم‌نت‌ها فعال است.',
       createdAt: shiftHours(now, -240),
       updatedAt: shiftHours(now, -240),
@@ -437,9 +437,9 @@ function buildDemoSeedData() {
       planId: 'gold',
       status: 'expiring',
       paymentStatus: 'verified',
-      startDateLabel: 'دوره قبلی ثبت‌شده',
-      expirationDateLabel: 'در آستانه انقضا (نیازمند پیگیری تمدید)',
-      renewalStatus: 'در حال مذاکره برای تمدید یا ارتقا به ویژه',
+      startDateLabel: '۱۰ آبان ۱۴۰۴',
+      expirationDateLabel: '۱۰ آذر ۱۴۰۴ (نزدیک به انقضا)',
+      renewalStatus: 'در حال پیگیری تمدید و ارتقا به ویژه',
       notes: 'کارشناس فروش در حال ارائه پیشنهاد ارتقا به پلن ویژه همزمان با تمدید است.',
       createdAt: shiftHours(now, -740),
       updatedAt: shiftHours(now, -12),
@@ -452,10 +452,10 @@ function buildDemoSeedData() {
       planId: 'ultimate',
       status: 'awaiting_payment',
       paymentStatus: 'pending_verification',
-      startDateLabel: 'پس از تایید پرداخت تعیین می‌شود',
-      expirationDateLabel: 'پس از فعال‌سازی محاسبه می‌شود',
-      renewalStatus: 'در انتظار اولین فعال‌سازی',
-      notes: 'پیش‌فاکتور ارسال شده؛ فعال‌سازی تا تایید رسمی پرداخت انجام نخواهد شد.',
+      startDateLabel: 'در انتظار تایید واریز',
+      expirationDateLabel: 'پس از فعال‌سازی',
+      renewalStatus: 'ثبت‌نام اولیه',
+      notes: 'پیش‌فاکتور ارسال شده؛ فعال‌سازی پس از تایید واریز انجام می‌شود.',
       createdAt: shiftHours(now, -8),
       updatedAt: shiftHours(now, -8),
       isDemo: true,
@@ -467,9 +467,9 @@ function buildDemoSeedData() {
       planId: 'gold',
       status: 'inquiry',
       paymentStatus: 'not_requested',
-      startDateLabel: 'در انتظار تایید سفارش',
-      expirationDateLabel: 'در انتظار تعیین',
-      renewalStatus: 'استعلام اولیه',
+      startDateLabel: 'تعیین نشده',
+      expirationDateLabel: 'تعیین نشده',
+      renewalStatus: 'در مرحله بررسی پیشنهاد',
       notes: 'مشتری در مرحله بررسی پیشنهاد پلن طلایی است.',
       createdAt: shiftHours(now, -72),
       updatedAt: shiftHours(now, -18),
@@ -608,8 +608,8 @@ function buildDemoSeedData() {
       id: 'act-1',
       customerId: 'cust-2',
       kind: 'assignment',
-      title: 'تخصیص درخواست به کارشناس فروش',
-      detail: 'درخواست REQ-1040 به امیرحسین مرادی تخصیص داده شد.',
+      title: 'ارجاع درخواست به کارشناس فروش',
+      detail: 'درخواست REQ-1040 به امیرحسین مرادی ارجاع داده شد.',
       actorId: 'staff-2',
       createdAt: shiftHours(now, -26),
       tone: 'neutral',
@@ -845,7 +845,7 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
       createdAt: nowIso,
       lastContactAt: '',
       contactAttempts: 0,
-      tags: [normalized.source === 'landing_page' ? 'ورودی صفحه فرود' : 'درخواست جدید'],
+      tags: [normalized.source === 'landing_page' ? 'ورودی سایت' : 'درخواست جدید'],
       isDemo: false,
     };
     store.customers.unshift(customer);
@@ -904,9 +904,9 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
       planId: reqRecord.planId,
       status: 'inquiry',
       paymentStatus: 'not_requested',
-      startDateLabel: 'پس از تکمیل فرآیند خرید تعیین می‌شود',
-      expirationDateLabel: 'در انتظار تعیین',
-      renewalStatus: 'استعلام اولیه',
+      startDateLabel: 'تعیین نشده',
+      expirationDateLabel: 'تعیین نشده',
+      renewalStatus: 'درخواست اولیه',
       notes: 'ثبت‌شده همزمان با درخواست خرید اولیه.',
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -997,11 +997,11 @@ export async function handleControlCenterApi(request, response, pathname) {
     if (!check.ok) {
       return sendJson(response, 400, { error: 'اطلاعات فرم درخواست ناقص یا نامعتبر است.', errors: check.errors });
     }
-    const created = await mutateStore((store) => createPurchaseInquiryRecord(store, check.normalized, 'فرم صفحه فرود'));
+    const created = await mutateStore((store) => createPurchaseInquiryRecord(store, check.normalized, 'فرم سایت'));
     return sendJson(response, 201, {
       ok: true,
       requestId: created.request.id,
-      message: 'درخواست شما در صف بررسی تیم فروش مترو گیم ثبت شد.',
+      message: 'درخواست شما در صف بررسی تیم فروش گیم دیستریکت ثبت شد.',
     });
   }
 
@@ -1086,7 +1086,7 @@ export async function handleControlCenterApi(request, response, pathname) {
           id: uid('act'),
           customerId: reqItem.customerId,
           kind: 'assignment',
-          title: nextStaff ? `تخصیص درخواست به ${nextStaff.name}` : 'حذف مسئول درخواست',
+          title: nextStaff ? `ارجاع درخواست به ${nextStaff.name}` : 'لغو ارجاع درخواست',
           detail: `درخواست ${reqItem.id} توسط ${session.name} به‌روزرسانی شد.`,
           actorId: session.staffId,
           createdAt: nowIso,
@@ -1127,7 +1127,7 @@ export async function handleControlCenterApi(request, response, pathname) {
           throw Object.assign(new Error('وضعیت فروش معتبر نیست.'), { status: 400 });
         }
         if (!PIPELINE_STAGES.some((s) => s.id === targetStage)) {
-          throw Object.assign(new Error('مرحله قیف فروش معتبر نیست.'), { status: 400 });
+          throw Object.assign(new Error('مرحله فروش معتبر نیست.'), { status: 400 });
         }
 
         const effectivePaymentVerified =
@@ -1163,8 +1163,8 @@ export async function handleControlCenterApi(request, response, pathname) {
               planId: reqItem.planId,
               status: 'active',
               paymentStatus: 'verified',
-              startDateLabel: 'فعال‌شده پس از تایید پرداخت',
-              expirationDateLabel: 'مطابق دوره قرارداد رسمی',
+              startDateLabel: 'شروع از تاریخ فعال‌سازی',
+              expirationDateLabel: 'یک‌ماهه (طبق قرارداد)',
               renewalStatus: 'فعال',
               notes: 'فعال‌سازی خودکار پس از تایید رسمی پرداخت و تکمیل خرید.',
               createdAt: nowIso,
@@ -1176,7 +1176,7 @@ export async function handleControlCenterApi(request, response, pathname) {
             sub.planId = reqItem.planId;
             sub.status = 'active';
             sub.paymentStatus = 'verified';
-            sub.startDateLabel = 'فعال‌شده پس از تایید پرداخت';
+            sub.startDateLabel = 'شروع از تاریخ فعال‌سازی';
             sub.updatedAt = nowIso;
           }
         } else if (targetStage === 'awaiting_payment') {
@@ -1518,7 +1518,7 @@ export async function handleControlCenterApi(request, response, pathname) {
 
       if (body.status && SUPPORT_STATUSES.some((s) => s.id === body.status)) {
         if (body.status === 'escalated' && !hasRolePermission(session.role, 'escalate_tickets')) {
-          throw Object.assign(new Error('مجوز ارجاع تخصصی تیکت ندارید.'), { status: 403 });
+          throw Object.assign(new Error('مجوز ارجاع تیکت به تیم فنی ندارید.'), { status: 403 });
         }
         ticket.status = body.status;
       }

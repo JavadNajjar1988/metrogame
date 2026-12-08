@@ -7,7 +7,7 @@ import {
   computeDonutSegmentsGeometry,
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=20261109-3';
-import { updateHomeArenaTrack } from './home-track.js?v=20261124-1';
+import { renderModernOverview } from './overview-ui.js?v=20261207-6';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -163,8 +163,8 @@ const SPA_SECTIONS = {
   },
   tournaments: {
     key: 'tournaments',
-    file: 'tournaments.html?v=20261126-2',
-    script: 'JS/tournaments.js?v=20261126-2',
+    file: 'tournaments.html?v=20261207-3',
+    script: 'JS/tournaments.js?v=20261207-3',
     renderFn: 'renderTournamentsPage',
     navMatch: 'tournaments.html',
     title: 'تورنومنت',
@@ -1400,7 +1400,9 @@ async function loadAndRenderKPIs(options = {}) {
     getSharedBundle(true);
   }
   const cachedBadges = forceFresh ? null : restoreCachedBadges();
-  const hasFullKpiWidgets = Boolean(document.getElementById('kpiActiveTables'));
+  const hasFullKpiWidgets = Boolean(
+    document.getElementById('ovKpiTotalRevenue') || document.getElementById('kpiActiveTables')
+  );
 
   try {
     if (!hasFullKpiWidgets) {
@@ -1573,20 +1575,39 @@ async function loadAndRenderKPIs(options = {}) {
     setText('tablesBannerPrepaid', `${toPersianDigits(metrics.prepaidTablesCount)} میز`);
     setText('tablesBannerRunning', `${toPersianDigits(metrics.activeSessionsCount)} سشن`);
 
-    // Render Hero Live Oval Arena Track + Legacy Mini Snapshot (if present)
-    updateHomeArenaTrack({
-      reservations: reservationsRes,
-      consoles: dataRes?.consoles || [],
-      clickTimes: clickTimeRes,
-      finishTimes: finishTimeRes,
-      buffetTemp: buffetTempRes,
-      stationCapacity: 12,
-    });
+    // Render Overview Mini Stations Snapshot (if present)
     renderOverviewMiniStations(reservationsRes, clickTimeRes, finishTimeRes, buffetTempRes);
 
     // Animate KPI Mini Progress Rings & Main Circular/Donut Charts
     animateKpiMiniRings(metrics);
     renderAndAnimateCircularCharts(metrics);
+
+    // Render Modern Executive Overview Analytics (پیشخوان)
+    renderModernOverview({
+      metrics,
+      reservations: reservationsRes,
+      consoles: dataRes?.consoles || [],
+      clickTimes: clickTimeRes,
+      finishTimes: finishTimeRes,
+      buffetTemp: buffetTempRes,
+      cashPay: cashPayRes,
+      creditPay: creditPayRes,
+      customerPay: customerPayRes,
+      customersCount,
+      debtorsCount,
+      activeTournamentsCount,
+      onNavigate: (targetKey, opts = {}) => {
+        switchSpaSection(targetKey, { updateHistory: true, scrollToTop: true }).then(() => {
+          if (targetKey === 'tables' && opts.stationNumber && !opts.occupied) {
+            const tableInput = document.getElementById('tableNumber');
+            if (tableInput) {
+              tableInput.value = String(opts.stationNumber);
+              tableInput.focus();
+            }
+          }
+        });
+      },
+    });
 
     // Populate Notifications Dropdown
     const notifList = document.getElementById('mgNotifList');
@@ -1942,6 +1963,43 @@ function initExclamationTooltips() {
     const found = CARD_TITLE_HELP_FALLBACKS.find((item) => text.includes(item.match));
     if (found) {
       attachBangToTarget(title, () => found.tip);
+    }
+  });
+
+  // 6b. Convert Modern Overview Analytics (.ov-*) Descriptions into Native '!' Tooltips
+  document.querySelectorAll('.ov-toolbar-copy').forEach((box) => {
+    const title = box.querySelector('.ov-toolbar-title');
+    const sub = box.querySelector('.ov-toolbar-sub');
+    if (title && sub) {
+      sub.classList.add('mg-hint-source-hidden');
+      attachBangToTarget(title, () => sub.textContent);
+    }
+  });
+
+  document.querySelectorAll('.ov-kpi-card').forEach((card) => {
+    const label = card.querySelector('.ov-kpi-label');
+    const meta = card.querySelector('.ov-kpi-meta');
+    if (label && meta) {
+      meta.classList.add('mg-hint-source-hidden');
+      attachBangToTarget(label, () => meta.textContent);
+    }
+  });
+
+  document.querySelectorAll('.ov-trend-heading').forEach((heading) => {
+    const eyebrowWrap = heading.querySelector('.ov-eyebrow-wrap');
+    const sub = heading.querySelector('.ov-card-sub');
+    if (eyebrowWrap && sub) {
+      sub.classList.add('mg-hint-source-hidden');
+      attachBangToTarget(eyebrowWrap, () => sub.textContent);
+    }
+  });
+
+  document.querySelectorAll('.ov-card').forEach((card) => {
+    const title = card.querySelector('.ov-card-title');
+    const sub = card.querySelector('.ov-card-sub');
+    if (title && sub) {
+      sub.classList.add('mg-hint-source-hidden');
+      attachBangToTarget(title, () => sub.textContent);
     }
   });
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>مرکز کنترل گیم دیستریکت | مدیریت فروش، مشتریان و پشتیبانی</title>
-  <meta name="description" content="پنل داخلی مدیریت پلتفرم Game District برای پیگیری درخواست‌های خرید، CRM مشتریان، تماس‌ها، قیف فروش، اشتراک‌ها و پشتیبانی پس از فروش.">
+  <meta name="description" content="پنل داخلی فروش و پشتیبانی گیم دیستریکت برای مدیریت درخواست‌های خرید، پرونده مشتریان، پیگیری تماس‌ها، اشتراک‌ها و پشتیبانی فنی.">
   <link rel="shortcut icon" href="assets/images/landing/metrogame-emblem.jpg" type="image/jpeg">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +23,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="assets/css/control-center.css?v=20261202-6">
+  <link rel="stylesheet" href="assets/css/control-center.css?v=20261203-1">
 </head>
 <body class="cc-body">
 
@@ -32,7 +32,7 @@
        ===================================================================== -->
   <div class="cc-auth-gate" id="ccAuthGate">
     <div class="cc-auth-topbar">
-      <a href="/landing" class="cc-pill-link">بازگشت به صفحه فرود</a>
+      <a href="/landing" class="cc-pill-link">بازگشت به سایت</a>
       <button type="button" class="cc-circle-btn cc-theme-btn" data-theme-toggle="1" aria-label="تغییر تم شب و روز" title="تغییر تم شب / روز">
         <svg class="cc-icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
           <circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M15.3 4.7l-1.1 1.1M5.8 14.2l-1.1 1.1"/>
@@ -49,24 +49,24 @@
           <img src="assets/images/landing/metrogame-emblem.jpg" alt="نشان Game District" class="cc-brand-logo" width="42" height="42" referrerPolicy="no-referrer">
         </div>
         <div>
-          <span class="cc-auth-badge">Control Center</span>
+          <span class="cc-auth-badge">پنل فروش و پشتیبانی</span>
           <h1 class="cc-auth-title">مرکز کنترل گیم دیستریکت</h1>
-          <p class="cc-auth-subtitle">سامانه داخلی مدیریت فروش، مشتریان، اشتراک‌ها و پشتیبانی</p>
+          <p class="cc-auth-subtitle">سامانه مدیریت فروش، پرونده مشتریان، اشتراک‌ها و پشتیبانی</p>
         </div>
       </div>
 
       <div class="cc-auth-notice" id="ccAuthNotice">
-        در حال بررسی وضعیت دسترسی امنیتی مرکز کنترل...
+        در حال بررسی وضعیت دسترسی...
       </div>
 
       <form class="cc-form" id="ccAuthForm" novalidate>
         <div class="cc-field">
-          <label for="ccAuthStaff">پروفایل کارشناس داخلی</label>
+          <label for="ccAuthStaff">انتخاب کارشناس</label>
           <select id="ccAuthStaff" name="staffId" class="cc-select"></select>
         </div>
 
         <div class="cc-field">
-          <label for="ccAuthPasscode" id="ccAuthPasscodeLabel">رمز عبور داخلی</label>
+          <label for="ccAuthPasscode" id="ccAuthPasscodeLabel">رمز عبور</label>
           <input
             type="password"
             id="ccAuthPasscode"
@@ -79,7 +79,7 @@
         </div>
 
         <div class="cc-field" id="ccAuthConfirmWrap" hidden>
-          <label for="ccAuthPasscodeConfirm">تکرار رمز عبور مدیر اولیه</label>
+          <label for="ccAuthPasscodeConfirm">تکرار رمز عبور</label>
           <input
             type="password"
             id="ccAuthPasscodeConfirm"
@@ -93,14 +93,14 @@
         <p class="cc-form-error" id="ccAuthError" role="alert"></p>
 
         <button type="submit" class="cc-btn cc-btn-primary cc-btn-full cc-btn-lg" id="ccAuthSubmitBtn">
-          ورود به مرکز کنترل
+          ورود به پنل فروش
         </button>
       </form>
 
       <div class="cc-auth-foot">
-        <span>مسیر اختصاصی تیم داخلی Game District</span>
+        <span>دسترسی اختصاصی تیم گیم دیستریکت</span>
         <span aria-hidden="true">·</span>
-        <a href="/landing" class="cc-text-link">مشاهده صفحه فرود عمومی</a>
+        <a href="/landing" class="cc-text-link">مشاهده سایت اصلی</a>
       </div>
     </div>
   </div>
@@ -118,7 +118,7 @@
           <img src="assets/images/landing/metrogame-emblem.jpg" alt="Game District" class="cc-brand-logo" width="34" height="34" referrerPolicy="no-referrer">
           <div class="cc-brand-copy">
             <strong>مرکز کنترل گیم دیستریکت</strong>
-            <span>Control Center</span>
+            <span>پنل فروش و پشتیبانی</span>
           </div>
         </div>
         <button type="button" class="cc-circle-btn" id="ccCloseSidebarBtn" aria-label="بستن منو">
@@ -131,8 +131,8 @@
       <div class="cc-drawer-foot">
         <button type="button" class="cc-btn cc-btn-primary cc-btn-full" data-action="open-new-request">+ ثبت درخواست خرید</button>
         <div class="cc-drawer-links">
-          <a href="/landing" class="cc-subtle-link">صفحه فرود عمومی</a>
-          <button type="button" class="cc-subtle-link is-danger" data-logout-trigger="1">خروج امن</button>
+          <a href="/landing" class="cc-subtle-link">سایت اصلی</a>
+          <button type="button" class="cc-subtle-link is-danger" data-logout-trigger="1">خروج</button>
         </div>
       </div>
     </aside>
@@ -164,15 +164,15 @@
                 <strong id="ccUserName">—</strong>
                 <span id="ccActiveRoleSummary">نقش فعال</span>
               </div>
-              <div class="cc-popover-label">تغییر پروفایل کارشناس فعال</div>
+              <div class="cc-popover-label">تغییر کارشناس فعال</div>
               <div class="cc-popover-list" id="ccTeamSwitchList"></div>
               <div class="cc-popover-divider"></div>
               <a href="/landing" class="cc-popover-action">
-                <span>مشاهده صفحه فرود عمومی</span>
+                <span>مشاهده سایت اصلی</span>
                 <span aria-hidden="true">↗</span>
               </a>
               <button type="button" class="cc-popover-action is-danger" id="ccLogoutBtn">
-                <span>خروج امن از نشست</span>
+                <span>خروج از حساب کاربری</span>
               </button>
             </div>
           </div>
@@ -231,15 +231,15 @@
         </div>
       </div>
 
-      <!-- Honest Demo Data Indicator Pill -->
+      <!-- Subtle Demo Data Indicator Pill -->
       <div class="cc-demo-strip" id="ccDemoStrip" hidden>
         <span class="cc-demo-dot" aria-hidden="true"></span>
-        <span>داده‌های اولیه نمایش‌داده‌شده صرفاً داده‌های نمونه آزمایشی برای ارزیابی فرآیند فروش و پشتیبانی هستند؛ تعرفه و تاریخ‌های رسمی با ثبت پرونده واقعی جایگزین می‌شوند.</span>
+        <span>داده‌های نمونه اولیه برای بررسی پنل فعال است؛ با ثبت پرونده‌های جدید اطلاعات واقعی جایگزین می‌شود.</span>
       </div>
 
       <!-- Dynamic Active Section Container -->
       <main class="cc-main" id="ccMainContent" tabindex="-1">
-        <div class="cc-loading-state">در حال بارگذاری اطلاعات مرکز کنترل...</div>
+        <div class="cc-loading-state">در حال بارگذاری اطلاعات پنل...</div>
       </main>
     </div>
   </div>
@@ -290,6 +290,6 @@
   <!-- Toast Host -->
   <div class="cc-toast-host" id="ccToastHost" aria-live="polite"></div>
 
-  <script type="module" src="JS/control-center.js?v=20261202-6"></script>
+  <script type="module" src="JS/control-center.js?v=20261203-1"></script>
 </body>
 </html>
