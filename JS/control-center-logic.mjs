@@ -351,6 +351,22 @@ export function validateTeamMemberInput(input = {}, existingTeam = [], editingId
   };
 }
 
+const SAFE_LOGO_DATA_URL_PATTERN = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+const MAX_LOGO_BYTES = 160 * 1024;
+const ALLOWED_CONTACT_CHANNELS = new Set(['phone', 'telegram', 'whatsapp']);
+
+/**
+ * Verifies a client-supplied or stored logo data URL is strictly a raster PNG/JPEG/WebP image within size limits.
+ */
+export function isSafeLogoDataUrl(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return false;
+  const match = SAFE_LOGO_DATA_URL_PATTERN.exec(value);
+  if (!match) return false;
+  const approxBytes = Math.floor((match[2].length * 3) / 4);
+  return approxBytes > 0 && approxBytes <= MAX_LOGO_BYTES;
+}
+
 /**
  * Validates and normalizes an incoming purchase / consultation request.
  */
@@ -358,14 +374,26 @@ export function validatePurchaseRequestInput(input = {}) {
   const errors = {};
   const customerName = String(input.customerName ?? '').trim().slice(0, 100);
   const centerName = String(input.centerName ?? '').trim().slice(0, 120);
+  const city = String(input.city ?? '').trim().slice(0, 60);
   const phone = String(input.phone ?? '').trim().slice(0, 32);
   const dialable = sanitizePhoneForDialer(phone);
   const email = String(input.email ?? '').trim().slice(0, 140);
-  const planId = SUBSCRIPTION_PLANS[input.planId] ? input.planId : 'gold';
+  const rawPlanId = String(input.planId ?? 'gold').trim().toLowerCase();
+  const mappedPlanId = rawPlanId === 'standard' ? 'basic' : rawPlanId;
+  const planId = SUBSCRIPTION_PLANS[mappedPlanId] ? mappedPlanId : 'gold';
   const source = REQUEST_SOURCE_MAP[input.source] ? input.source : 'landing_page';
+  const stationCount = String(input.stationCount ?? '').trim().slice(0, 180);
+  const contactChannel = ALLOWED_CONTACT_CHANNELS.has(String(input.contactChannel ?? '').trim())
+    ? String(input.contactChannel).trim()
+    : 'phone';
+  const requestedFeatures = Array.isArray(input.requestedFeatures)
+    ? [...new Set(input.requestedFeatures.map((x) => String(x ?? '').trim().slice(0, 48)).filter(Boolean))].slice(0, 10)
+    : [];
   const internalNotes = String(input.internalNotes ?? '').trim().slice(0, 1200);
   const assignedTo = input.assignedTo ? String(input.assignedTo).trim().slice(0, 64) : '';
   const nextFollowUpAt = input.nextFollowUpAt ? String(input.nextFollowUpAt).trim() : '';
+  const rawLogo = String(input.logoDataUrl ?? '').trim();
+  let logoDataUrl = '';
 
   if (customerName.length < 2) {
     errors.customerName = 'نام و نام خانوادگی مشتری را وارد کنید.';
@@ -379,6 +407,13 @@ export function validatePurchaseRequestInput(input = {}) {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     errors.email = 'نشانی ایمیل معتبر نیست.';
   }
+  if (rawLogo) {
+    if (!isSafeLogoDataUrl(rawLogo)) {
+      errors.logoDataUrl = 'لوگوی ارسالی معتبر نیست (فقط تصویر PNG، JPG یا WebP با حجم مجاز پذیرفته می‌شود).';
+    } else {
+      logoDataUrl = rawLogo;
+    }
+  }
 
   return {
     ok: Object.keys(errors).length === 0,
@@ -386,13 +421,18 @@ export function validatePurchaseRequestInput(input = {}) {
     normalized: {
       customerName,
       centerName,
+      city,
       phone,
       email,
       planId,
       source,
+      stationCount,
+      contactChannel,
+      requestedFeatures,
       internalNotes,
       assignedTo,
       nextFollowUpAt,
+      logoDataUrl,
     },
   };
 }

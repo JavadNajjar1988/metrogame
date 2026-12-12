@@ -22,6 +22,7 @@ import {
   computeSceneFivePricing,
   toggleFaqState,
   validateDemoInquiry,
+  validateLogoDataUrl,
   clampComparisonSplit,
   computeComparisonSplitFromPointer,
   getExplorerModule,
@@ -31,7 +32,7 @@ import {
   clamp01,
   lerp,
   smoothstep,
-} from './landing-logic.mjs?v=20261129-18';
+} from './landing-logic.mjs?v=20261211-2';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -253,11 +254,32 @@ const dom = {
   modalBackdrop: document.getElementById('gdInquiryModal'),
   closeModalBtn: document.getElementById('gdCloseModal'),
   inquiryForm: document.getElementById('gdInquiryForm'),
+  planPicker: document.getElementById('gdPlanPicker'),
   tierSelect: document.getElementById('gdTierSelect'),
+  channelPicker: document.getElementById('gdChannelPicker'),
+  contactChannelInput: document.getElementById('gdContactChannel'),
+  featurePicker: document.getElementById('gdFeaturePicker'),
+  logoDropzone: document.getElementById('gdLogoDropzone'),
+  logoInput: document.getElementById('gdLogoInput'),
+  logoPreviewImg: document.getElementById('gdLogoPreviewImg'),
+  logoPlaceholderIcon: document.getElementById('gdLogoPlaceholderIcon'),
+  logoTitle: document.getElementById('gdLogoTitle'),
+  logoSub: document.getElementById('gdLogoSub'),
+  logoPickBtn: document.getElementById('gdLogoPickBtn'),
+  logoRemoveBtn: document.getElementById('gdLogoRemoveBtn'),
+  formServerError: document.getElementById('gdFormServerError'),
+  inquirySubmitBtn: document.getElementById('gdInquirySubmitBtn'),
   inquirySuccess: document.getElementById('gdInquirySuccess'),
+  successLogoWrap: document.getElementById('gdSuccessLogoWrap'),
+  successLogoImg: document.getElementById('gdSuccessLogoImg'),
   successDetail: document.getElementById('gdSuccessDetail'),
+  successTracking: document.getElementById('gdSuccessTracking'),
   successDoneBtn: document.getElementById('gdSuccessDoneBtn'),
 };
+
+let uploadedLogoDataUrl = '';
+let uploadedLogoName = '';
+const selectedInquiryFeatures = new Set();
 
 let exLayerEls = [];
 let tierCardEls = [];
@@ -1002,6 +1024,129 @@ function clearFormErrors() {
   dom.inquiryForm.querySelectorAll('[data-error-for]').forEach((el) => {
     el.textContent = '';
   });
+  if (dom.formServerError) dom.formServerError.textContent = '';
+}
+
+function setModalTierSelection(tierId = 'ultimate') {
+  const validIds = new Set(['standard', 'silver', 'gold', 'ultimate']);
+  const nextId = validIds.has(tierId) ? tierId : 'ultimate';
+  if (dom.tierSelect) dom.tierSelect.value = nextId;
+  dom.planPicker?.querySelectorAll('[data-modal-tier]').forEach((btn) => {
+    const active = btn.dataset.modalTier === nextId;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function setContactChannelSelection(channel = 'phone') {
+  const nextChannel = ['phone', 'telegram', 'whatsapp'].includes(channel) ? channel : 'phone';
+  if (dom.contactChannelInput) dom.contactChannelInput.value = nextChannel;
+  dom.channelPicker?.querySelectorAll('[data-contact-channel]').forEach((btn) => {
+    const active = btn.dataset.contactChannel === nextChannel;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function renderLogoPreviewState() {
+  const hasLogo = Boolean(uploadedLogoDataUrl);
+  dom.logoDropzone?.classList.toggle('has-logo', hasLogo);
+  if (dom.logoPreviewImg) {
+    dom.logoPreviewImg.hidden = !hasLogo;
+    dom.logoPreviewImg.src = hasLogo ? uploadedLogoDataUrl : '';
+  }
+  if (dom.logoPlaceholderIcon) dom.logoPlaceholderIcon.hidden = hasLogo;
+  if (dom.logoRemoveBtn) dom.logoRemoveBtn.hidden = !hasLogo;
+  if (dom.logoPickBtn) dom.logoPickBtn.textContent = hasLogo ? 'تغییر لوگو' : 'انتخاب لوگو';
+  if (dom.logoTitle) {
+    dom.logoTitle.textContent = hasLogo
+      ? `لوگو آماده ثبت است (${uploadedLogoName || 'تصویر انتخاب‌شده'})`
+      : 'لوگوی گیم‌نت خود را آپلود کنید (اختیاری)';
+  }
+  if (dom.logoSub) {
+    dom.logoSub.textContent = hasLogo
+      ? 'لوگو به‌صورت خودکار بهینه‌سازی شده و همراه سفارش شما برای تیم راه‌اندازی ارسال می‌شود.'
+      : 'برای شخصی‌سازی پنل و فاکتورها · تصویر را اینجا بکشید یا انتخاب کنید (PNG / JPG / WebP)';
+  }
+}
+
+function clearUploadedLogo() {
+  uploadedLogoDataUrl = '';
+  uploadedLogoName = '';
+  if (dom.logoInput) dom.logoInput.value = '';
+  renderLogoPreviewState();
+}
+
+function processLogoFile(file) {
+  const logoErrEl = dom.inquiryForm?.querySelector('[data-error-for="logo"]');
+  if (logoErrEl) logoErrEl.textContent = '';
+  if (!file) return;
+
+  const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
+  if (!allowedTypes.has(file.type)) {
+    if (logoErrEl) logoErrEl.textContent = 'فقط فایل‌های تصویری با فرمت PNG، JPG یا WebP مجاز هستند.';
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    if (logoErrEl) logoErrEl.textContent = 'حجم فایل انتخابی نباید بیشتر از ۵ مگابایت باشد.';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const targetW = Math.max(1, Math.round((img.width || 1) * scale));
+        const targetH = Math.max(1, Math.round((img.height || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const preferredMime = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+        let dataUrl = canvas.toDataURL(preferredMime, 0.88);
+        let check = validateLogoDataUrl(dataUrl);
+        if (!check.ok) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          check = validateLogoDataUrl(dataUrl);
+        }
+        if (!check.ok) {
+          if (logoErrEl) logoErrEl.textContent = check.error;
+          return;
+        }
+        uploadedLogoDataUrl = check.value;
+        uploadedLogoName = String(file.name || 'logo').slice(0, 40);
+        renderLogoPreviewState();
+      } catch {
+        if (logoErrEl) logoErrEl.textContent = 'امکان پردازش این تصویر وجود ندارد. لطفاً تصویر دیگری انتخاب کنید.';
+      }
+    };
+    img.onerror = () => {
+      if (logoErrEl) logoErrEl.textContent = 'فایل انتخابی یک تصویر معتبر نیست.';
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.onerror = () => {
+    if (logoErrEl) logoErrEl.textContent = 'خطا در خواندن فایل لوگو.';
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetInquiryInteractiveState(tierId) {
+  setModalTierSelection(tierId);
+  setContactChannelSelection('phone');
+  selectedInquiryFeatures.clear();
+  dom.featurePicker?.querySelectorAll('[data-feature-id]').forEach((btn) => {
+    btn.classList.remove('is-active');
+    btn.setAttribute('aria-pressed', 'false');
+  });
+  clearUploadedLogo();
 }
 
 function openInquiryModal(tierId = state.selectedTierId || 'ultimate') {
@@ -1015,7 +1160,7 @@ function openInquiryModal(tierId = state.selectedTierId || 'ultimate') {
   if (dom.inquiryForm) dom.inquiryForm.hidden = false;
   if (dom.inquirySuccess) dom.inquirySuccess.hidden = true;
   clearFormErrors();
-  if (dom.tierSelect) dom.tierSelect.value = tierId;
+  setModalTierSelection(tierId);
 
   window.setTimeout(() => {
     document.getElementById('gdFullName')?.focus();
@@ -1821,7 +1966,76 @@ function bindEvents() {
     }
   });
 
-  dom.inquiryForm?.addEventListener('submit', (e) => {
+  // Interactive Purchase Modal Controls: Plan Picker, Contact Channel, Steppers, Features & Logo Upload
+  dom.planPicker?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-modal-tier]');
+    if (btn) setModalTierSelection(btn.dataset.modalTier);
+  });
+
+  dom.channelPicker?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-contact-channel]');
+    if (btn) setContactChannelSelection(btn.dataset.contactChannel);
+  });
+
+  dom.inquiryForm?.addEventListener('click', (e) => {
+    const stepBtn = e.target.closest('[data-step-dir]');
+    if (!stepBtn) return;
+    const item = stepBtn.closest('[data-stepper-key]');
+    const input = item?.querySelector('input[type="number"]');
+    if (!input) return;
+    const delta = Number(stepBtn.dataset.stepDir) || 0;
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 200);
+    const current = Number(input.value) || 0;
+    input.value = String(Math.max(min, Math.min(max, current + delta)));
+  });
+
+  dom.featurePicker?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-feature-id]');
+    if (!btn) return;
+    const id = btn.dataset.featureId;
+    if (selectedInquiryFeatures.has(id)) {
+      selectedInquiryFeatures.delete(id);
+      btn.classList.remove('is-active');
+      btn.setAttribute('aria-pressed', 'false');
+    } else {
+      selectedInquiryFeatures.add(id);
+      btn.classList.add('is-active');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+  });
+
+  dom.logoInput?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) processLogoFile(file);
+  });
+
+  dom.logoRemoveBtn?.addEventListener('click', () => {
+    clearUploadedLogo();
+    const logoErrEl = dom.inquiryForm?.querySelector('[data-error-for="logo"]');
+    if (logoErrEl) logoErrEl.textContent = '';
+  });
+
+  if (dom.logoDropzone) {
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dom.logoDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dom.logoDropzone.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evt) => {
+      dom.logoDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dom.logoDropzone.classList.remove('is-dragover');
+      });
+    });
+    dom.logoDropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) processLogoFile(file);
+    });
+  }
+
+  dom.inquiryForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearFormErrors();
     const formData = new FormData(dom.inquiryForm);
@@ -1829,8 +2043,19 @@ function bindEvents() {
       fullName: formData.get('fullName'),
       centerName: formData.get('centerName'),
       phone: formData.get('phone'),
+      city: formData.get('city'),
+      email: formData.get('email'),
+      contactChannel: formData.get('contactChannel'),
       tierId: formData.get('tierId'),
+      equipment: {
+        consoles: formData.get('eqConsoles'),
+        pcs: formData.get('eqPcs'),
+        billiard: formData.get('eqBilliard'),
+        other: formData.get('eqOther'),
+      },
+      requestedFeatures: Array.from(selectedInquiryFeatures),
       notes: formData.get('notes'),
+      logoDataUrl: uploadedLogoDataUrl,
     });
 
     if (!result.ok) {
@@ -1841,12 +2066,76 @@ function bindEvents() {
       return;
     }
 
-    dom.inquiryForm.hidden = true;
-    if (dom.inquirySuccess) dom.inquirySuccess.hidden = false;
-    if (dom.successDetail) {
-      dom.successDetail.textContent = `درخواست مشاوره برای مجموعه «${result.normalized.centerName}» جهت بررسی ${result.normalized.tierLabel} ثبت شد. همکاران ما با شماره ${result.normalized.phone} تماس می‌گیرند.`;
+    const savedLogoForSuccess = result.normalized.logoDataUrl;
+    if (dom.inquirySubmitBtn) {
+      dom.inquirySubmitBtn.disabled = true;
+      dom.inquirySubmitBtn.textContent = 'در حال ثبت سفارش...';
     }
-    dom.inquiryForm.reset();
+
+    try {
+      const response = await fetch('/api/control-center/public/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: result.normalized.fullName,
+          centerName: result.normalized.centerName,
+          city: result.normalized.city,
+          phone: result.normalized.phone,
+          email: result.normalized.email,
+          planId: result.normalized.planId,
+          source: 'landing_page',
+          stationCount: result.normalized.stationCount,
+          contactChannel: result.normalized.contactChannel,
+          requestedFeatures: result.normalized.requestedFeatures,
+          internalNotes: result.normalized.notes,
+          logoDataUrl: result.normalized.logoDataUrl,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || 'خطا در ثبت سفارش. لطفاً دوباره تلاش کنید.');
+      }
+
+      dom.inquiryForm.hidden = true;
+      if (dom.inquirySuccess) dom.inquirySuccess.hidden = false;
+      if (dom.successLogoWrap && dom.successLogoImg) {
+        if (savedLogoForSuccess) {
+          dom.successLogoImg.src = savedLogoForSuccess;
+          dom.successLogoWrap.hidden = false;
+        } else {
+          dom.successLogoImg.src = '';
+          dom.successLogoWrap.hidden = true;
+        }
+      }
+      if (dom.successDetail) {
+        const equipText = result.normalized.stationCount ? ` (${result.normalized.stationCount})` : '';
+        dom.successDetail.textContent = `سفارش مجموعه «${result.normalized.centerName}»${equipText} برای ${result.normalized.tierLabel} با موفقیت ثبت شد. تیم راه‌اندازی با شماره ${result.normalized.phone} با شما در ارتباط خواهد بود.`;
+      }
+      if (dom.successTracking) {
+        if (payload.requestId) {
+          dom.successTracking.textContent = '';
+          dom.successTracking.appendChild(document.createTextNode('کد پیگیری: '));
+          const codeEl = document.createElement('bdi');
+          codeEl.dir = 'ltr';
+          codeEl.textContent = String(payload.requestId);
+          dom.successTracking.appendChild(codeEl);
+          dom.successTracking.hidden = false;
+        } else {
+          dom.successTracking.hidden = true;
+        }
+      }
+      dom.inquiryForm.reset();
+      resetInquiryInteractiveState(state.selectedTierId || 'ultimate');
+    } catch (err) {
+      if (dom.formServerError) {
+        dom.formServerError.textContent = err.message || 'امکان ثبت درخواست در حال حاضر وجود ندارد.';
+      }
+    } finally {
+      if (dom.inquirySubmitBtn) {
+        dom.inquirySubmitBtn.disabled = false;
+        dom.inquirySubmitBtn.textContent = 'ثبت سفارش و درخواست راه‌اندازی';
+      }
+    }
   });
 }
 

@@ -1200,15 +1200,90 @@ export function computeSceneFivePricing(rawProgress) {
   };
 }
 
+export const CONTACT_CHANNELS = Object.freeze([
+  { id: 'phone', label: 'تماس تلفنی' },
+  { id: 'telegram', label: 'تلگرام' },
+  { id: 'whatsapp', label: 'واتساپ' },
+]);
+
+export const INQUIRY_FEATURE_OPTIONS = Object.freeze([
+  { id: 'buffet', label: 'بوفه و فروش خوراکی' },
+  { id: 'loyalty', label: 'باشگاه مشتریان و کیف پول' },
+  { id: 'studio3d', label: 'طراحی سه‌بعدی سالن' },
+  { id: 'tournament', label: 'تورنومنت و چالش بین گیم‌نت‌ها' },
+  { id: 'pos', label: 'چاپگر فیش / کارت‌خوان' },
+]);
+
+const SAFE_LOGO_DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+export const MAX_LOGO_DECODED_BYTES = 160 * 1024;
+
+/**
+ * Validates an optional raster logo data URL (strictly PNG, JPEG, or WebP; blocks SVG/HTML/oversized payloads).
+ */
+export function validateLogoDataUrl(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return { ok: true, value: '' };
+  const match = SAFE_LOGO_DATA_URL_RE.exec(value);
+  if (!match) {
+    return { ok: false, error: 'فرمت لوگو فقط می‌تواند PNG، JPG یا WebP باشد.' };
+  }
+  const base64 = match[2];
+  const approxBytes = Math.floor((base64.length * 3) / 4);
+  if (approxBytes > MAX_LOGO_DECODED_BYTES) {
+    return { ok: false, error: 'حجم لوگو پس از فشرده‌سازی بیش از حد مجاز است.' };
+  }
+  return { ok: true, value };
+}
+
+/**
+ * Builds a concise Persian station summary from structured quick-stepper counts.
+ */
+export function buildEquipmentSummary(counts = {}) {
+  const parts = [];
+  const consoles = Math.max(0, Math.min(200, Math.floor(Number(counts.consoles) || 0)));
+  const pcs = Math.max(0, Math.min(200, Math.floor(Number(counts.pcs) || 0)));
+  const billiard = Math.max(0, Math.min(100, Math.floor(Number(counts.billiard) || 0)));
+  const other = Math.max(0, Math.min(100, Math.floor(Number(counts.other) || 0)));
+
+  if (consoles > 0) parts.push(`${consoles} کنسول`);
+  if (pcs > 0) parts.push(`${pcs} سیستم PC`);
+  if (billiard > 0) parts.push(`${billiard} میز بیلیارد`);
+  if (other > 0) parts.push(`${other} ایستگاه دیگر`);
+  return parts.join(' + ');
+}
+
+/**
+ * Maps landing tier IDs ('standard' | 'silver' | 'gold' | 'ultimate') to Control Center plan IDs.
+ */
+export function mapLandingTierToControlCenterPlan(tierId) {
+  const normalized = String(tierId ?? 'ultimate').trim().toLowerCase();
+  if (normalized === 'standard' || normalized === 'basic') return 'basic';
+  if (normalized === 'silver') return 'silver';
+  if (normalized === 'gold') return 'gold';
+  return 'ultimate';
+}
+
 /**
  * Validates demo / subscription consultation form submissions.
  */
 export function validateDemoInquiry(input = {}) {
-  const fullName = String(input.fullName ?? '').trim();
-  const centerName = String(input.centerName ?? '').trim();
+  const fullName = String(input.fullName ?? '').trim().slice(0, 100);
+  const centerName = String(input.centerName ?? '').trim().slice(0, 120);
   const rawPhone = toLatinDigits(String(input.phone ?? '')).replace(/[\s\-()]/g, '');
+  const city = String(input.city ?? '').trim().slice(0, 60);
+  const email = String(input.email ?? '').trim().slice(0, 140);
   const tierId = String(input.tierId ?? 'ultimate').trim().toLowerCase();
-  const notes = String(input.notes ?? '').trim().slice(0, 400);
+  const contactChannel = CONTACT_CHANNELS.some((c) => c.id === input.contactChannel)
+    ? input.contactChannel
+    : 'phone';
+  const notes = String(input.notes ?? '').trim().slice(0, 600);
+  const equipment = input.equipment && typeof input.equipment === 'object' ? input.equipment : {};
+  const stationCount = buildEquipmentSummary(equipment);
+
+  const allowedFeatureIds = new Set(INQUIRY_FEATURE_OPTIONS.map((f) => f.id));
+  const requestedFeatures = Array.isArray(input.requestedFeatures)
+    ? [...new Set(input.requestedFeatures.map((id) => String(id).trim()).filter((id) => allowedFeatureIds.has(id)))]
+    : [];
 
   const errors = {};
 
@@ -1224,6 +1299,15 @@ export function validateDemoInquiry(input = {}) {
     errors.phone = 'لطفاً یک شماره تماس معتبر وارد کنید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).';
   }
 
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'نشانی ایمیل واردشده معتبر نیست.';
+  }
+
+  const logoCheck = validateLogoDataUrl(input.logoDataUrl);
+  if (!logoCheck.ok) {
+    errors.logo = logoCheck.error;
+  }
+
   const validTier = SUBSCRIPTION_TIERS.find((t) => t.id === tierId) || SUBSCRIPTION_TIERS[3];
 
   if (Object.keys(errors).length > 0) {
@@ -1237,9 +1321,16 @@ export function validateDemoInquiry(input = {}) {
       fullName,
       centerName,
       phone: rawPhone,
+      city,
+      email,
+      contactChannel,
       tierId: validTier.id,
+      planId: mapLandingTierToControlCenterPlan(validTier.id),
       tierLabel: `پلن ${validTier.persianName}`,
+      stationCount,
+      requestedFeatures,
       notes,
+      logoDataUrl: logoCheck.value,
     },
   };
 }

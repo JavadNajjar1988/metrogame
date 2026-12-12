@@ -27,7 +27,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="assets/css/landing.css?v=20261129-18">
+  <link rel="stylesheet" href="assets/css/landing.css?v=20261211-2">
 </head>
 <body class="gd-landing">
   <!-- Dynamic Scroll-Linked Atmospheric Glass Canvas (GPU-Composited Orbs + Mesh) -->
@@ -1042,8 +1042,8 @@
     <div class="gd-modal">
       <div class="gd-modal-head">
         <div>
-          <h3 id="gdModalTitle">درخواست دمو و مشاوره اشتراک</h3>
-          <p>مشخصات مجموعه خود را ثبت کنید تا بر اساس تجهیزات سالن، جزئیات و تعرفه پلن متناسب ارائه شود.</p>
+          <h3 id="gdModalTitle">ثبت سفارش اشتراک و راه‌اندازی گیم‌نت</h3>
+          <p>اطلاعات مجموعه و تجهیزات سالن را با چند کلیک انتخاب کنید؛ در صورت تمایل لوگوی گیم‌نت را هم آپلود کنید.</p>
         </div>
         <button type="button" id="gdCloseModal" class="gd-icon-btn" aria-label="بستن پنجره">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -1053,27 +1053,31 @@
       </div>
 
       <form id="gdInquiryForm" class="gd-form" novalidate>
-        <div class="gd-field">
-          <label for="gdFullName">نام و نام خانوادگی مدیر مجموعه</label>
-          <input type="text" id="gdFullName" name="fullName" class="gd-input" placeholder="مثلاً آرش محمدی" autocomplete="name" required>
-          <span class="gd-field-error" data-error-for="fullName" aria-live="polite"></span>
-        </div>
-
-        <div class="gd-field">
-          <label for="gdCenterName">نام گیم‌نت یا باشگاه</label>
-          <input type="text" id="gdCenterName" name="centerName" class="gd-input" placeholder="مثلاً گیم‌نت مترو گیم" required>
-          <span class="gd-field-error" data-error-for="centerName" aria-live="polite"></span>
-        </div>
-
-        <div class="gd-field">
-          <label for="gdPhone">شماره تماس</label>
-          <input type="tel" id="gdPhone" name="phone" class="gd-input gd-ltr" placeholder="09123456789" required>
-          <span class="gd-field-error" data-error-for="phone" aria-live="polite"></span>
-        </div>
-
-        <div class="gd-field">
-          <label for="gdTierSelect">پلن مورد نظر</label>
-          <select id="gdTierSelect" name="tierId" class="gd-input">
+        <!-- ۱. انتخاب سریع پلن -->
+        <div class="gd-modal-section">
+          <div class="gd-modal-section-head">
+            <span class="gd-modal-section-title">۱. انتخاب پلن اشتراک</span>
+            <span class="gd-modal-section-hint">قابل تغییر پیش از فعال‌سازی نهایی</span>
+          </div>
+          <div class="gd-plan-picker" id="gdPlanPicker" role="radiogroup" aria-label="انتخاب پلن اشتراک">
+            <button type="button" class="gd-plan-pick-btn" data-modal-tier="standard" role="radio" aria-checked="false">
+              <strong>عادی</strong>
+              <span>شروع پایه</span>
+            </button>
+            <button type="button" class="gd-plan-pick-btn" data-modal-tier="silver" role="radio" aria-checked="false">
+              <strong>نقره‌ای</strong>
+              <span>بوفه و باشگاه</span>
+            </button>
+            <button type="button" class="gd-plan-pick-btn" data-modal-tier="gold" role="radio" aria-checked="false">
+              <strong>طلایی</strong>
+              <span>۳بعدی و رقابت</span>
+            </button>
+            <button type="button" class="gd-plan-pick-btn is-active" data-modal-tier="ultimate" role="radio" aria-checked="true">
+              <strong>ویژه</strong>
+              <span>کامل‌ترین نسخه</span>
+            </button>
+          </div>
+          <select id="gdTierSelect" name="tierId" class="gd-sr-only" tabindex="-1" aria-hidden="true">
             <option value="standard">پلن عادی</option>
             <option value="silver">پلن نقره‌ای</option>
             <option value="gold">پلن طلایی</option>
@@ -1081,17 +1085,164 @@
           </select>
         </div>
 
-        <div class="gd-field">
-          <label for="gdNotes">توضیحات مجموعه (اختیاری)</label>
-          <textarea id="gdNotes" name="notes" class="gd-input" rows="2" placeholder="تعداد تقریبی کنسول‌ها، سیستم‌های PC یا میزهای بیلیارد..."></textarea>
+        <!-- ۲. مشخصات گیم‌نت و آپلود لوگو -->
+        <div class="gd-modal-section">
+          <div class="gd-modal-section-head">
+            <span class="gd-modal-section-title">۲. مشخصات مجموعه و لوگو</span>
+            <span class="gd-modal-section-hint">آپلود لوگو اختیاری است</span>
+          </div>
+
+          <div class="gd-logo-dropzone" id="gdLogoDropzone">
+            <div class="gd-logo-preview" id="gdLogoPreviewWrap">
+              <img id="gdLogoPreviewImg" class="gd-logo-preview-img" src="" alt="پیش‌نمایش لوگوی گیم‌نت" hidden referrerPolicy="no-referrer">
+              <svg id="gdLogoPlaceholderIcon" class="gd-logo-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="17" height="17" rx="4"></rect>
+                <circle cx="9" cy="9.5" r="1.6"></circle>
+                <path d="M20.5 15.5l-4.5-4.5-6.5 6.5"></path>
+                <path d="M12.5 14.5l-2-2-4.5 4.5"></path>
+              </svg>
+            </div>
+            <div class="gd-logo-copy">
+              <strong id="gdLogoTitle">لوگوی گیم‌نت خود را آپلود کنید (اختیاری)</strong>
+              <span id="gdLogoSub">برای شخصی‌سازی پنل و فاکتورها · تصویر را اینجا بکشید یا انتخاب کنید (PNG / JPG / WebP)</span>
+            </div>
+            <div class="gd-logo-actions">
+              <label for="gdLogoInput" class="gd-btn gd-btn-secondary gd-btn-sm gd-logo-pick-label" id="gdLogoPickBtn">انتخاب لوگو</label>
+              <button type="button" id="gdLogoRemoveBtn" class="gd-logo-remove-btn" hidden>حذف</button>
+              <input type="file" id="gdLogoInput" name="logoFile" class="gd-sr-only" accept="image/png,image/jpeg,image/webp">
+            </div>
+          </div>
+          <span class="gd-field-error" data-error-for="logo" aria-live="polite"></span>
+
+          <div class="gd-form-grid">
+            <div class="gd-field">
+              <label for="gdFullName">نام و نام خانوادگی مدیر *</label>
+              <input type="text" id="gdFullName" name="fullName" class="gd-input" placeholder="مثلاً آرش محمدی" autocomplete="name" required>
+              <span class="gd-field-error" data-error-for="fullName" aria-live="polite"></span>
+            </div>
+
+            <div class="gd-field">
+              <label for="gdCenterName">نام گیم‌نت یا باشگاه *</label>
+              <input type="text" id="gdCenterName" name="centerName" class="gd-input" placeholder="مثلاً گیم‌نت مترو گیم" required>
+              <span class="gd-field-error" data-error-for="centerName" aria-live="polite"></span>
+            </div>
+
+            <div class="gd-field">
+              <label for="gdPhone">شماره تماس *</label>
+              <input type="tel" id="gdPhone" name="phone" class="gd-input gd-ltr" placeholder="09123456789" inputmode="tel" autocomplete="tel" required>
+              <span class="gd-field-error" data-error-for="phone" aria-live="polite"></span>
+            </div>
+
+            <div class="gd-field">
+              <label for="gdCity">شهر</label>
+              <input type="text" id="gdCity" name="city" class="gd-input" list="gdIranCities" placeholder="انتخاب یا تایپ شهر (مثلاً تهران)" autocomplete="address-level2">
+              <datalist id="gdIranCities">
+                <option value="تهران"></option>
+                <option value="مشهد"></option>
+                <option value="اصفهان"></option>
+                <option value="شیراز"></option>
+                <option value="تبریز"></option>
+                <option value="کرج"></option>
+                <option value="اهواز"></option>
+                <option value="قم"></option>
+                <option value="رشت"></option>
+                <option value="کرمان"></option>
+                <option value="یزد"></option>
+                <option value="ساری"></option>
+              </datalist>
+            </div>
+
+            <div class="gd-field">
+              <label for="gdEmail">ایمیل (اختیاری)</label>
+              <input type="email" id="gdEmail" name="email" class="gd-input gd-ltr" placeholder="owner@gamenet.ir" autocomplete="email">
+              <span class="gd-field-error" data-error-for="email" aria-live="polite"></span>
+            </div>
+
+            <div class="gd-field">
+              <label>روش ترجیحی ارتباط</label>
+              <div class="gd-channel-picker" id="gdChannelPicker" role="radiogroup" aria-label="روش ترجیحی ارتباط">
+                <button type="button" class="gd-channel-btn is-active" data-contact-channel="phone" role="radio" aria-checked="true">تماس</button>
+                <button type="button" class="gd-channel-btn" data-contact-channel="telegram" role="radio" aria-checked="false">تلگرام</button>
+                <button type="button" class="gd-channel-btn" data-contact-channel="whatsapp" role="radio" aria-checked="false">واتساپ</button>
+              </div>
+              <input type="hidden" id="gdContactChannel" name="contactChannel" value="phone">
+            </div>
+          </div>
         </div>
 
-        <button type="submit" class="gd-btn gd-btn-primary gd-btn-lg">ثبت درخواست مشاوره</button>
+        <!-- ۳. تجهیزات و امکانات سالن (بدون نیاز به تایپ) -->
+        <div class="gd-modal-section">
+          <div class="gd-modal-section-head">
+            <span class="gd-modal-section-title">۳. تجهیزات و امکانات سالن</span>
+            <span class="gd-modal-section-hint">با دکمه‌های + و - سریع مشخص کنید</span>
+          </div>
+
+          <div class="gd-stepper-grid">
+            <div class="gd-stepper-item" data-stepper-key="consoles">
+              <span class="gd-stepper-label">کنسول (PS / Xbox)</span>
+              <div class="gd-stepper-ctrl">
+                <button type="button" class="gd-stepper-btn" data-step-dir="-1" aria-label="کاهش تعداد کنسول">−</button>
+                <input type="number" class="gd-stepper-val gd-tabular" name="eqConsoles" id="gdEqConsoles" value="0" min="0" max="200" aria-label="تعداد کنسول">
+                <button type="button" class="gd-stepper-btn" data-step-dir="1" aria-label="افزایش تعداد کنسول">+</button>
+              </div>
+            </div>
+
+            <div class="gd-stepper-item" data-stepper-key="pcs">
+              <span class="gd-stepper-label">سیستم PC گیمینگ</span>
+              <div class="gd-stepper-ctrl">
+                <button type="button" class="gd-stepper-btn" data-step-dir="-1" aria-label="کاهش تعداد سیستم PC">−</button>
+                <input type="number" class="gd-stepper-val gd-tabular" name="eqPcs" id="gdEqPcs" value="0" min="0" max="200" aria-label="تعداد سیستم PC">
+                <button type="button" class="gd-stepper-btn" data-step-dir="1" aria-label="افزایش تعداد سیستم PC">+</button>
+              </div>
+            </div>
+
+            <div class="gd-stepper-item" data-stepper-key="billiard">
+              <span class="gd-stepper-label">میز بیلیارد / اسنوکر</span>
+              <div class="gd-stepper-ctrl">
+                <button type="button" class="gd-stepper-btn" data-step-dir="-1" aria-label="کاهش تعداد میز بیلیارد">−</button>
+                <input type="number" class="gd-stepper-val gd-tabular" name="eqBilliard" id="gdEqBilliard" value="0" min="0" max="100" aria-label="تعداد میز بیلیارد">
+                <button type="button" class="gd-stepper-btn" data-step-dir="1" aria-label="افزایش تعداد میز بیلیارد">+</button>
+              </div>
+            </div>
+
+            <div class="gd-stepper-item" data-stepper-key="other">
+              <span class="gd-stepper-label">فوتبال‌دستی / سایر</span>
+              <div class="gd-stepper-ctrl">
+                <button type="button" class="gd-stepper-btn" data-step-dir="-1" aria-label="کاهش سایر ایستگاه‌ها">−</button>
+                <input type="number" class="gd-stepper-val gd-tabular" name="eqOther" id="gdEqOther" value="0" min="0" max="100" aria-label="تعداد سایر ایستگاه‌ها">
+                <button type="button" class="gd-stepper-btn" data-step-dir="1" aria-label="افزایش سایر ایستگاه‌ها">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="gd-feature-picker" id="gdFeaturePicker" role="group" aria-label="امکانات مورد نیاز">
+            <button type="button" class="gd-feature-toggle" data-feature-id="buffet" aria-pressed="false">بوفه و فروش خوراکی</button>
+            <button type="button" class="gd-feature-toggle" data-feature-id="loyalty" aria-pressed="false">باشگاه مشتریان و کیف پول</button>
+            <button type="button" class="gd-feature-toggle" data-feature-id="studio3d" aria-pressed="false">طراحی سه‌بعدی سالن</button>
+            <button type="button" class="gd-feature-toggle" data-feature-id="tournament" aria-pressed="false">تورنومنت بین گیم‌نت‌ها</button>
+            <button type="button" class="gd-feature-toggle" data-feature-id="pos" aria-pressed="false">چاپگر فیش / کارت‌خوان</button>
+          </div>
+
+          <div class="gd-field">
+            <label for="gdNotes">توضیحات تکمیلی (اختیاری)</label>
+            <textarea id="gdNotes" name="notes" class="gd-input" rows="2" placeholder="هر نیاز خاص، تعداد شعب یا ساعت مناسب تماس..."></textarea>
+          </div>
+        </div>
+
+        <p class="gd-field-error gd-form-server-error" id="gdFormServerError" role="alert" aria-live="assertive"></p>
+
+        <button type="submit" id="gdInquirySubmitBtn" class="gd-btn gd-btn-primary gd-btn-lg">
+          ثبت سفارش و درخواست راه‌اندازی
+        </button>
       </form>
 
       <div id="gdInquirySuccess" class="gd-modal-success" hidden>
-        <h4>درخواست شما با موفقیت ثبت شد</h4>
+        <div class="gd-success-logo-wrap" id="gdSuccessLogoWrap" hidden>
+          <img id="gdSuccessLogoImg" src="" alt="لوگوی ثبت‌شده گیم‌نت" referrerPolicy="no-referrer">
+        </div>
+        <h4>سفارش شما با موفقیت ثبت شد</h4>
         <p id="gdSuccessDetail"></p>
+        <div class="gd-success-meta" id="gdSuccessTracking" hidden></div>
         <button type="button" id="gdSuccessDoneBtn" class="gd-btn gd-btn-secondary">بازگشت به صفحه</button>
       </div>
     </div>
@@ -1141,6 +1292,6 @@
     </div>
   </div>
 
-  <script type="module" src="JS/landing.js?v=20261129-18"></script>
+  <script type="module" src="JS/landing.js?v=20261211-2"></script>
 </body>
 </html>

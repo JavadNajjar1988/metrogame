@@ -22,6 +22,8 @@ import {
   getTierCapabilitiesSummary,
   toggleFaqState,
   validateDemoInquiry,
+  buildEquipmentSummary,
+  validateLogoDataUrl,
   SOFTWARE_TOUR_STOPS,
   HORIZONTAL_EXHIBITION_PANELS,
   computeSceneOneReveal,
@@ -240,13 +242,29 @@ test('validateDemoInquiry rejects incomplete inputs and accepts valid Persian-di
     fullName: 'آرش محمدی',
     centerName: 'گیم‌نت مترو گیم',
     phone: '۰۹۱۲-۳۴۵-۶۷۸۹',
+    city: 'تهران',
+    email: 'arash@metrogame.ir',
+    contactChannel: 'telegram',
     tierId: 'ultimate',
+    equipment: { consoles: 12, pcs: 8, billiard: 2, other: 1 },
+    requestedFeatures: ['buffet', 'studio3d', 'invalid_feature'],
     notes: '۱۵ کنسول PS5 و ۳ میز بیلیارد',
+    logoDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   });
   assert.equal(valid.ok, true);
   assert.equal(valid.normalized.phone, '09123456789');
+  assert.equal(valid.normalized.city, 'تهران');
   assert.equal(valid.normalized.tierId, 'ultimate');
+  assert.equal(valid.normalized.planId, 'ultimate');
   assert.equal(valid.normalized.tierLabel, 'پلن ویژه');
+  assert.equal(valid.normalized.stationCount, '12 کنسول + 8 سیستم PC + 2 میز بیلیارد + 1 ایستگاه دیگر');
+  assert.deepEqual(valid.normalized.requestedFeatures, ['buffet', 'studio3d']);
+  assert.ok(valid.normalized.logoDataUrl.startsWith('data:image/png;base64,'));
+
+  // Reject unsafe SVG logo data URLs
+  const svgAttack = validateLogoDataUrl('data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+');
+  assert.equal(svgAttack.ok, false);
+  assert.equal(buildEquipmentSummary({ consoles: 10, billiard: 3 }), '10 کنسول + 3 میز بیلیارد');
 });
 
 test('Scene One (computeSceneOneReveal) executes 3-phase headline split, frontal rotation, and near-fullscreen expansion', () => {

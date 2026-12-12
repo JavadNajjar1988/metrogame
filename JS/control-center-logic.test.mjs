@@ -14,6 +14,7 @@ import {
   normalizeUsername,
   isValidUsername,
   validateTeamMemberInput,
+  isSafeLogoDataUrl,
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
@@ -244,4 +245,38 @@ test('validateTeamMemberInput enforces unique usernames, optional passwords, and
   assert.equal(noUsernameMember.ok, true);
   assert.equal(noUsernameMember.normalized.username, '');
 });
+
+test('isSafeLogoDataUrl and validatePurchaseRequestInput allow safe raster logos and reject SVG/unsafe inputs', () => {
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal(isSafeLogoDataUrl(tinyPng), true);
+  assert.equal(isSafeLogoDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='), false);
+  assert.equal(isSafeLogoDataUrl('javascript:alert(1)'), false);
+
+  const ok = validatePurchaseRequestInput({
+    customerName: 'سینا رضایی',
+    centerName: 'گیم‌نت نوا',
+    city: 'اصفهان',
+    phone: '09131112233',
+    planId: 'standard',
+    stationCount: '10 کنسول + 6 سیستم PC',
+    contactChannel: 'whatsapp',
+    requestedFeatures: ['buffet', 'studio3d'],
+    logoDataUrl: tinyPng,
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.normalized.planId, 'basic');
+  assert.equal(ok.normalized.city, 'اصفهان');
+  assert.equal(ok.normalized.stationCount, '10 کنسول + 6 سیستم PC');
+  assert.equal(ok.normalized.logoDataUrl, tinyPng);
+
+  const badLogo = validatePurchaseRequestInput({
+    customerName: 'سینا رضایی',
+    centerName: 'گیم‌نت نوا',
+    phone: '09131112233',
+    logoDataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+  });
+  assert.equal(badLogo.ok, false);
+  assert.ok(badLogo.errors.logoDataUrl);
+});
+
 

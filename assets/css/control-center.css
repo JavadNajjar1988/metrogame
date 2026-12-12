@@ -2252,6 +2252,22 @@ html[data-theme="dark"] .cc-zbar-capsule {
   cursor: pointer;
 }
 
+.cc-customer-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-customer-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-surface-soft);
+  flex-shrink: 0;
+}
+
 /* ==========================================================================
    KANBAN PIPELINE BOARD
    ========================================================================== */

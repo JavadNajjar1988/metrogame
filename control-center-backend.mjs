@@ -849,7 +849,7 @@ function sanitizeStoreForClient(store, session) {
   };
 }
 
-async function readJsonBody(request) {
+async function readJsonBody(request, maxBytes = 128 * 1024) {
   const contentType = String(request.headers['content-type'] || '');
   if (!/^application\/json(?:;|$)/i.test(contentType)) {
     throw Object.assign(new Error('نوع محتوا باید application/json باشد.'), { status: 415 });
@@ -858,7 +858,7 @@ async function readJsonBody(request) {
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 128 * 1024) {
+    if (size > maxBytes) {
       request.resume();
       throw Object.assign(new Error('حجم داده ارسالی بیش از حد مجاز است.'), { status: 413 });
     }
@@ -910,8 +910,65 @@ function checkAuthRateLimit(request) {
   return true;
 }
 
+const CONTACT_CHANNEL_LABELS = Object.freeze({
+  phone: 'تماس تلفنی',
+  telegram: 'تلگرام',
+  whatsapp: 'واتساپ',
+});
+
+const REQUESTED_FEATURE_LABELS = Object.freeze({
+  buffet: 'بوفه و فروش خوراکی',
+  loyalty: 'باشگاه مشتریان و کیف پول',
+  studio3d: 'طراحی سه‌بعدی سالن',
+  tournament: 'تورنومنت بین گیم‌نت‌ها',
+  pos: 'چاپگر فیش / کارت‌خوان',
+});
+
+function verifyRasterLogoMagicBytes(dataUrl) {
+  if (!dataUrl) return true;
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl));
+  if (!match) return false;
+  const format = match[1];
+  const buf = Buffer.from(match[2], 'base64');
+  if (buf.length < 12 || buf.length > 160 * 1024) return false;
+  if (format === 'png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (format === 'jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (format === 'webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی سامانه') {
   const nowIso = new Date().toISOString();
+  const featureLabels = (normalized.requestedFeatures || [])
+    .map((id) => REQUESTED_FEATURE_LABELS[id] || id)
+    .filter(Boolean);
+  const channelLabel = CONTACT_CHANNEL_LABELS[normalized.contactChannel] || 'تماس تلفنی';
+  const enrichedNoteParts = [];
+  if (normalized.internalNotes) enrichedNoteParts.push(normalized.internalNotes);
+  if (featureLabels.length) enrichedNoteParts.push(`امکانات مورد نیاز: ${featureLabels.join('، ')}`);
+  if (normalized.contactChannel && normalized.contactChannel !== 'phone') {
+    enrichedNoteParts.push(`روش ترجیحی ارتباط: ${channelLabel}`);
+  }
+  const combinedNotes = enrichedNoteParts.join(' · ');
+
   let customer = store.customers.find(
     (c) => c.phone === normalized.phone || (c.centerName === normalized.centerName && c.name === normalized.customerName)
   );
@@ -920,20 +977,31 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
       id: uid('cust'),
       name: normalized.customerName,
       centerName: normalized.centerName,
-      city: '',
+      city: normalized.city || '',
       phone: normalized.phone,
       email: normalized.email,
-      stationCount: 'در انتظار تکمیل اطلاعات سالن',
+      stationCount: normalized.stationCount || 'در انتظار تکمیل اطلاعات سالن',
+      contactChannel: normalized.contactChannel || 'phone',
+      requestedFeatures: featureLabels,
+      logoDataUrl: normalized.logoDataUrl || '',
       assignedTo: normalized.assignedTo || '',
       createdAt: nowIso,
       lastContactAt: '',
       contactAttempts: 0,
-      tags: [normalized.source === 'landing_page' ? 'ورودی سایت' : 'درخواست جدید'],
+      tags: [
+        normalized.source === 'landing_page' ? 'ورودی سایت' : 'درخواست جدید',
+        ...(normalized.logoDataUrl ? ['دارای لوگو'] : []),
+      ],
       isDemo: false,
     };
     store.customers.unshift(customer);
-  } else if (normalized.email && !customer.email) {
-    customer.email = normalized.email;
+  } else {
+    if (normalized.email && !customer.email) customer.email = normalized.email;
+    if (normalized.city && !customer.city) customer.city = normalized.city;
+    if (normalized.stationCount) customer.stationCount = normalized.stationCount;
+    if (normalized.contactChannel) customer.contactChannel = normalized.contactChannel;
+    if (featureLabels.length) customer.requestedFeatures = featureLabels;
+    if (normalized.logoDataUrl) customer.logoDataUrl = normalized.logoDataUrl;
   }
 
   const nextNum = 1042 + store.requests.length;
@@ -943,10 +1011,15 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
     customerId: customer.id,
     customerName: normalized.customerName,
     centerName: normalized.centerName,
+    city: normalized.city || '',
     phone: normalized.phone,
     email: normalized.email,
     planId: normalized.planId,
     source: normalized.source,
+    stationCount: normalized.stationCount || '',
+    contactChannel: normalized.contactChannel || 'phone',
+    requestedFeatures: featureLabels,
+    logoDataUrl: normalized.logoDataUrl || '',
     salesStatus: assigned ? 'assigned' : 'new_request',
     pipelineStage: 'new_leads',
     assignedTo: normalized.assignedTo || '',
@@ -955,7 +1028,7 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
     nextFollowUpAt: normalized.nextFollowUpAt || shiftHours(Date.now(), 2),
     contactAttempts: 0,
     lastContactOutcome: '',
-    internalNotes: normalized.internalNotes,
+    internalNotes: combinedNotes,
     paymentVerified: false,
     lossReason: '',
     isDemo: false,
@@ -1100,10 +1173,16 @@ export async function handleControlCenterApi(request, response, pathname) {
     if (!checkPublicRateLimit(request)) {
       return sendJson(response, 429, { error: 'تعداد درخواست‌ها بیش از حد مجاز است. دقایقی دیگر تلاش کنید.' });
     }
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, 280 * 1024);
     const check = validatePurchaseRequestInput({ ...body, source: body.source || 'landing_page' });
     if (!check.ok) {
-      return sendJson(response, 400, { error: 'اطلاعات فرم درخواست ناقص یا نامعتبر است.', errors: check.errors });
+      const firstError = Object.values(check.errors)[0] || 'اطلاعات فرم درخواست ناقص یا نامعتبر است.';
+      return sendJson(response, 400, { error: firstError, errors: check.errors });
+    }
+    if (check.normalized.logoDataUrl && !verifyRasterLogoMagicBytes(check.normalized.logoDataUrl)) {
+      return sendJson(response, 400, {
+        error: 'فایل لوگوی ارسالی معتبر نیست. فقط تصویر واقعی PNG، JPG یا WebP پذیرفته می‌شود.',
+      });
     }
     const created = await mutateStore((store) => createPurchaseInquiryRecord(store, check.normalized, 'فرم سایت'));
     return sendJson(response, 201, {

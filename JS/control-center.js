@@ -28,6 +28,7 @@ import {
   hasRolePermission,
   normalizeUsername,
   isValidUsername,
+  isSafeLogoDataUrl,
   sanitizePhoneForDialer,
   categorizeFollowUp,
   filterAndSortRequests,
@@ -35,7 +36,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=20261211-1';
+} from './control-center-logic.mjs?v=20261211-2';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -1366,11 +1367,18 @@ function renderUnifiedCustomerProfile(cust) {
     <div class="cc-profile-shell">
       <!-- Prominent Contact & Call Management Panel -->
       <aside class="cc-contact-card">
-        <div>
-          <h3 style="margin:0 0 2px; font-size:16px; font-weight:800;">${esc(cust.centerName)}</h3>
-          <div class="cc-meta-line">
-            <span>رابط: ${esc(cust.name)}</span>
-            ${cust.city ? `<span aria-hidden="true">·</span><span>${esc(cust.city)}</span>` : ''}
+        <div class="cc-customer-brand-row">
+          ${
+            isSafeLogoDataUrl(cust.logoDataUrl)
+              ? `<img src="${esc(cust.logoDataUrl)}" alt="لوگوی ${esc(cust.centerName)}" class="cc-customer-logo" width="48" height="48" referrerPolicy="no-referrer">`
+              : ''
+          }
+          <div>
+            <h3 style="margin:0 0 2px; font-size:16px; font-weight:800;">${esc(cust.centerName)}</h3>
+            <div class="cc-meta-line">
+              <span>رابط: ${esc(cust.name)}</span>
+              ${cust.city ? `<span aria-hidden="true">·</span><span>${esc(cust.city)}</span>` : ''}
+            </div>
           </div>
         </div>
 
@@ -1389,6 +1397,16 @@ function renderUnifiedCustomerProfile(cust) {
 
         <div class="cc-kv-list">
           <div class="cc-kv-row"><span>تجهیزات سالن</span><strong>${esc(cust.stationCount || 'ثبت نشده')}</strong></div>
+          ${
+            cust.contactChannel && cust.contactChannel !== 'phone'
+              ? `<div class="cc-kv-row"><span>روش ترجیحی ارتباط</span><strong>${esc(cust.contactChannel === 'telegram' ? 'تلگرام' : cust.contactChannel === 'whatsapp' ? 'واتساپ' : 'تماس تلفنی')}</strong></div>`
+              : ''
+          }
+          ${
+            Array.isArray(cust.requestedFeatures) && cust.requestedFeatures.length
+              ? `<div class="cc-kv-row"><span>امکانات درخواستی</span><strong>${esc(cust.requestedFeatures.join('، '))}</strong></div>`
+              : ''
+          }
           <div class="cc-kv-row"><span>ایمیل</span><strong class="cc-ltr">${esc(cust.email || 'ثبت نشده')}</strong></div>
           <div class="cc-kv-row"><span>آخرین تماس</span><strong class="cc-tabular">${esc(formatPersianDateTime(cust.lastContactAt, 'هنوز تماس گرفته نشده'))}</strong></div>
           <div class="cc-kv-row"><span>تعداد تماس‌ها</span><strong class="cc-tabular">${cust.contactAttempts || 0} بار</strong></div>
