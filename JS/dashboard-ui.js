@@ -2766,6 +2766,7 @@ function initCommandPalette() {
 
   const commands = [
     { title: 'خانه (پیشخوان و آمار لحظه‌ای)', sub: 'نمای کلی سالن، نمودارهای دایره‌ای و خلاصه میزهای فعال', action: () => switchSpaSection('overview'), kbd: 'G H' },
+    { title: 'گیم نت من (طراح سه‌بعدی سالن)', sub: 'طراحی سه‌بعدی محیط سالن، ابعاد، نورپردازی و چیدمان ایستگاه‌ها', action: () => switchSpaSection('my-gamenet'), kbd: 'G M' },
     { title: 'مدیریت میزها و تایمر سشن‌ها', sub: 'ثبت میز، شارژ مجدد، سفارش بوفه و فاکتور میزها', action: () => switchSpaSection('tables'), kbd: 'G T' },
     { title: 'ثبت سریع میز جدید', sub: 'پرش مستقیم به فرم راه‌اندازی ایستگاه جدید', action: () => triggerQuickNewAction(), kbd: 'N' },
     { title: 'مدیریت کنسول‌ها و تعرفه ساعتی', sub: 'تنظیم قیمت ساعتی PS5، PS4، سیستم PC و بیلیارد', action: () => switchSpaSection('console'), kbd: 'G C' },
