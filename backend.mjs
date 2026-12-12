@@ -1,7 +1,9 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildEmptyTenantDataDefaults } from './JS/tenant-provisioning.mjs';
 import {
   DEFAULT_LOYALTY_CONFIG,
   sanitizeLoyaltyConfig,
@@ -38,6 +40,17 @@ import {
 } from './JS/tournaments-competition.mjs';
 
 const directory = process.env.METROGAME_DATA_DIR || fileURLToPath(new URL('.', import.meta.url));
+const tenantDataDirStorage = new AsyncLocalStorage();
+
+export function runWithDataDir(dataDir, fn) {
+  if (!dataDir) return fn();
+  return tenantDataDirStorage.run(dataDir, fn);
+}
+
+function getActiveDataDir() {
+  return tenantDataDirStorage.getStore() || directory;
+}
+
 const defaults = {
   'data.json': { consoles: [] },
   'Calender.json': [{ start: new Date().toISOString(), end: new Date().toISOString() }],
@@ -63,16 +76,24 @@ const defaults = {
 export const isDataFile = name => Object.hasOwn(defaults, name);
 
 export async function readData(name) {
+  const activeDir = getActiveDataDir();
   try {
-    return JSON.parse((await readFile(join(directory, name), 'utf8')).replace(/^\uFEFF/, ''));
+    return JSON.parse((await readFile(join(activeDir, name), 'utf8')).replace(/^\uFEFF/, ''));
   } catch (error) {
-    if (error.code === 'ENOENT') return structuredClone(defaults[name]);
+    if (error.code === 'ENOENT') {
+      if (activeDir !== directory) {
+        const tenantDefaults = buildEmptyTenantDataDefaults();
+        return structuredClone(tenantDefaults[name] ?? defaults[name]);
+      }
+      return structuredClone(defaults[name]);
+    }
     throw error;
   }
 }
 
 async function save(name, value) {
-  const target = join(directory, name);
+  const activeDir = getActiveDataDir();
+  const target = join(activeDir, name);
   const temporary = target + '.' + randomUUID() + '.tmp';
   try {
     await writeFile(temporary, JSON.stringify(value), 'utf8');
@@ -1280,11 +1301,13 @@ const routes = {
 
 export const isAction = name => Object.hasOwn(routes, name);
 
-let pending = Promise.resolve();
+const pendingByDir = new Map();
 
 export function runAction(name, form) {
-  // Serialize read-modify-write operations within this server process.
-  const result = pending.then(() => routes[name](form));
-  pending = result.catch(() => {});
+  const activeDir = getActiveDataDir();
+  const prev = pendingByDir.get(activeDir) || Promise.resolve();
+  // Serialize read-modify-write operations per isolated workspace directory.
+  const result = prev.then(() => runWithDataDir(activeDir, () => routes[name](form)));
+  pendingByDir.set(activeDir, result.catch(() => {}));
   return result;
 }

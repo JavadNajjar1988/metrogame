@@ -1,8 +1,20 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { isAction, isDataFile, readData, runAction } from './backend.mjs';
-import { handleControlCenterApi } from './control-center-backend.mjs';
+import { isAction, isDataFile, readData, runAction, runWithDataDir } from './backend.mjs';
+import {
+  handleControlCenterApi,
+  handleTenantApi,
+  getActiveTenantContext,
+  getPublicTenantBySlug,
+  verifySameOriginRequest,
+} from './control-center-backend.mjs';
+import {
+  isActionAllowedForPlan,
+  getFeatureForAction,
+  getRequiredPlanLabelForFeature,
+  isValidTenantSlug,
+} from './JS/tenant-provisioning.mjs';
 import {
   isCompressibleExt,
   selectContentEncoding,
@@ -108,14 +120,54 @@ const server = createServer(async (request, response) => {
       return await handleControlCenterApi(request, response, pathname);
     }
 
-    if (file === 'control-center-data.json') {
+    if (pathname.startsWith('/api/tenant/')) {
+      return await handleTenantApi(request, response, pathname);
+    }
+
+    // Dedicated tenant panel entry URL: /p/<slug>
+    const tenantEntryMatch = pathname.match(/^\/p\/([a-zA-Z0-9-]+)\/?$/);
+    if (tenantEntryMatch && ['GET', 'HEAD'].includes(request.method)) {
+      const slug = tenantEntryMatch[1].toLowerCase();
+      if (!isValidTenantSlug(slug)) {
+        return response.writeHead(404).end();
+      }
+      const pub = await getPublicTenantBySlug(slug);
+      if (!pub) {
+        return response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('پنل اختصاصی مورد نظر یافت نشد.');
+      }
+      const activeCtx = await getActiveTenantContext(request);
+      if (activeCtx && !activeCtx.suspended && activeCtx.slug === slug) {
+        return response.writeHead(302, { Location: '/' }).end();
+      }
+      return response.writeHead(302, { Location: `/login.html?tenant=${encodeURIComponent(slug)}` }).end();
+    }
+
+    if (file === 'control-center-data.json' || file.startsWith('tenants/') || pathname.startsWith('/tenants/')) {
       return response.writeHead(404).end();
     }
+
     if (isAction(file)) {
       if (request.method === 'POST') {
         const isHtmlNav = (request.headers.accept || '').includes('text/html');
+        const tenantCtx = await getActiveTenantContext(request);
+        if (tenantCtx?.suspended) {
+          return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
+        }
+        if (tenantCtx) {
+          if (!verifySameOriginRequest(request)) {
+            return json(response, 403, { error: 'درخواست از مبدا غیرمجاز مسدود شد.' });
+          }
+          if (!isActionAllowedForPlan(tenantCtx.planId, file)) {
+            const feature = getFeatureForAction(file);
+            const needed = getRequiredPlanLabelForFeature(feature);
+            return json(response, 403, {
+              error: `این قابلیت در ${tenantCtx.planLabel} فعال نیست. برای استفاده به ${needed} ارتقا دهید.`,
+            });
+          }
+        }
         try {
-          const result = await runAction(file, await readForm(request));
+          const form = await readForm(request);
+          const result = await runWithDataDir(tenantCtx?.dataDir || null, () => runAction(file, form));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
             return response.writeHead(303, { Location: 'index.html#tables' }).end();
@@ -139,65 +191,79 @@ const server = createServer(async (request, response) => {
     }
 
     if (file === 'bundle.json') {
-      const [
-        data,
-        reservations,
-        products,
-        clickTime,
-        finishTime,
-        buffet_temporary,
-        cashPay,
-        creditpay,
-        customerPay,
-        debtpay,
-        customer_data,
-        gamenet_layout,
-        loyalty_config,
-        tournaments,
-        tournament_teams,
-        tournament_challenges,
-        tournament_direct_challenges,
-      ] = await Promise.all([
-        readData('data.json'),
-        readData('reservations.json'),
-        readData('products.json'),
-        readData('clickTime.json'),
-        readData('finishTime.json'),
-        readData('buffet_temporary.json'),
-        readData('cashPay.json'),
-        readData('creditpay.json'),
-        readData('customerPay.json'),
-        readData('debtpay.json'),
-        readData('customer_data.json'),
-        readData('gamenet_layout.json'),
-        readData('loyalty_config.json'),
-        readData('tournaments.json'),
-        readData('tournament_teams.json'),
-        readData('tournament_challenges.json'),
-        readData('tournament_direct_challenges.json'),
-      ]);
-      return await sendCompressedJson(request, response, 200, {
-        'data.json': data,
-        'reservations.json': reservations,
-        'products.json': products,
-        'clickTime.json': clickTime,
-        'finishTime.json': finishTime,
-        'buffet_temporary.json': buffet_temporary,
-        'cashPay.json': cashPay,
-        'creditpay.json': creditpay,
-        'customerPay.json': customerPay,
-        'debtpay.json': debtpay,
-        'customer_data.json': customer_data,
-        'gamenet_layout.json': gamenet_layout,
-        'loyalty_config.json': loyalty_config,
-        'tournaments.json': tournaments,
-        'tournament_teams.json': tournament_teams,
-        'tournament_challenges.json': tournament_challenges,
-        'tournament_direct_challenges.json': tournament_direct_challenges,
+      const tenantCtx = await getActiveTenantContext(request);
+      if (tenantCtx?.suspended) {
+        return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
+      }
+      const bundlePayload = await runWithDataDir(tenantCtx?.dataDir || null, async () => {
+        const [
+          data,
+          reservations,
+          products,
+          clickTime,
+          finishTime,
+          buffet_temporary,
+          cashPay,
+          creditpay,
+          customerPay,
+          debtpay,
+          customer_data,
+          gamenet_layout,
+          loyalty_config,
+          tournaments,
+          tournament_teams,
+          tournament_challenges,
+          tournament_direct_challenges,
+        ] = await Promise.all([
+          readData('data.json'),
+          readData('reservations.json'),
+          readData('products.json'),
+          readData('clickTime.json'),
+          readData('finishTime.json'),
+          readData('buffet_temporary.json'),
+          readData('cashPay.json'),
+          readData('creditpay.json'),
+          readData('customerPay.json'),
+          readData('debtpay.json'),
+          readData('customer_data.json'),
+          readData('gamenet_layout.json'),
+          readData('loyalty_config.json'),
+          readData('tournaments.json'),
+          readData('tournament_teams.json'),
+          readData('tournament_challenges.json'),
+          readData('tournament_direct_challenges.json'),
+        ]);
+        return {
+          'data.json': data,
+          'reservations.json': reservations,
+          'products.json': products,
+          'clickTime.json': clickTime,
+          'finishTime.json': finishTime,
+          'buffet_temporary.json': buffet_temporary,
+          'cashPay.json': cashPay,
+          'creditpay.json': creditpay,
+          'customerPay.json': customerPay,
+          'debtpay.json': debtpay,
+          'customer_data.json': customer_data,
+          'gamenet_layout.json': gamenet_layout,
+          'loyalty_config.json': loyalty_config,
+          'tournaments.json': tournaments,
+          'tournament_teams.json': tournament_teams,
+          'tournament_challenges.json': tournament_challenges,
+          'tournament_direct_challenges.json': tournament_direct_challenges,
+        };
       });
+      return await sendCompressedJson(request, response, 200, bundlePayload);
     }
 
-    if (isDataFile(file)) return await sendCompressedJson(request, response, 200, await readData(file));
+    if (isDataFile(file)) {
+      const tenantCtx = await getActiveTenantContext(request);
+      if (tenantCtx?.suspended) {
+        return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
+      }
+      const fileData = await runWithDataDir(tenantCtx?.dataDir || null, () => readData(file));
+      return await sendCompressedJson(request, response, 200, fileData);
+    }
 
     const ext = extname(file);
     const type = types[ext];

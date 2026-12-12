@@ -8,6 +8,7 @@ import {
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=20261109-3';
 import { renderModernOverview } from './overview-ui.js?v=20261207-6';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=20261211-2';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -3363,6 +3364,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initButtonMicroInteractions();
   initScrollAndEntranceAnimations();
   initExclamationTooltips();
+  initTenantWorkspaceRuntime();
   animateHeadingWords('mgTopbarTitle');
   loadAndRenderKPIs();
 

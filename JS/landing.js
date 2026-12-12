@@ -351,27 +351,37 @@ function syncAllSegIndicators() {
 /* ==========================================================================
    1. THEME MANAGEMENT (Dark & Calm Light Mode Parity Across All Layers)
    ========================================================================== */
+const PREVIEW_IMG_VERSION = '20261212-3';
+function withPreviewVersion(src) {
+  if (!src || src.includes('?')) return src;
+  return `${src}?v=${PREVIEW_IMG_VERSION}`;
+}
+
 function syncThemedImages() {
   const isLight = state.theme === 'light';
 
   if (dom.heroPreviewImg) {
-    const targetHero = getPreviewSrc(state.heroTabId, state.theme);
+    const targetHero = withPreviewVersion(getPreviewSrc(state.heroTabId, state.theme));
     if (dom.heroPreviewImg.getAttribute('src') !== targetHero) {
       dom.heroPreviewImg.src = targetHero;
     }
   }
   if (dom.baAfterImg) {
-    const targetBa = isLight
-      ? 'assets/images/landing/preview-overview-light.jpg'
-      : 'assets/images/landing/preview-overview-dark.jpg';
+    const targetBa = withPreviewVersion(
+      isLight
+        ? 'assets/images/landing/preview-overview-light.jpg'
+        : 'assets/images/landing/preview-overview-dark.jpg'
+    );
     if (dom.baAfterImg.getAttribute('src') !== targetBa) {
       dom.baAfterImg.src = targetBa;
     }
   }
   if (dom.studio3dImg) {
-    const target3d = isLight
-      ? 'assets/images/landing/preview-3d-light.jpg'
-      : 'assets/images/landing/preview-3d-dark.jpg';
+    const target3d = withPreviewVersion(
+      isLight
+        ? 'assets/images/landing/preview-3d-light.jpg'
+        : 'assets/images/landing/preview-3d-dark.jpg'
+    );
     if (dom.studio3dImg.getAttribute('src') !== target3d) {
       dom.studio3dImg.src = target3d;
     }
@@ -380,7 +390,7 @@ function syncThemedImages() {
     const mod = PRODUCT_EXPLORER_MODULES[idx];
     const img = layerEl.querySelector('img');
     if (img && mod) {
-      const targetSrc = isLight ? mod.lightSrc : mod.darkSrc;
+      const targetSrc = withPreviewVersion(isLight ? mod.lightSrc : mod.darkSrc);
       if (img.getAttribute('src') !== targetSrc) {
         img.src = targetSrc;
       }
@@ -388,7 +398,7 @@ function syncThemedImages() {
   });
   const activeMod = getExplorerModule(state.explorerModuleIndex);
   if (dom.exSizer && activeMod) {
-    const sizerSrc = isLight ? activeMod.lightSrc : activeMod.darkSrc;
+    const sizerSrc = withPreviewVersion(isLight ? activeMod.lightSrc : activeMod.darkSrc);
     if (dom.exSizer.getAttribute('src') !== sizerSrc) {
       dom.exSizer.src = sizerSrc;
     }
@@ -452,7 +462,7 @@ function setHeroTab(tabId, animate = true) {
   if (dom.heroRoute) dom.heroRoute.textContent = tab.route;
   if (dom.heroCaption) dom.heroCaption.textContent = tab.caption;
 
-  const nextSrc = getPreviewSrc(tab.id, state.theme);
+  const nextSrc = withPreviewVersion(getPreviewSrc(tab.id, state.theme));
   if (!dom.heroPreviewImg) return;
 
   if (!animate || reducedMotionQuery.matches) {
@@ -525,7 +535,7 @@ function renderExplorerLayers() {
     return `
       <div class="gd-ex-layer${visible ? ' is-visible' : ''}" data-ex-layer="${idx}" style="opacity: ${visible ? 1 : 0}; transform: translate3d(0, 0, 0);">
         <img
-          src="${escapeHtml(isLight ? mod.lightSrc : mod.darkSrc)}"
+          src="${escapeHtml(withPreviewVersion(isLight ? mod.lightSrc : mod.darkSrc))}"
           alt="${escapeHtml(mod.alt)}"
           width="1280"
           height="800"
@@ -574,10 +584,7 @@ function renderExplorerNav() {
         <span class="gd-ex-nav-text">
           <strong>${escapeHtml(mod.label)}</strong>
           <span class="gd-ex-nav-sub">${escapeHtml(mod.shortDesc)}</span>
-          <span class="gd-ex-nav-detail">
-            ${escapeHtml(mod.whatItDoes)}
-            <em>${escapeHtml(mod.managerBenefit)}</em>
-          </span>
+          <span class="gd-ex-nav-detail">${escapeHtml(mod.whatItDoes)}</span>
         </span>
       </button>
     `;
@@ -605,10 +612,10 @@ function applyExplorerMetadata(moduleIdx, forceStaticLayer = false) {
   if (dom.exActiveNum) dom.exActiveNum.textContent = mod.index;
   if (dom.exActiveLabel) dom.exActiveLabel.textContent = mod.label;
   if (dom.exRoute) dom.exRoute.textContent = mod.route;
-  if (dom.exCompactDesc) dom.exCompactDesc.textContent = `${mod.whatItDoes} ${mod.managerBenefit}`;
+  if (dom.exCompactDesc) dom.exCompactDesc.textContent = mod.whatItDoes;
 
   if (dom.exSizer) {
-    const sizerSrc = isLight ? mod.lightSrc : mod.darkSrc;
+    const sizerSrc = withPreviewVersion(isLight ? mod.lightSrc : mod.darkSrc);
     if (dom.exSizer.getAttribute('src') !== sizerSrc) {
       dom.exSizer.src = sizerSrc;
     }
@@ -658,9 +665,9 @@ function renderLightboxModule(moduleIdx) {
   if (dom.lightboxNum) dom.lightboxNum.textContent = mod.index;
   if (dom.lightboxTitle) dom.lightboxTitle.textContent = mod.label;
   if (dom.lightboxRoute) dom.lightboxRoute.textContent = mod.route;
-  if (dom.lightboxCaption) dom.lightboxCaption.textContent = `${mod.whatItDoes} ${mod.managerBenefit}`;
+  if (dom.lightboxCaption) dom.lightboxCaption.textContent = mod.whatItDoes;
   if (dom.lightboxImg) {
-    dom.lightboxImg.src = isLight ? mod.lightSrc : mod.darkSrc;
+    dom.lightboxImg.src = withPreviewVersion(isLight ? mod.lightSrc : mod.darkSrc);
     dom.lightboxImg.alt = mod.alt;
   }
   applyLightboxZoom(false, 0.5, 0.5);
@@ -2109,7 +2116,7 @@ function bindEvents() {
       }
       if (dom.successDetail) {
         const equipText = result.normalized.stationCount ? ` (${result.normalized.stationCount})` : '';
-        dom.successDetail.textContent = `سفارش مجموعه «${result.normalized.centerName}»${equipText} برای ${result.normalized.tierLabel} با موفقیت ثبت شد. تیم راه‌اندازی با شماره ${result.normalized.phone} با شما در ارتباط خواهد بود.`;
+        dom.successDetail.textContent = `سفارش «${result.normalized.centerName}»${equipText} برای ${result.normalized.tierLabel} ثبت شد. پس از تماس با ${result.normalized.phone} و فعال‌سازی، پنل اختصاصی شما خودکار آماده می‌شود.`;
       }
       if (dom.successTracking) {
         if (payload.requestId) {

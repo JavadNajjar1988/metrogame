@@ -1343,6 +1343,7 @@ function renderUnifiedCustomerProfile(cust) {
   const dialable = sanitizePhoneForDialer(cust.phone);
   const responsibleId = primaryReq?.assignedTo || cust.assignedTo;
   const salesSt = primaryReq ? getSalesStatusMeta(primaryReq.salesStatus) : null;
+  const tenant = (ui.data.tenants || []).find((t) => t.customerId === cust.id) || null;
 
   const tabs = [
     { id: 'overview', label: 'نمای کلی' },
@@ -1413,6 +1414,32 @@ function renderUnifiedCustomerProfile(cust) {
           <div class="cc-kv-row"><span>پیگیری بعدی</span><strong class="cc-tabular">${esc(formatPersianDateTime(nextPendingFu?.scheduledAt || primaryReq?.nextFollowUpAt, 'زمان‌بندی نشده'))}</strong></div>
           <div class="cc-kv-row"><span>کارشناس مسئول</span><strong>${esc(getStaffName(responsibleId))}</strong></div>
         </div>
+
+        ${
+          tenant
+            ? `
+              <div class="cc-tenant-box">
+                <div class="cc-tenant-box-head">
+                  <strong>پنل اختصاصی گیم‌نت</strong>
+                  <span class="cc-status is-${tenant.isActive ? 'success' : 'warning'}">${tenant.isActive ? 'فعال' : 'غیرفعال'}</span>
+                </div>
+                <div class="cc-kv-list" style="gap:7px;">
+                  <div class="cc-kv-row"><span>نشانی اختصاصی</span><strong class="cc-mono cc-ltr">${esc(tenant.panelUrl)}</strong></div>
+                  <div class="cc-kv-row"><span>نام کاربری مدیر</span><strong class="cc-mono cc-ltr">${esc(tenant.username)}</strong></div>
+                  <div class="cc-kv-row"><span>پلن فعال پنل</span><strong>${esc(tenant.planLabel)}</strong></div>
+                </div>
+                <div class="cc-tenant-box-actions">
+                  <a href="${esc(tenant.panelUrl)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-xs cc-btn-primary">ورود به پنل</a>
+                  ${
+                    can('manage_subscriptions')
+                      ? `<button type="button" class="cc-btn cc-btn-xs" data-reset-tenant-pw="${esc(tenant.id)}">تولید رمز جدید</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+            `
+            : ''
+        }
 
         <div class="cc-action-stack">
           <button type="button" class="cc-btn cc-btn-primary is-span-2" data-toggle-inline-call="1">
@@ -1982,8 +2009,8 @@ function renderSubscriptionsSection() {
                     <th>پلن انتخابی</th>
                     <th>وضعیت اشتراک</th>
                     <th>وضعیت پرداخت</th>
+                    <th>پنل اختصاصی</th>
                     <th>تاریخ شروع / انقضا</th>
-                    <th>وضعیت تمدید</th>
                     <th>عملیات</th>
                   </tr>
                 </thead>
@@ -1993,6 +2020,9 @@ function renderSubscriptionsSection() {
                       const plan = getPlanMeta(sub.planId);
                       const st = getSubscriptionStatusMeta(sub.status);
                       const pay = getPaymentStatusMeta(sub.paymentStatus);
+                      const tenant =
+                        (ui.data.tenants || []).find((t) => t.subscriptionId === sub.id || t.customerId === sub.customerId) ||
+                        null;
                       return `
                         <tr>
                           <td>
@@ -2003,16 +2033,30 @@ function renderSubscriptionsSection() {
                           <td><span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span></td>
                           <td><span class="cc-status is-${esc(pay.tone)}">${esc(pay.label)}</span></td>
                           <td>
+                            ${
+                              tenant
+                                ? `
+                                  <a href="${esc(tenant.panelUrl)}" target="_blank" rel="noopener noreferrer" class="cc-tenant-link cc-mono cc-ltr">${esc(tenant.panelUrl)}</a>
+                                  <span class="cc-cell-sub cc-mono cc-ltr">@${esc(tenant.username)}</span>
+                                `
+                                : `<span class="cc-cell-sub">با فعال‌سازی ساخته می‌شود</span>`
+                            }
+                          </td>
+                          <td>
                             <span class="cc-cell-title">${esc(sub.startDateLabel)}</span>
                             <span class="cc-cell-sub">${esc(sub.expirationDateLabel)}</span>
                           </td>
-                          <td>${esc(sub.renewalStatus)}</td>
                           <td>
                             <div class="cc-row-actions">
                               <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(sub.customerId)}">پرونده</button>
                               ${
                                 can('manage_subscriptions')
                                   ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-edit-sub="${esc(sub.id)}">مدیریت</button>`
+                                  : ''
+                              }
+                              ${
+                                tenant && can('manage_subscriptions')
+                                  ? `<button type="button" class="cc-btn cc-btn-xs" data-reset-tenant-pw="${esc(tenant.id)}">رمز جدید</button>`
                                   : ''
                               }
                             </div>
@@ -2823,6 +2867,79 @@ function openEditSubscriptionModal(sub) {
   );
 }
 
+function openProvisionedPanelModal(provisioned) {
+  if (!provisioned?.tenant) return;
+  const t = provisioned.tenant;
+  const fullUrl = `${window.location.origin}${t.panelUrl}`;
+  const password = provisioned.initialPassword || '';
+  const shareText = [
+    `پنل اختصاصی «${t.centerName}» فعال شد (${t.planLabel}):`,
+    `نشانی ورود: ${fullUrl}`,
+    `نام کاربری: ${t.username}`,
+    password ? `رمز عبور اولیه: ${password}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  openModal(
+    provisioned.passwordReset ? 'رمز عبور جدید پنل اختصاصی تولید شد' : 'پنل اختصاصی گیم‌نت با موفقیت ساخته شد',
+    'اطلاعات زیر را برای مدیر گیم‌نت ارسال کنید. رمز عبور به دلایل امنیتی فقط همین یک‌بار نمایش داده می‌شود.',
+    `
+      <div class="cc-provision-card">
+        <div class="cc-customer-brand-row" style="margin-bottom:12px;">
+          ${
+            isSafeLogoDataUrl(t.logoDataUrl)
+              ? `<img src="${esc(t.logoDataUrl)}" alt="لوگوی ${esc(t.centerName)}" class="cc-customer-logo" width="48" height="48" referrerPolicy="no-referrer">`
+              : ''
+          }
+          <div>
+            <strong style="display:block; font-size:15px;">${esc(t.centerName)}</strong>
+            <span class="cc-status is-success" style="margin-top:4px;">${esc(t.planLabel)} · آماده ورود</span>
+          </div>
+        </div>
+
+        <div class="cc-cred-row">
+          <div>
+            <span class="cc-cell-sub">نشانی اختصاصی پنل</span>
+            <strong class="cc-mono cc-ltr" id="ccProvUrl">${esc(fullUrl)}</strong>
+          </div>
+          <button type="button" class="cc-btn cc-btn-xs" data-copy-text="${esc(fullUrl)}">کپی لینک</button>
+        </div>
+
+        <div class="cc-cred-row">
+          <div>
+            <span class="cc-cell-sub">نام کاربری مدیر</span>
+            <strong class="cc-mono cc-ltr" id="ccProvUser">${esc(t.username)}</strong>
+          </div>
+          <button type="button" class="cc-btn cc-btn-xs" data-copy-text="${esc(t.username)}">کپی</button>
+        </div>
+
+        ${
+          password
+            ? `
+              <div class="cc-cred-row is-secret">
+                <div>
+                  <span class="cc-cell-sub">رمز عبور اختصاصی (فقط یک‌بار قابل مشاهده)</span>
+                  <strong class="cc-mono cc-ltr" id="ccProvPass">${esc(password)}</strong>
+                </div>
+                <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-copy-text="${esc(password)}">کپی رمز</button>
+              </div>
+            `
+            : ''
+        }
+      </div>
+
+      <div class="cc-form-actions" style="margin-top:16px; justify-content:space-between;">
+        <button type="button" class="cc-btn cc-btn-sm" data-copy-text="${esc(shareText)}">کپی کل مشخصات برای مشتری</button>
+        <div style="display:flex; gap:8px;">
+          <a href="${esc(t.panelUrl)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-sm">باز کردن پنل</a>
+          <button type="button" class="cc-btn cc-btn-primary cc-btn-sm" data-close-modal="1">متوجه شدم</button>
+        </div>
+      </div>
+    `
+  );
+}
+
 function openNewTicketModal(defaultCustomerId = '') {
   openModal(
     'ثبت تیکت پشتیبانی',
@@ -3242,6 +3359,35 @@ document.addEventListener('click', async (e) => {
     if (member) openEditTeamMemberModal(member);
     return;
   }
+  if (target.dataset.resetTenantPw) {
+    try {
+      const res = await api(`/api/control-center/tenants/${encodeURIComponent(target.dataset.resetTenantPw)}/reset-password`, {
+        method: 'POST',
+        body: {},
+      });
+      ui.data = res.state;
+      renderAll();
+      if (res.provisionedPanel) {
+        openProvisionedPanelModal(res.provisionedPanel);
+      }
+      showToast('رمز عبور جدید پنل اختصاصی تولید شد.');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+    return;
+  }
+  if (target.dataset.copyText !== undefined) {
+    const text = target.dataset.copyText || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast('در کلیپ‌بورد کپی شد.'),
+        () => showToast('امکان کپی خودکار نبود؛ متن را دستی انتخاب کنید.', 'warning')
+      );
+    } else {
+      showToast('متن آماده انتخاب است.');
+    }
+    return;
+  }
   if (target.dataset.searchJumpCust) {
     closeSpotlight();
     navigateTo('customers', { customerId: target.dataset.searchJumpCust });
@@ -3435,7 +3581,12 @@ document.addEventListener('submit', async (e) => {
       ui.data = res.state;
       closeModal();
       renderAll();
-      showToast('پرداخت تایید شد و اشتراک مشتری فعال گردید.');
+      if (res.provisionedPanel?.initialPassword) {
+        openProvisionedPanelModal(res.provisionedPanel);
+        showToast('پرداخت تایید شد و پنل اختصاصی گیم‌نت به صورت خودکار ساخته شد.');
+      } else {
+        showToast('پرداخت تایید شد و اشتراک مشتری فعال گردید.');
+      }
     } catch (err) {
       if (errEl) errEl.textContent = err.message;
     }
@@ -3528,7 +3679,12 @@ document.addEventListener('submit', async (e) => {
       ui.data = res.state;
       closeModal();
       renderAll();
-      showToast('اطلاعات اشتراک ذخیره شد.');
+      if (res.provisionedPanel?.initialPassword) {
+        openProvisionedPanelModal(res.provisionedPanel);
+        showToast('اشتراک فعال شد و پنل اختصاصی گیم‌نت ساخته شد.');
+      } else {
+        showToast('اطلاعات اشتراک و وضعیت پنل اختصاصی به‌روزرسانی شد.');
+      }
     } catch (err) {
       if (errEl) errEl.textContent = err.message;
     }

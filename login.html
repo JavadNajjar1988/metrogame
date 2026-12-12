@@ -4,37 +4,73 @@
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ورود به پنل مدیریت | گیم‌نت مترو گیم</title>
+  <title>ورود به پنل مدیریت | مترو گیم</title>
   <link rel="icon" href="src/assets/images/metrogame_emblem_1794207267121.jpg" type="image/jpeg">
   <script>(function(){try{var t=localStorage.getItem('mg_theme_v1');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');var a=localStorage.getItem('mg_accent_palette_v1');document.documentElement.setAttribute('data-accent',a||'violet');}catch(e){}})();</script>
   <link href="assets/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/bootstrap/bootstrap-rtl.css" rel="stylesheet">
-  <link href="assets/css/gaming-dashboard.css?v=20261121-3" rel="stylesheet">
+  <link href="assets/css/gaming-dashboard.css?v=20261211-2" rel="stylesheet">
 </head>
-<body style="display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px;">
-  <main class="mg-card" style="max-width: 420px; width: 100%; text-align: center; padding: 34px 28px;">
-    <img src="src/assets/images/metrogame_emblem_1794207267121.jpg" alt="لوگوی گیم‌نت مترو گیم" class="mg-brand-logo" style="width: 72px; height: 72px; margin-bottom: 14px;">
-    <h1 style="font-size: 22px; font-weight: 700; margin: 0 0 6px;">ورود به پنل مترو گیم</h1>
-    <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 24px;">سامانه یکپارچه مدیریت میزها، کنسول‌ها و بوفه گیم‌نت</p>
+<body class="mg-tenant-login-body">
+  <main class="mg-card mg-tenant-login-card">
+    <div class="mg-tenant-login-head">
+      <img
+        id="tenantLoginLogo"
+        src="src/assets/images/metrogame_emblem_1794207267121.jpg"
+        alt="لوگوی گیم‌نت"
+        class="mg-brand-logo mg-tenant-login-logo"
+        referrerPolicy="no-referrer"
+      >
+      <span id="tenantPlanBadge" class="mg-tenant-plan-tag" hidden></span>
+      <h1 id="tenantLoginTitle" class="mg-tenant-login-title">ورود به پنل اختصاصی گیم‌نت</h1>
+      <p id="tenantLoginSubtitle" class="mg-tenant-login-subtitle">نام کاربری و رمز عبور اختصاصی مجموعه خود را وارد کنید</p>
+    </div>
 
-    <form action="index.html" method="get" style="text-align: right;">
+    <div id="tenantLoginNotice" class="mg-login-notice" hidden role="status"></div>
+
+    <form id="tenantLoginForm" class="mg-tenant-login-form" novalidate>
       <div class="mg-form-group">
         <label for="loginUsername" class="mg-label">نام کاربری مدیر</label>
-        <input type="text" id="loginUsername" class="form-control mg-input" placeholder="admin" value="admin" required>
+        <input
+          type="text"
+          id="loginUsername"
+          name="username"
+          class="form-control mg-input"
+          dir="ltr"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="مثلاً pars-arena"
+          required
+        >
       </div>
       <div class="mg-form-group">
-        <label for="loginPassword" class="mg-label">گذرواژه</label>
-        <input type="password" id="loginPassword" class="form-control mg-input" placeholder="••••••••" value="123456" required>
+        <label for="loginPassword" class="mg-label">رمز عبور اختصاصی</label>
+        <input
+          type="password"
+          id="loginPassword"
+          name="password"
+          class="form-control mg-input"
+          dir="ltr"
+          autocomplete="current-password"
+          placeholder="••••••••••••"
+          required
+        >
       </div>
-      <button type="submit" class="btn btn-primary mg-btn mg-btn-primary mg-btn-block" style="margin-top: 12px;">
+
+      <p id="tenantLoginError" class="mg-login-error" role="alert" aria-live="assertive"></p>
+
+      <button type="submit" id="tenantLoginSubmitBtn" class="btn btn-primary mg-btn mg-btn-primary mg-btn-block">
         ورود به پیشخوان مدیریت
       </button>
     </form>
 
-    <div style="margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-muted);">
-      © تمامی حقوق برای گیم‌نت مترو گیم محفوظ است
+    <div class="mg-tenant-login-foot">
+      <a href="/landing" class="mg-login-foot-link">بازگشت به صفحه اصلی</a>
+      <a href="/" id="tenantDemoLink" class="mg-login-foot-link">مشاهده نسخه دمو</a>
     </div>
   </main>
-  <script type="module" src="JS/dashboard-ui.js?v=20261124-9"></script>
+
+  <script type="module" src="JS/tenant-login.js?v=20261211-2"></script>
 </body>
 </html>

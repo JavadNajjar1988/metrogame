@@ -4,7 +4,9 @@
  * Bearer session management, RBAC enforcement, and all CRM / Sales / Subscription / Support mutations.
  */
 
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, access } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   INTERNAL_ROLES,
@@ -22,24 +24,40 @@ import {
   hasRolePermission,
   normalizeUsername,
   isValidUsername,
+  isSafeLogoDataUrl,
   validateTeamMemberInput,
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
 } from './JS/control-center-logic.mjs';
+import {
+  normalizeTenantPlanId,
+  getPlanEntitlements,
+  isTenantSubscriptionActive,
+  isValidTenantSlug,
+  generateUniqueTenantSlug,
+  generateTenantUsername,
+  buildInitialPasswordFromBytes,
+  buildEmptyTenantDataDefaults,
+} from './JS/tenant-provisioning.mjs';
 
+const BASE_DIR = fileURLToPath(new URL('.', import.meta.url));
+const TENANTS_ROOT = resolve(BASE_DIR, 'tenants');
 const DATA_URL = new URL('./control-center-data.json', import.meta.url);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const PUBLIC_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const PUBLIC_RATE_LIMIT_MAX = 15;
 const AUTH_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const AUTH_RATE_LIMIT_MAX = 25;
+const TENANT_SESSION_COOKIE = 'mg_tenant_session';
 const DUMMY_SCRYPT_SALT = '00112233445566778899aabbccddeeff';
 const DUMMY_SCRYPT_HASH = scryptSync('dummy-control-center-timing-equalizer', DUMMY_SCRYPT_SALT, 64).toString('hex');
 
 const sessions = new Map();
+const tenantSessions = new Map();
 const publicRateHits = new Map();
 const authRateHits = new Map();
+const tenantAuthRateHits = new Map();
 let writeQueue = Promise.resolve();
 
 function uid(prefix) {
@@ -650,6 +668,7 @@ function buildDemoSeedData() {
     calls,
     followUps,
     subscriptions,
+    tenants: [],
     tickets,
     activities,
   };
@@ -685,6 +704,7 @@ async function readStore() {
     parsed.calls ||= [];
     parsed.followUps ||= [];
     parsed.subscriptions ||= [];
+    parsed.tenants ||= [];
     parsed.tickets ||= [];
     parsed.activities ||= [];
     return parsed;
@@ -819,6 +839,156 @@ function sanitizeTeamMember(m) {
   };
 }
 
+function sanitizeTenantForClient(t) {
+  const planId = normalizeTenantPlanId(t.planId);
+  const entitlements = getPlanEntitlements(planId);
+  return {
+    id: t.id,
+    customerId: t.customerId,
+    subscriptionId: t.subscriptionId || '',
+    slug: t.slug,
+    panelUrl: `/p/${t.slug}`,
+    username: t.username,
+    centerName: t.centerName,
+    city: t.city || '',
+    logoDataUrl: isSafeLogoDataUrl(t.logoDataUrl) ? t.logoDataUrl : '',
+    planId,
+    planLabel: entitlements.label,
+    entitlements: entitlements.features,
+    status: t.status || 'active',
+    isActive: isTenantSubscriptionActive(t.status),
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    lastLoginAt: t.lastLoginAt || '',
+  };
+}
+
+export function resolveTenantDirectory(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!isValidTenantSlug(clean)) {
+    throw Object.assign(new Error('شناسه پنل اختصاصی معتبر نیست.'), { status: 400 });
+  }
+  const targetDir = resolve(TENANTS_ROOT, clean);
+  if (!targetDir.startsWith(TENANTS_ROOT + sep)) {
+    throw Object.assign(new Error('مسیر ذخیره‌سازی پنل مجاز نیست.'), { status: 400 });
+  }
+  return targetDir;
+}
+
+async function initializeTenantWorkspaceFiles(slug) {
+  const tenantDir = resolveTenantDirectory(slug);
+  await mkdir(tenantDir, { recursive: true });
+  const defaults = buildEmptyTenantDataDefaults();
+  for (const [filename, value] of Object.entries(defaults)) {
+    const filePath = resolve(tenantDir, filename);
+    if (!filePath.startsWith(tenantDir + sep)) continue;
+    try {
+      await access(filePath);
+    } catch {
+      await writeFile(filePath, JSON.stringify(value), 'utf8');
+    }
+  }
+  return tenantDir;
+}
+
+function revokeTenantSessions(tenantId) {
+  for (const [token, sess] of tenantSessions.entries()) {
+    if (sess.tenantId === tenantId) {
+      tenantSessions.delete(token);
+    }
+  }
+}
+
+async function provisionOrSyncTenantForSubscription(store, sub, actorName, actorId) {
+  store.tenants ||= [];
+  const cust = store.customers.find((c) => c.id === sub.customerId) || null;
+  const nowIso = new Date().toISOString();
+  const planId = normalizeTenantPlanId(sub.planId);
+  let tenant =
+    store.tenants.find((t) => t.customerId === sub.customerId) ||
+    store.tenants.find((t) => t.subscriptionId === sub.id) ||
+    null;
+
+  if (tenant) {
+    tenant.subscriptionId = sub.id;
+    tenant.planId = planId;
+    tenant.status = sub.status;
+    tenant.centerName = cust?.centerName || sub.centerName || tenant.centerName;
+    tenant.city = cust?.city || tenant.city || '';
+    if (cust && isSafeLogoDataUrl(cust.logoDataUrl)) {
+      tenant.logoDataUrl = cust.logoDataUrl;
+    }
+    tenant.updatedAt = nowIso;
+    sub.tenantId = tenant.id;
+    sub.tenantSlug = tenant.slug;
+    sub.panelUrl = `/p/${tenant.slug}`;
+
+    if (!isTenantSubscriptionActive(sub.status)) {
+      revokeTenantSessions(tenant.id);
+    } else {
+      await initializeTenantWorkspaceFiles(tenant.slug);
+    }
+    return {
+      tenant: sanitizeTenantForClient(tenant),
+      created: false,
+      initialPassword: null,
+    };
+  }
+
+  if (sub.status !== 'active') {
+    return null;
+  }
+
+  const existingSlugs = store.tenants.map((t) => t.slug);
+  const existingUsernames = store.tenants.map((t) => t.username);
+  const slug = generateUniqueTenantSlug(cust?.centerName || sub.centerName || 'gamenet', existingSlugs);
+  const username = generateTenantUsername(slug, existingUsernames);
+  const initialPassword = buildInitialPasswordFromBytes(randomBytes(16));
+  const { salt, hash } = hashPasscode(initialPassword);
+
+  await initializeTenantWorkspaceFiles(slug);
+
+  tenant = {
+    id: uid('ten'),
+    customerId: sub.customerId,
+    subscriptionId: sub.id,
+    slug,
+    username,
+    passwordSalt: salt,
+    passwordHash: hash,
+    centerName: cust?.centerName || sub.centerName || 'گیم‌نت اختصاصی',
+    city: cust?.city || '',
+    logoDataUrl: cust && isSafeLogoDataUrl(cust.logoDataUrl) ? cust.logoDataUrl : '',
+    planId,
+    status: 'active',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    lastLoginAt: '',
+  };
+  store.tenants.unshift(tenant);
+
+  sub.tenantId = tenant.id;
+  sub.tenantSlug = tenant.slug;
+  sub.panelUrl = `/p/${tenant.slug}`;
+
+  store.activities.unshift({
+    id: uid('act'),
+    customerId: sub.customerId,
+    kind: 'subscription',
+    title: 'ساخت خودکار پنل اختصاصی گیم‌نت',
+    detail: `پنل اختصاصی در نشانی /p/${slug} با نام کاربری ${username} و ${getPlanEntitlements(planId).label} آماده شد (توسط ${actorName}).`,
+    actorId: actorId || 'system',
+    createdAt: nowIso,
+    tone: 'success',
+  });
+
+  return {
+    tenant: sanitizeTenantForClient(tenant),
+    created: true,
+    initialPassword,
+  };
+}
+
 function sanitizeStoreForClient(store, session) {
   const currentStaff =
     store.team.find((m) => m.id === session.staffId) ||
@@ -844,6 +1014,7 @@ function sanitizeStoreForClient(store, session) {
     calls: store.calls,
     followUps: store.followUps,
     subscriptions: store.subscriptions,
+    tenants: (store.tenants || []).map(sanitizeTenantForClient),
     tickets: store.tickets,
     activities: store.activities,
   };
@@ -907,6 +1078,18 @@ function checkAuthRateLimit(request) {
   }
   hits.push(now);
   authRateHits.set(ip, hits);
+  return true;
+}
+
+function checkTenantAuthRateLimit(request) {
+  const ip = String(request.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const hits = (tenantAuthRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= 20) {
+    return false;
+  }
+  hits.push(now);
+  tenantAuthRateHits.set(ip, hits);
   return true;
 }
 
@@ -1252,7 +1435,7 @@ export async function handleControlCenterApi(request, response, pathname) {
     const requestId = reqMatch[1];
     const body = await readJsonBody(request);
 
-    const updatedState = await mutateStore((store) => {
+    const updatedState = await mutateStore(async (store) => {
       const reqItem = store.requests.find((r) => r.id === requestId);
       if (!reqItem) throw Object.assign(new Error('درخواست خرید یافت نشد.'), { status: 404 });
 
@@ -1342,6 +1525,7 @@ export async function handleControlCenterApi(request, response, pathname) {
           reqItem.lossReason = lossReason;
           reqItem.closedAt = nowIso;
         }
+        let provisionedPanel = null;
         if (targetStage === 'won') {
           reqItem.paymentVerified = true;
           reqItem.closedAt = nowIso;
@@ -1370,6 +1554,7 @@ export async function handleControlCenterApi(request, response, pathname) {
             sub.startDateLabel = 'شروع از تاریخ فعال‌سازی';
             sub.updatedAt = nowIso;
           }
+          provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, session.name, session.staffId);
         } else if (targetStage === 'awaiting_payment') {
           const sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
           if (sub && sub.status === 'inquiry') {
@@ -1390,6 +1575,7 @@ export async function handleControlCenterApi(request, response, pathname) {
           createdAt: nowIso,
           tone: getSalesStatusMeta(targetStatus).tone,
         });
+        reqItem._lastProvisionedPanel = provisionedPanel;
       }
 
       if (body.planId && SUBSCRIPTION_PLANS[body.planId]) {
@@ -1403,10 +1589,12 @@ export async function handleControlCenterApi(request, response, pathname) {
       }
 
       reqItem.updatedAt = nowIso;
-      return sanitizeStoreForClient(store, session);
+      const provisionedPanel = reqItem._lastProvisionedPanel || null;
+      delete reqItem._lastProvisionedPanel;
+      return { state: sanitizeStoreForClient(store, session), provisionedPanel };
     });
 
-    return sendJson(response, 200, { state: updatedState });
+    return sendJson(response, 200, updatedState);
   }
 
   // 10. Log Call Result (and optional auto follow-up + status update)
@@ -1609,7 +1797,7 @@ export async function handleControlCenterApi(request, response, pathname) {
     }
     const subId = subMatch[1];
     const body = await readJsonBody(request);
-    const updatedState = await mutateStore((store) => {
+    const updatedState = await mutateStore(async (store) => {
       const sub = store.subscriptions.find((s) => s.id === subId);
       if (!sub) throw Object.assign(new Error('اشتراک یافت نشد.'), { status: 404 });
 
@@ -1633,6 +1821,8 @@ export async function handleControlCenterApi(request, response, pathname) {
       if (body.notes !== undefined) sub.notes = String(body.notes).trim().slice(0, 800);
       sub.updatedAt = new Date().toISOString();
 
+      const provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, session.name, session.staffId);
+
       store.activities.unshift({
         id: uid('act'),
         customerId: sub.customerId,
@@ -1643,9 +1833,53 @@ export async function handleControlCenterApi(request, response, pathname) {
         createdAt: sub.updatedAt,
         tone: sub.status === 'active' ? 'success' : 'warning',
       });
-      return sanitizeStoreForClient(store, session);
+      return { state: sanitizeStoreForClient(store, session), provisionedPanel };
     });
-    return sendJson(response, 200, { state: updatedState });
+    return sendJson(response, 200, updatedState);
+  }
+
+  // 14b. Reset Dedicated Tenant Panel Password (Manager/Admin Only — Returns One-Time New Password)
+  const tenantResetMatch = pathname.match(/^\/api\/control-center\/tenants\/([\w-]+)\/reset-password$/);
+  if (tenantResetMatch && method === 'POST') {
+    if (!hasRolePermission(session.role, 'manage_subscriptions')) {
+      return sendJson(response, 403, { error: 'بازنشانی رمز پنل اختصاصی فقط برای مدیر فروش یا مدیر پلتفرم مجاز است.' });
+    }
+    const tenantId = tenantResetMatch[1];
+    const result = await mutateStore(async (store) => {
+      store.tenants ||= [];
+      const tenant = store.tenants.find((t) => t.id === tenantId);
+      if (!tenant) {
+        throw Object.assign(new Error('پنل اختصاصی مورد نظر یافت نشد.'), { status: 404 });
+      }
+      const nextPassword = buildInitialPasswordFromBytes(randomBytes(16));
+      const { salt, hash } = hashPasscode(nextPassword);
+      tenant.passwordSalt = salt;
+      tenant.passwordHash = hash;
+      tenant.updatedAt = new Date().toISOString();
+      revokeTenantSessions(tenant.id);
+
+      store.activities.unshift({
+        id: uid('act'),
+        customerId: tenant.customerId,
+        kind: 'subscription',
+        title: 'تولید رمز عبور جدید برای پنل اختصاصی',
+        detail: `توسط ${session.name} برای پنل /p/${tenant.slug} (نشست‌های قبلی لغو شدند).`,
+        actorId: session.staffId,
+        createdAt: tenant.updatedAt,
+        tone: 'warning',
+      });
+
+      return {
+        state: sanitizeStoreForClient(store, session),
+        provisionedPanel: {
+          tenant: sanitizeTenantForClient(tenant),
+          created: false,
+          passwordReset: true,
+          initialPassword: nextPassword,
+        },
+      };
+    });
+    return sendJson(response, 200, result);
   }
 
   // 15. Create Support Ticket
@@ -1877,3 +2111,293 @@ export async function handleControlCenterApi(request, response, pathname) {
 
   return sendJson(response, 404, { error: 'مسیر API در مرکز کنترل یافت نشد.' });
 }
+
+/* ============================================================================
+   DEDICATED TENANT AUTH, COOKIE SESSION & ISOLATION CONTEXT API
+   ============================================================================ */
+
+function parseCookies(request) {
+  const header = String(request.headers?.cookie || '');
+  const out = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(request) {
+  const proto = String(request.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  return Boolean(request.socket?.encrypted);
+}
+
+function buildTenantSessionCookie(token, request, clear = false) {
+  const secure = isHttpsRequest(request);
+  const parts = [
+    `${TENANT_SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    clear ? 'Max-Age=0' : `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  ];
+  if (secure) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  return parts.join('; ');
+}
+
+export function verifySameOriginRequest(request) {
+  const host = String(request.headers?.['x-forwarded-host'] || request.headers?.host || '').split(',')[0].trim().toLowerCase();
+  const origin = String(request.headers?.origin || '').trim();
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
+export async function getActiveTenantContext(request) {
+  const cookies = parseCookies(request);
+  const cookieToken = String(cookies[TENANT_SESSION_COOKIE] || '').trim();
+  const authHeader = String(request.headers?.authorization || '');
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = cookieToken || bearerToken;
+  if (!token) return null;
+
+  const sess = tenantSessions.get(token);
+  if (!sess) return null;
+  if (Date.now() > sess.expiresAt) {
+    tenantSessions.delete(token);
+    return null;
+  }
+
+  const store = await readStore();
+  const tenant = (store.tenants || []).find((t) => t.id === sess.tenantId);
+  if (!tenant) {
+    tenantSessions.delete(token);
+    return null;
+  }
+
+  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+  const effectiveStatus = sub?.status || tenant.status || 'active';
+  const effectivePlanId = normalizeTenantPlanId(sub?.planId || tenant.planId);
+  const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
+  const logoDataUrl =
+    (cust && isSafeLogoDataUrl(cust.logoDataUrl) ? cust.logoDataUrl : '') ||
+    (isSafeLogoDataUrl(tenant.logoDataUrl) ? tenant.logoDataUrl : '');
+
+  if (!isTenantSubscriptionActive(effectiveStatus)) {
+    tenantSessions.delete(token);
+    return {
+      suspended: true,
+      status: effectiveStatus,
+      slug: tenant.slug,
+      centerName: cust?.centerName || tenant.centerName,
+    };
+  }
+
+  const dataDir = resolveTenantDirectory(tenant.slug);
+  const entitlements = getPlanEntitlements(effectivePlanId);
+  return {
+    suspended: false,
+    token,
+    tenantId: tenant.id,
+    customerId: tenant.customerId,
+    slug: tenant.slug,
+    username: tenant.username,
+    centerName: cust?.centerName || tenant.centerName,
+    city: cust?.city || tenant.city || '',
+    logoDataUrl,
+    planId: effectivePlanId,
+    planLabel: entitlements.label,
+    entitlements: entitlements.features,
+    status: effectiveStatus,
+    panelUrl: `/p/${tenant.slug}`,
+    dataDir,
+  };
+}
+
+export async function getPublicTenantBySlug(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!isValidTenantSlug(clean)) return null;
+  const store = await readStore();
+  const tenant = (store.tenants || []).find((t) => t.slug === clean);
+  if (!tenant) return null;
+  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+  const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
+  const planId = normalizeTenantPlanId(sub?.planId || tenant.planId);
+  const status = sub?.status || tenant.status || 'active';
+  return {
+    slug: tenant.slug,
+    centerName: cust?.centerName || tenant.centerName,
+    city: cust?.city || tenant.city || '',
+    logoDataUrl:
+      (cust && isSafeLogoDataUrl(cust.logoDataUrl) ? cust.logoDataUrl : '') ||
+      (isSafeLogoDataUrl(tenant.logoDataUrl) ? tenant.logoDataUrl : ''),
+    planId,
+    planLabel: getPlanEntitlements(planId).label,
+    status,
+    isActive: isTenantSubscriptionActive(status),
+  };
+}
+
+export async function handleTenantApi(request, response, pathname) {
+  const method = request.method || 'GET';
+
+  if (pathname === '/api/tenant/public-info' && method === 'GET') {
+    const parsedUrl = new URL(request.url, 'http://localhost');
+    const slug = parsedUrl.searchParams.get('slug') || '';
+    const info = await getPublicTenantBySlug(slug);
+    if (!info) {
+      return sendJson(response, 404, { error: 'پنل اختصاصی با این نشانی یافت نشد.' });
+    }
+    return sendJson(response, 200, { tenant: info });
+  }
+
+  if (pathname === '/api/tenant/me' && method === 'GET') {
+    const ctx = await getActiveTenantContext(request);
+    if (!ctx) {
+      return sendJson(response, 200, { authenticated: false, tenant: null });
+    }
+    if (ctx.suspended) {
+      response.setHeader('Set-Cookie', buildTenantSessionCookie('', request, true));
+      return sendJson(response, 200, {
+        authenticated: false,
+        suspended: true,
+        error: 'اشتراک این پنل اختصاصی در حال حاضر غیرفعال یا معلق شده است. لطفاً با پشتیبانی تماس بگیرید.',
+        tenant: null,
+      });
+    }
+    return sendJson(response, 200, {
+      authenticated: true,
+      tenant: {
+        id: ctx.tenantId,
+        slug: ctx.slug,
+        username: ctx.username,
+        centerName: ctx.centerName,
+        city: ctx.city,
+        logoDataUrl: ctx.logoDataUrl,
+        planId: ctx.planId,
+        planLabel: ctx.planLabel,
+        entitlements: ctx.entitlements,
+        status: ctx.status,
+        panelUrl: ctx.panelUrl,
+      },
+    });
+  }
+
+  if (pathname === '/api/tenant/login' && method === 'POST') {
+    if (!verifySameOriginRequest(request)) {
+      return sendJson(response, 403, { error: 'درخواست ورود از مبدا غیرمجاز مسدود شد.' });
+    }
+    if (!checkTenantAuthRateLimit(request)) {
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
+    }
+
+    const body = await readJsonBody(request);
+    const username = normalizeUsername(body.username);
+    const password = String(body.password ?? '').trim();
+    const expectedSlug = String(body.slug ?? '').trim().toLowerCase();
+
+    if (!username || !password) {
+      return sendJson(response, 400, { error: 'نام کاربری و رمز عبور الزامی است.' });
+    }
+
+    const store = await readStore();
+    const tenant = (store.tenants || []).find((t) => normalizeUsername(t.username) === username);
+
+    // Constant-time verification even when user does not exist
+    const candidateHash = scryptSync(
+      password,
+      tenant?.passwordSalt || DUMMY_SCRYPT_SALT,
+      64
+    ).toString('hex');
+    const targetHash = tenant?.passwordHash || DUMMY_SCRYPT_HASH;
+    const matched =
+      Boolean(tenant) &&
+      candidateHash.length === targetHash.length &&
+      timingSafeEqual(Buffer.from(candidateHash, 'hex'), Buffer.from(targetHash, 'hex'));
+
+    if (!matched) {
+      return sendJson(response, 401, { error: 'نام کاربری یا رمز عبور اشتباه است.' });
+    }
+
+    if (expectedSlug && tenant.slug !== expectedSlug) {
+      return sendJson(response, 403, { error: 'این نام کاربری مربوط به پنل اختصاصی انتخاب‌شده نیست.' });
+    }
+
+    const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+    const effectiveStatus = sub?.status || tenant.status || 'active';
+    if (!isTenantSubscriptionActive(effectiveStatus)) {
+      return sendJson(response, 403, {
+        error: 'اشتراک این گیم‌نت در حال حاضر غیرفعال یا معلق است. برای فعال‌سازی مجدد با تیم پشتیبانی تماس بگیرید.',
+      });
+    }
+
+    await initializeTenantWorkspaceFiles(tenant.slug);
+    await mutateStore((s) => {
+      const target = (s.tenants || []).find((t) => t.id === tenant.id);
+      if (target) target.lastLoginAt = new Date().toISOString();
+    });
+
+    const token = randomBytes(32).toString('hex');
+    tenantSessions.set(token, {
+      token,
+      tenantId: tenant.id,
+      slug: tenant.slug,
+      expiresAt: Date.now() + SESSION_TTL_MS,
+    });
+
+    const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
+    const planId = normalizeTenantPlanId(sub?.planId || tenant.planId);
+    const entitlements = getPlanEntitlements(planId);
+
+    response.setHeader('Set-Cookie', buildTenantSessionCookie(token, request, false));
+    return sendJson(response, 200, {
+      ok: true,
+      tenant: {
+        id: tenant.id,
+        slug: tenant.slug,
+        username: tenant.username,
+        centerName: cust?.centerName || tenant.centerName,
+        city: cust?.city || tenant.city || '',
+        logoDataUrl:
+          (cust && isSafeLogoDataUrl(cust.logoDataUrl) ? cust.logoDataUrl : '') ||
+          (isSafeLogoDataUrl(tenant.logoDataUrl) ? tenant.logoDataUrl : ''),
+        planId,
+        planLabel: entitlements.label,
+        entitlements: entitlements.features,
+        status: effectiveStatus,
+        panelUrl: `/p/${tenant.slug}`,
+      },
+    });
+  }
+
+  if (pathname === '/api/tenant/logout' && method === 'POST') {
+    if (!verifySameOriginRequest(request)) {
+      return sendJson(response, 403, { error: 'درخواست خروج از مبدا غیرمجاز مسدود شد.' });
+    }
+    const cookies = parseCookies(request);
+    const cookieToken = String(cookies[TENANT_SESSION_COOKIE] || '').trim();
+    if (cookieToken) tenantSessions.delete(cookieToken);
+    response.setHeader('Set-Cookie', buildTenantSessionCookie('', request, true));
+    return sendJson(response, 200, { ok: true });
+  }
+
+  return sendJson(response, 404, { error: 'مسیر API پنل اختصاصی یافت نشد.' });
+}
+
