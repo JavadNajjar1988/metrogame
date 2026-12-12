@@ -11,6 +11,9 @@ import {
   SUPPORT_STATUSES,
   hasRolePermission,
   sanitizePhoneForDialer,
+  normalizeUsername,
+  isValidUsername,
+  validateTeamMemberInput,
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
@@ -194,3 +197,51 @@ test('filterAndSortRequests, buildCustomerTimeline, and computeDashboardKpis pro
   assert.equal(kpis.escalatedTickets, 1);
   assert.equal(kpis.monthlyWonCount, 1);
 });
+
+test('normalizeUsername and isValidUsername enforce strict login username format', () => {
+  assert.equal(normalizeUsername('  @Admin  '), 'admin');
+  assert.equal(normalizeUsername('Ali.Sales_۰۱'), 'ali.sales_01');
+  assert.equal(isValidUsername('admin'), true);
+  assert.equal(isValidUsername('@sara.mgr-2'), true);
+  assert.equal(isValidUsername('ab'), false);
+  assert.equal(isValidUsername('.invalid'), false);
+  assert.equal(isValidUsername('user with space'), false);
+  assert.equal(isValidUsername('کاربر'), false);
+});
+
+test('validateTeamMemberInput enforces unique usernames, optional passwords, and allows self-editing', () => {
+  const existingTeam = [
+    { id: 'staff-1', name: 'آرش کریمی', username: 'admin', role: 'admin' },
+    { id: 'staff-2', name: 'سارا رادمنش', username: 'sara.mgr', role: 'manager' },
+  ];
+
+  const dup = validateTeamMemberInput(
+    { name: 'رضا احمدی', username: '@SARA.MGR', role: 'sales_rep' },
+    existingTeam
+  );
+  assert.equal(dup.ok, false);
+  assert.ok(dup.errors.username);
+
+  const shortPass = validateTeamMemberInput(
+    { name: 'رضا احمدی', username: 'reza.sales', password: '123', role: 'sales_rep' },
+    existingTeam
+  );
+  assert.equal(shortPass.ok, false);
+  assert.ok(shortPass.errors.password);
+
+  const selfEdit = validateTeamMemberInput(
+    { name: 'سارا رادمنش', username: 'sara.mgr', role: 'manager', email: 'sara@gamedistrict.ir' },
+    existingTeam,
+    'staff-2'
+  );
+  assert.equal(selfEdit.ok, true);
+  assert.equal(selfEdit.normalized.username, 'sara.mgr');
+
+  const noUsernameMember = validateTeamMemberInput(
+    { name: 'مریم کاظمی', username: '', role: 'support_rep' },
+    existingTeam
+  );
+  assert.equal(noUsernameMember.ok, true);
+  assert.equal(noUsernameMember.normalized.username, '');
+});
+

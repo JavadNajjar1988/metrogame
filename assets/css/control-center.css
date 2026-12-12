@@ -433,6 +433,8 @@ html[data-theme="dark"] .cc-auth-gate {
 }
 
 .cc-topbar {
+  position: relative;
+  z-index: 65;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2199,6 +2201,55 @@ html[data-theme="dark"] .cc-zbar-capsule {
   justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.cc-field-hint {
+  font-size: 11.6px;
+  color: var(--cc-ink-muted);
+  line-height: 1.5;
+}
+
+.cc-username-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--cc-surface-soft);
+  border: 1px solid var(--cc-border-strong);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-ink);
+  direction: ltr;
+}
+
+.cc-username-pill.is-empty {
+  font-family: inherit;
+  direction: rtl;
+  color: var(--cc-ink-muted);
+  border-style: dashed;
+}
+
+.cc-check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--cc-surface-soft);
+  border: 1px solid var(--cc-border-subtle);
+  font-size: 12.6px;
+  font-weight: 600;
+  color: var(--cc-ink-secondary);
+  cursor: pointer;
+}
+
+.cc-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cc-forest);
+  cursor: pointer;
 }
 
 /* ==========================================================================

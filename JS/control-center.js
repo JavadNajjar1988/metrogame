@@ -26,6 +26,8 @@ import {
   getRequestSourceLabel,
   getRoleMeta,
   hasRolePermission,
+  normalizeUsername,
+  isValidUsername,
   sanitizePhoneForDialer,
   categorizeFollowUp,
   filterAndSortRequests,
@@ -33,7 +35,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=20261203-1';
+} from './control-center-logic.mjs?v=20261211-1';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -73,7 +75,9 @@ const dom = {
   authGate: document.getElementById('ccAuthGate'),
   authNotice: document.getElementById('ccAuthNotice'),
   authForm: document.getElementById('ccAuthForm'),
-  authStaff: document.getElementById('ccAuthStaff'),
+  authUsername: document.getElementById('ccAuthUsername'),
+  authUsernameLabel: document.getElementById('ccAuthUsernameLabel'),
+  authUsernameHint: document.getElementById('ccAuthUsernameHint'),
   authPasscode: document.getElementById('ccAuthPasscode'),
   authPasscodeLabel: document.getElementById('ccAuthPasscodeLabel'),
   authConfirmWrap: document.getElementById('ccAuthConfirmWrap'),
@@ -92,6 +96,7 @@ const dom = {
   profileMenuWrap: document.getElementById('ccProfileMenuWrap'),
   profileMenuBtn: document.getElementById('ccProfileMenuBtn'),
   profilePopover: document.getElementById('ccProfilePopover'),
+  teamSwitchSection: document.getElementById('ccTeamSwitchSection'),
   teamSwitchList: document.getElementById('ccTeamSwitchList'),
   userAvatar: document.getElementById('ccUserAvatar'),
   userGreeting: document.getElementById('ccUserGreeting'),
@@ -229,33 +234,38 @@ function showAuthGate() {
   dom.authError.textContent = '';
   dom.authPasscode.value = '';
   dom.authPasscodeConfirm.value = '';
+  dom.authUsername?.focus();
 }
 
 async function initAuthGate() {
   try {
     const status = await api('/api/control-center/auth/status');
     authMode = status.authMode;
-    dom.authStaff.innerHTML = (status.teamPreview || [])
-      .map((m) => `<option value="${esc(m.id)}">${esc(m.name)} — ${esc(getRoleMeta(m.role).label)}</option>`)
-      .join('');
 
     if (authMode === 'needs_claim') {
       dom.authNotice.textContent =
-        'اولین راه‌اندازی: هنوز رمز عبور پنل تنظیم نشده است. یک رمز عبور مدیریتی (حداقل ۸ کاراکتر) تعریف کنید تا دسترسی فعال شود.';
+        'اولین راه‌اندازی: نام کاربری مدیر و رمز عبور پنل (حداقل ۸ کاراکتر) را تعیین کنید تا دسترسی فعال شود.';
+      if (dom.authUsernameLabel) dom.authUsernameLabel.textContent = 'نام کاربری مدیر';
+      if (dom.authUsernameHint) dom.authUsernameHint.textContent = 'حروف انگلیسی، عدد، نقطه یا زیرخط (پیش‌فرض: admin)';
+      if (dom.authUsername && !dom.authUsername.value.trim()) dom.authUsername.value = 'admin';
       dom.authPasscodeLabel.textContent = 'تعیین رمز عبور مدیریت';
       dom.authConfirmWrap.hidden = false;
       dom.authPasscodeConfirm.required = true;
-      dom.authSubmitBtn.textContent = 'ثبت رمز عبور و ورود به پنل';
+      dom.authSubmitBtn.textContent = 'ثبت حساب مدیر و ورود به پنل';
     } else if (authMode === 'env_configured') {
       dom.authNotice.textContent =
-        'دسترسی به پنل فروش با رمز عبور سازمانی محافظت می‌شود. کارشناس و رمز عبور خود را وارد کنید.';
+        'ورود فقط برای کاربرانی مجاز است که مدیر برای آن‌ها نام کاربری تعریف کرده است. نام کاربری و رمز عبور خود را وارد کنید.';
+      if (dom.authUsernameLabel) dom.authUsernameLabel.textContent = 'نام کاربری';
+      if (dom.authUsernameHint) dom.authUsernameHint.textContent = 'نام کاربری تعریف‌شده توسط مدیر را وارد کنید.';
       dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
       dom.authSubmitBtn.textContent = 'ورود به پنل فروش';
     } else {
       dom.authNotice.textContent =
-        'ورود به این بخش مخصوص تیم فروش، مدیریت و پشتیبانی گیم دیستریکت است. نام کارشناس و رمز عبور را وارد کنید.';
+        'ورود فقط برای کاربرانی مجاز است که مدیر در بخش تنظیمات برای آن‌ها نام کاربری تعریف کرده است.';
+      if (dom.authUsernameLabel) dom.authUsernameLabel.textContent = 'نام کاربری';
+      if (dom.authUsernameHint) dom.authUsernameHint.textContent = 'نام کاربری تعریف‌شده توسط مدیر را وارد کنید.';
       dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
@@ -269,16 +279,28 @@ async function initAuthGate() {
 dom.authForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   dom.authError.textContent = '';
+  const username = normalizeUsername(dom.authUsername?.value || '');
   const passcode = dom.authPasscode.value.trim();
-  const staffId = dom.authStaff.value;
 
+  if (!username) {
+    dom.authError.textContent = 'نام کاربری خود را وارد کنید.';
+    dom.authUsername?.focus();
+    return;
+  }
+  if (authMode === 'needs_claim' && !isValidUsername(username)) {
+    dom.authError.textContent = 'نام کاربری مدیر باید ۳ تا ۳۲ کاراکتر و با حروف انگلیسی یا عدد باشد.';
+    dom.authUsername?.focus();
+    return;
+  }
   if (passcode.length < 8) {
     dom.authError.textContent = 'رمز عبور باید حداقل ۸ کاراکتر باشد.';
+    dom.authPasscode.focus();
     return;
   }
   if (authMode === 'needs_claim') {
     if (passcode !== dom.authPasscodeConfirm.value.trim()) {
       dom.authError.textContent = 'رمز عبور و تکرار آن یکسان نیستند.';
+      dom.authPasscodeConfirm.focus();
       return;
     }
   }
@@ -286,7 +308,7 @@ dom.authForm?.addEventListener('submit', async (e) => {
   dom.authSubmitBtn.disabled = true;
   try {
     const endpoint = authMode === 'needs_claim' ? '/api/control-center/auth/claim' : '/api/control-center/auth/login';
-    const res = await api(endpoint, { method: 'POST', body: { passcode, staffId } });
+    const res = await api(endpoint, { method: 'POST', body: { username, passcode } });
     authToken = res.token;
     ui.data = res.state;
     dom.authGate.hidden = true;
@@ -335,26 +357,36 @@ function renderChrome() {
   const roleMeta = getRoleMeta(currentUser.role);
   const firstName = String(currentUser.name || '').trim().split(/\s+/)[0] || currentUser.name;
 
+  const formattedHandle = currentUser.username ? `\u2066@${currentUser.username}\u2069` : '';
   dom.userAvatar.textContent = initials(currentUser.name);
   dom.userGreeting.textContent = `سلام، ${firstName}`;
   dom.userName.textContent = currentUser.name;
-  dom.userRole.textContent = roleMeta.label;
-  dom.activeRoleSummary.textContent = `${roleMeta.label} · ${currentUser.title || ''}`;
+  dom.userRole.textContent = formattedHandle ? `${roleMeta.label} · ${formattedHandle}` : roleMeta.label;
+  dom.activeRoleSummary.textContent = [roleMeta.label, formattedHandle, currentUser.title || '']
+    .filter(Boolean)
+    .join(' · ');
 
-  dom.teamSwitchList.innerHTML = ui.data.team
-    .map((m) => {
-      const isCurrent = m.id === currentUser.id;
-      return `
-        <button type="button" class="cc-popover-item ${isCurrent ? 'is-active' : ''}" data-switch-staff="${esc(m.id)}">
-          <span class="cc-popover-item-meta">
-            <span>${esc(m.name)}</span>
-            <small>${esc(getRoleMeta(m.role).label)}</small>
-          </span>
-          ${isCurrent ? '<span class="cc-status is-accent">فعال</span>' : ''}
-        </button>
-      `;
-    })
-    .join('');
+  const canSwitchStaff = can('manage_settings');
+  if (dom.teamSwitchSection) {
+    dom.teamSwitchSection.hidden = !canSwitchStaff;
+  }
+  dom.teamSwitchList.innerHTML = canSwitchStaff
+    ? ui.data.team
+        .filter((m) => m.active !== false)
+        .map((m) => {
+          const isCurrent = m.id === currentUser.id;
+          return `
+            <button type="button" class="cc-popover-item ${isCurrent ? 'is-active' : ''}" data-switch-staff="${esc(m.id)}">
+              <span class="cc-popover-item-meta">
+                <span>${esc(m.name)}</span>
+                <small>${esc(getRoleMeta(m.role).label)}${m.username ? ` · @${esc(m.username)}` : ''}</small>
+              </span>
+              ${isCurrent ? '<span class="cc-status is-accent">فعال</span>' : ''}
+            </button>
+          `;
+        })
+        .join('')
+    : '';
 
   if (dom.quickNewRequestBtn) {
     dom.quickNewRequestBtn.hidden = !can('manage_requests');
@@ -2347,8 +2379,8 @@ function renderSettingsSection() {
     <section class="cc-panel">
       <div class="cc-panel-head">
         <div>
-          <h3>اعضای تیم گیم دیستریکت</h3>
-          <p>${ui.data.team.length} عضو فعال ثبت‌شده</p>
+          <h3>اعضای تیم و نام‌های کاربری مجاز برای ورود</h3>
+          <p>${ui.data.team.filter((m) => m.active !== false && m.username).length} کاربر دارای مجوز ورود از مجموع ${ui.data.team.length} عضو تیم</p>
         </div>
       </div>
       <div class="cc-panel-pad" style="display:flex; flex-direction:column; gap:18px;">
@@ -2356,23 +2388,50 @@ function renderSettingsSection() {
           <table class="cc-table">
             <thead>
               <tr>
-                <th>نام و نام خانوادگی</th>
-                <th>عنوان شغلی</th>
+                <th>نام و عنوان شغلی</th>
+                <th>نام کاربری ورود</th>
                 <th>نقش دسترسی</th>
-                <th>ایمیل سازمانی</th>
+                <th>وضعیت ورود</th>
+                ${canManage ? '<th>عملیات</th>' : ''}
               </tr>
             </thead>
             <tbody>
               ${ui.data.team
-                .map(
-                  (m) => `
+                .map((m) => {
+                  const isActive = m.active !== false;
+                  const hasUsername = Boolean(m.username);
+                  let accessBadge = '<span class="cc-status is-neutral">بدون مجوز ورود</span>';
+                  if (!isActive) {
+                    accessBadge = '<span class="cc-status is-danger">مسدود / غیرفعال</span>';
+                  } else if (hasUsername) {
+                    accessBadge = m.hasCustomPassword
+                      ? '<span class="cc-status is-success">مجاز · رمز اختصاصی</span>'
+                      : '<span class="cc-status is-info">مجاز · رمز پنل</span>';
+                  }
+                  return `
                   <tr>
-                    <td><strong>${esc(m.name)}</strong></td>
-                    <td>${esc(m.title)}</td>
+                    <td>
+                      <div class="cc-cell-main">
+                        <strong>${esc(m.name)}</strong>
+                        <span class="cc-cell-sub">${esc(m.title)} · ${esc(m.email)}</span>
+                      </div>
+                    </td>
+                    <td>
+                      ${
+                        hasUsername
+                          ? `<span class="cc-username-pill">@${esc(m.username)}</span>`
+                          : `<span class="cc-username-pill is-empty">تعریف نشده</span>`
+                      }
+                    </td>
                     <td><span class="cc-status is-accent">${esc(getRoleMeta(m.role).label)}</span></td>
-                    <td class="cc-mono cc-ltr">${esc(m.email)}</td>
-                  </tr>`
-                )
+                    <td>${accessBadge}</td>
+                    ${
+                      canManage
+                        ? `<td><button type="button" class="cc-btn cc-btn-sm" data-edit-team="${esc(m.id)}">${hasUsername ? 'ویرایش دسترسی' : 'تعریف نام کاربری'}</button></td>`
+                        : ''
+                    }
+                  </tr>`;
+                })
                 .join('')}
             </tbody>
           </table>
@@ -2382,11 +2441,16 @@ function renderSettingsSection() {
           canManage
             ? `
             <form class="cc-form" id="ccAddTeamForm" style="padding-top:14px; border-top:1px solid var(--cc-border-subtle);">
-              <h4 style="margin:0; font-size:14px;">افزودن عضو جدید به تیم داخلی</h4>
+              <h4 style="margin:0; font-size:14px;">افزودن عضو جدید و تعریف نام کاربری</h4>
               <div class="cc-form-grid">
                 <div class="cc-field">
                   <label for="ccTeamName">نام و نام خانوادگی *</label>
                   <input id="ccTeamName" name="name" class="cc-input" required placeholder="مثلاً مریم احمدی">
+                </div>
+                <div class="cc-field">
+                  <label for="ccTeamUsername">نام کاربری ورود</label>
+                  <input id="ccTeamUsername" name="username" class="cc-input cc-ltr" spellcheck="false" autocapitalize="none" placeholder="مثلاً maryam.sales">
+                  <span class="cc-field-hint">برای اجازه ورود به پنل، نام کاربری انگلیسی (حداقل ۳ کاراکتر) تعریف کنید.</span>
                 </div>
                 <div class="cc-field">
                   <label for="ccTeamRole">نقش دسترسی *</label>
@@ -2395,6 +2459,11 @@ function renderSettingsSection() {
                       .map((r) => `<option value="${esc(r.id)}">${esc(r.label)}</option>`)
                       .join('')}
                   </select>
+                </div>
+                <div class="cc-field">
+                  <label for="ccTeamPassword">رمز عبور اختصاصی (اختیاری)</label>
+                  <input id="ccTeamPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر (خالی = رمز پنل)">
+                  <span class="cc-field-hint">اگر خالی بماند، کاربر با رمز عبور اصلی پنل وارد می‌شود.</span>
                 </div>
                 <div class="cc-field">
                   <label for="ccTeamTitle">عنوان شغلی</label>
@@ -2406,14 +2475,86 @@ function renderSettingsSection() {
                 </div>
               </div>
               <div style="display:flex; justify-content:flex-end;">
-                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">افزودن عضو تیم</button>
+                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">افزودن عضو و ذخیره دسترسی</button>
               </div>
             </form>`
-            : `<p class="cc-cell-sub">افزودن یا ویرایش اعضای تیم فقط برای نقش «مدیر پلتفرم» فعال است.</p>`
+            : `<p class="cc-cell-sub">تعریف نام کاربری و ویرایش اعضای تیم فقط برای نقش «مدیر پلتفرم» فعال است.</p>`
         }
       </div>
     </section>
   `;
+}
+
+function openEditTeamMemberModal(member) {
+  if (!member) return;
+  const isSelf = member.id === ui.data.currentUser.id;
+  openModal(
+    `مدیریت دسترسی و نام کاربری — ${member.name}`,
+    'فقط اعضایی که نام کاربری معتبر و وضعیت فعال دارند مجاز به ورود به مرکز کنترل هستند.',
+    `
+      <form class="cc-form" id="ccEditTeamForm" data-member-id="${esc(member.id)}">
+        <div class="cc-form-grid">
+          <div class="cc-field">
+            <label for="etName">نام و نام خانوادگی *</label>
+            <input id="etName" name="name" class="cc-input" required value="${esc(member.name)}">
+          </div>
+          <div class="cc-field">
+            <label for="etUsername">نام کاربری ورود</label>
+            <input id="etUsername" name="username" class="cc-input cc-ltr" spellcheck="false" autocapitalize="none" value="${esc(member.username || '')}" placeholder="مثلاً sara.mgr (خالی = لغو مجوز ورود)">
+            <span class="cc-field-hint">حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط (۳ تا ۳۲ کاراکتر)</span>
+          </div>
+          <div class="cc-field">
+            <label for="etRole">نقش دسترسی *</label>
+            <select id="etRole" name="role" class="cc-select" ${isSelf ? 'disabled' : ''}>
+              ${Object.values(INTERNAL_ROLES)
+                .map((r) => `<option value="${esc(r.id)}" ${member.role === r.id ? 'selected' : ''}>${esc(r.label)}</option>`)
+                .join('')}
+            </select>
+            ${isSelf ? `<input type="hidden" name="role" value="${esc(member.role)}">` : ''}
+          </div>
+          <div class="cc-field">
+            <label for="etTitle">عنوان شغلی</label>
+            <input id="etTitle" name="title" class="cc-input" value="${esc(member.title || '')}">
+          </div>
+          <div class="cc-field">
+            <label for="etEmail">ایمیل سازمانی</label>
+            <input id="etEmail" name="email" type="email" class="cc-input cc-ltr" value="${esc(member.email || '')}">
+          </div>
+          <div class="cc-field">
+            <label for="etPassword">رمز عبور اختصاصی جدید (اختیاری)</label>
+            <input id="etPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="${member.hasCustomPassword ? 'برای تغییر رمز وارد کنید (حداقل ۸ کاراکتر)' : 'حداقل ۸ کاراکتر (خالی = رمز پنل)'}">
+          </div>
+          ${
+            !isSelf
+              ? `
+              <div class="cc-field is-full">
+                <label class="cc-check-row">
+                  <input type="checkbox" name="active" value="1" ${member.active !== false ? 'checked' : ''}>
+                  <span>حساب کاربری فعال باشد (با برداشتن تیک، امکان ورود این کاربر مسدود می‌شود)</span>
+                </label>
+              </div>`
+              : `<input type="hidden" name="active" value="1">`
+          }
+          ${
+            member.hasCustomPassword
+              ? `
+              <div class="cc-field is-full">
+                <label class="cc-check-row">
+                  <input type="checkbox" name="clearCustomPassword" value="1">
+                  <span>حذف رمز عبور اختصاصی و بازگشت به رمز عبور اصلی پنل</span>
+                </label>
+              </div>`
+              : ''
+          }
+        </div>
+        <p class="cc-form-error" id="ccModalError"></p>
+        <div class="cc-form-actions">
+          <button type="button" class="cc-btn cc-btn-sm" data-close-modal="1">انصراف</button>
+          <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ذخیره تغییرات دسترسی</button>
+        </div>
+      </form>
+    `
+  );
 }
 
 /* ==========================================================================
@@ -3078,6 +3219,11 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  if (target.dataset.editTeam) {
+    const member = (ui.data?.team || []).find((m) => m.id === target.dataset.editTeam);
+    if (member) openEditTeamMemberModal(member);
+    return;
+  }
   if (target.dataset.searchJumpCust) {
     closeSpotlight();
     navigateTo('customers', { customerId: target.dataset.searchJumpCust });
@@ -3421,6 +3567,8 @@ document.addEventListener('submit', async (e) => {
         method: 'POST',
         body: {
           name: fd.get('name'),
+          username: fd.get('username'),
+          password: fd.get('password'),
           role: fd.get('role'),
           title: fd.get('title'),
           email: fd.get('email'),
@@ -3431,6 +3579,36 @@ document.addEventListener('submit', async (e) => {
       showToast('عضو جدید به تیم داخلی اضافه شد.');
     } catch (err) {
       showToast(err.message, 'danger');
+    }
+    return;
+  }
+
+  if (form.id === 'ccEditTeamForm') {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const errEl = document.getElementById('ccModalError');
+    if (errEl) errEl.textContent = '';
+    try {
+      const memberId = form.dataset.memberId;
+      const res = await api(`/api/control-center/team/${encodeURIComponent(memberId)}`, {
+        method: 'PATCH',
+        body: {
+          name: fd.get('name'),
+          username: fd.get('username'),
+          role: fd.get('role'),
+          title: fd.get('title'),
+          email: fd.get('email'),
+          password: fd.get('password'),
+          active: fd.get('active') === '1',
+          clearCustomPassword: fd.get('clearCustomPassword') === '1',
+        },
+      });
+      ui.data = res.state;
+      closeModal();
+      renderAll();
+      showToast('اطلاعات و دسترسی ورود عضو تیم ذخیره شد.');
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message;
     }
   }
 });

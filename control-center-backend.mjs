@@ -20,6 +20,9 @@ import {
   getCallOutcomeMeta,
   getPlanMeta,
   hasRolePermission,
+  normalizeUsername,
+  isValidUsername,
+  validateTeamMemberInput,
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
@@ -29,9 +32,14 @@ const DATA_URL = new URL('./control-center-data.json', import.meta.url);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const PUBLIC_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const PUBLIC_RATE_LIMIT_MAX = 15;
+const AUTH_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_RATE_LIMIT_MAX = 25;
+const DUMMY_SCRYPT_SALT = '00112233445566778899aabbccddeeff';
+const DUMMY_SCRYPT_HASH = scryptSync('dummy-control-center-timing-equalizer', DUMMY_SCRYPT_SALT, 64).toString('hex');
 
 const sessions = new Map();
 const publicRateHits = new Map();
+const authRateHits = new Map();
 let writeQueue = Promise.resolve();
 
 function uid(prefix) {
@@ -46,11 +54,11 @@ function buildDemoSeedData() {
   const now = Date.now();
 
   const team = [
-    { id: 'staff-1', name: 'آرش کریمی', role: 'admin', title: 'مدیر پلتفرم', email: 'arash@gamedistrict.ir', active: true },
-    { id: 'staff-2', name: 'سارا رادمنش', role: 'manager', title: 'مدیر فروش و پشتیبانی', email: 'sara@gamedistrict.ir', active: true },
-    { id: 'staff-3', name: 'امیرحسین مرادی', role: 'sales_rep', title: 'کارشناس ارشد فروش', email: 'amir@gamedistrict.ir', active: true },
-    { id: 'staff-4', name: 'نیلوفر شریفی', role: 'sales_rep', title: 'کارشناس مشاوره و فروش', email: 'niloufar@gamedistrict.ir', active: true },
-    { id: 'staff-5', name: 'پویا حیدری', role: 'support_rep', title: 'کارشناس پشتیبانی فنی', email: 'pouya@gamedistrict.ir', active: true },
+    { id: 'staff-1', name: 'آرش کریمی', username: 'admin', role: 'admin', title: 'مدیر پلتفرم', email: 'arash@gamedistrict.ir', active: true },
+    { id: 'staff-2', name: 'سارا رادمنش', username: '', role: 'manager', title: 'مدیر فروش و پشتیبانی', email: 'sara@gamedistrict.ir', active: true },
+    { id: 'staff-3', name: 'امیرحسین مرادی', username: '', role: 'sales_rep', title: 'کارشناس ارشد فروش', email: 'amir@gamedistrict.ir', active: true },
+    { id: 'staff-4', name: 'نیلوفر شریفی', username: '', role: 'sales_rep', title: 'کارشناس مشاوره و فروش', email: 'niloufar@gamedistrict.ir', active: true },
+    { id: 'staff-5', name: 'پویا حیدری', username: '', role: 'support_rep', title: 'کارشناس پشتیبانی فنی', email: 'pouya@gamedistrict.ir', active: true },
   ];
 
   const customers = [
@@ -655,6 +663,23 @@ async function readStore() {
     parsed.auth ||= { passcodeHash: null, passcodeSalt: null, claimedAt: null };
     parsed.meta ||= { seededWithDemoData: true };
     parsed.team ||= [];
+    for (const member of parsed.team) {
+      if (typeof member.username !== 'string') member.username = '';
+      if (typeof member.active !== 'boolean') member.active = member.active !== false;
+    }
+    // Seamless migration for legacy stores where no admin username was configured yet
+    const hasAdminWithUsername = parsed.team.some(
+      (m) => m.role === 'admin' && m.active !== false && normalizeUsername(m.username)
+    );
+    if (!hasAdminWithUsername) {
+      const primaryAdmin = parsed.team.find((m) => m.role === 'admin' && m.active !== false) || parsed.team[0];
+      if (primaryAdmin) {
+        const defaultTaken = parsed.team.some(
+          (m) => m.id !== primaryAdmin.id && normalizeUsername(m.username) === 'admin'
+        );
+        primaryAdmin.username = defaultTaken ? `admin.${primaryAdmin.id}` : 'admin';
+      }
+    }
     parsed.customers ||= [];
     parsed.requests ||= [];
     parsed.calls ||= [];
@@ -714,6 +739,30 @@ function verifyPasscode(store, passcode) {
   return safeEqualStrings(hash, store.auth.passcodeHash);
 }
 
+function verifyStaffPassword(store, staffMember, passcode) {
+  if (!staffMember || staffMember.active === false || !normalizeUsername(staffMember.username)) {
+    // Equalize timing when username does not exist or has no login access
+    const { hash } = hashPasscode(passcode, DUMMY_SCRYPT_SALT);
+    safeEqualStrings(hash, DUMMY_SCRYPT_HASH);
+    return false;
+  }
+  // If the manager defined a dedicated password for this staff member, verify against their personal scrypt hash.
+  if (staffMember.passwordHash && staffMember.passwordSalt) {
+    const { hash } = hashPasscode(passcode, staffMember.passwordSalt);
+    if (safeEqualStrings(hash, staffMember.passwordHash)) {
+      return true;
+    }
+    // Allow env-configured master passcode override for platform admin deployments
+    const envPass = String(process.env.CONTROL_CENTER_PASSCODE ?? '').trim();
+    if (staffMember.role === 'admin' && envPass) {
+      return safeEqualStrings(passcode, envPass);
+    }
+    return false;
+  }
+  // Otherwise, members with a manager-defined username authenticate with the panel passcode.
+  return verifyPasscode(store, passcode);
+}
+
 function getAuthMode(store) {
   const envPass = String(process.env.CONTROL_CENTER_PASSCODE ?? '').trim();
   if (envPass) return 'env_configured';
@@ -726,12 +775,21 @@ function createSession(staffMember) {
   const session = {
     token,
     staffId: staffMember.id,
+    username: staffMember.username || '',
     role: staffMember.role,
     name: staffMember.name,
     expiresAt: Date.now() + SESSION_TTL_MS,
   };
   sessions.set(token, session);
   return session;
+}
+
+function revokeSessionsForStaff(staffId, exceptToken = null) {
+  for (const [token, sess] of sessions.entries()) {
+    if (sess.staffId === staffId && token !== exceptToken) {
+      sessions.delete(token);
+    }
+  }
 }
 
 function getSessionFromRequest(request) {
@@ -748,11 +806,23 @@ function getSessionFromRequest(request) {
   return session;
 }
 
+function sanitizeTeamMember(m) {
+  return {
+    id: m.id,
+    name: m.name,
+    username: m.username || '',
+    role: m.role,
+    title: m.title,
+    email: m.email,
+    active: m.active !== false,
+    hasCustomPassword: Boolean(m.passwordHash && m.passwordSalt),
+  };
+}
+
 function sanitizeStoreForClient(store, session) {
   const currentStaff =
     store.team.find((m) => m.id === session.staffId) ||
-    store.team[0] ||
-    { id: session.staffId, name: session.name, role: session.role, title: 'عضو تیم' };
+    { id: session.staffId, name: session.name, username: session.username || '', role: session.role, title: 'عضو تیم', email: '', active: true };
 
   return {
     meta: {
@@ -762,12 +832,13 @@ function sanitizeStoreForClient(store, session) {
     currentUser: {
       id: currentStaff.id,
       name: currentStaff.name,
+      username: currentStaff.username || '',
       role: currentStaff.role,
       title: currentStaff.title,
       email: currentStaff.email,
       permissions: INTERNAL_ROLES[currentStaff.role]?.permissions || [],
     },
-    team: store.team,
+    team: store.team.map(sanitizeTeamMember),
     customers: store.customers,
     requests: store.requests,
     calls: store.calls,
@@ -824,6 +895,18 @@ function checkPublicRateLimit(request) {
   }
   hits.push(now);
   publicRateHits.set(ip, hits);
+  return true;
+}
+
+function checkAuthRateLimit(request) {
+  const ip = String(request.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const hits = (authRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= AUTH_RATE_LIMIT_MAX) {
+    return false;
+  }
+  hits.push(now);
+  authRateHits.set(ip, hits);
   return true;
 }
 
@@ -931,28 +1014,37 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
 export async function handleControlCenterApi(request, response, pathname) {
   const method = request.method;
 
-  // 1. Auth status (public metadata only — never leaks hashes or customer records)
+  // 1. Auth status (public metadata only — never leaks staff lists, hashes, or customer records)
   if (pathname === '/api/control-center/auth/status' && method === 'GET') {
     const store = await readStore();
     const session = getSessionFromRequest(request);
     return sendJson(response, 200, {
       authMode: getAuthMode(store),
       authenticated: Boolean(session),
-      teamPreview: store.team.map((m) => ({ id: m.id, name: m.name, role: m.role, title: m.title })),
     });
   }
 
   // 2. First-run admin claim (atomically locks once claimed or when env passcode is configured)
   if (pathname === '/api/control-center/auth/claim' && method === 'POST') {
+    if (!checkAuthRateLimit(request)) {
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
+    }
     const body = await readJsonBody(request);
     const passcode = String(body.passcode ?? '').trim();
-    const staffId = String(body.staffId ?? 'staff-1').trim();
+    const requestedUsername = String(body.username ?? '').trim() || 'admin';
+    const normalizedUsername = normalizeUsername(requestedUsername);
+
+    if (!isValidUsername(normalizedUsername)) {
+      return sendJson(response, 400, {
+        error: 'نام کاربری مدیر باید ۳ تا ۳۲ کاراکتر و شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد.',
+      });
+    }
     if (passcode.length < 8 || passcode.length > 128) {
       return sendJson(response, 400, { error: 'رمز عبور داخلی باید حداقل ۸ کاراکتر باشد.' });
     }
     const result = await mutateStore((store) => {
       if (getAuthMode(store) !== 'needs_claim') {
-        throw Object.assign(new Error('رمز عبور مدیریت قبلاً تنظیم شده است. لطفاً با رمز عبور وارد شوید.'), { status: 409 });
+        throw Object.assign(new Error('رمز عبور مدیریت قبلاً تنظیم شده است. لطفاً با نام کاربری و رمز عبور وارد شوید.'), { status: 409 });
       }
       const { salt, hash } = hashPasscode(passcode);
       store.auth = {
@@ -960,26 +1052,42 @@ export async function handleControlCenterApi(request, response, pathname) {
         passcodeHash: hash,
         claimedAt: new Date().toISOString(),
       };
-      const staff = store.team.find((m) => m.id === staffId) || store.team[0];
-      const session = createSession(staff);
+      const adminStaff = store.team.find((m) => m.role === 'admin' && m.active !== false) || store.team[0];
+      if (!adminStaff) {
+        throw Object.assign(new Error('حساب کاربری مدیر در سامانه یافت نشد.'), { status: 500 });
+      }
+      adminStaff.username = normalizedUsername;
+      const session = createSession(adminStaff);
       return { token: session.token, state: sanitizeStoreForClient(store, session) };
     });
     return sendJson(response, 201, result);
   }
 
-  // 3. Login with verified passcode
+  // 3. Login strictly with manager-defined username + verified password
   if (pathname === '/api/control-center/auth/login' && method === 'POST') {
+    if (!checkAuthRateLimit(request)) {
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
+    }
     const body = await readJsonBody(request);
+    const username = normalizeUsername(body.username);
     const passcode = String(body.passcode ?? '').trim();
-    const staffId = String(body.staffId ?? 'staff-1').trim();
+
+    if (!username || !passcode) {
+      return sendJson(response, 400, { error: 'نام کاربری و رمز عبور را وارد کنید.' });
+    }
+
     const store = await readStore();
     if (getAuthMode(store) === 'needs_claim') {
-      return sendJson(response, 409, { error: 'ابتدا باید رمز عبور اولیه مرکز کنترل را تعریف کنید.' });
+      return sendJson(response, 409, { error: 'ابتدا باید نام کاربری مدیر و رمز عبور اولیه مرکز کنترل را تعریف کنید.' });
     }
-    if (!verifyPasscode(store, passcode)) {
-      return sendJson(response, 401, { error: 'رمز عبور واردشده نادرست است.' });
+
+    const staff = store.team.find(
+      (m) => m.active !== false && normalizeUsername(m.username) === username
+    );
+    if (!verifyStaffPassword(store, staff, passcode)) {
+      return sendJson(response, 401, { error: 'نام کاربری یا رمز عبور نادرست است.' });
     }
-    const staff = store.team.find((m) => m.id === staffId && m.active !== false) || store.team[0];
+
     const session = createSession(staff);
     return sendJson(response, 200, {
       token: session.token,
@@ -1017,8 +1125,11 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response, 200, { ok: true });
   }
 
-  // 6. Switch active internal staff profile (server-authoritative role switch for testing / multi-role preview)
+  // 6. Switch active internal staff profile (Platform Admin Only — server-enforced RBAC)
   if (pathname === '/api/control-center/auth/switch-staff' && method === 'POST') {
+    if (!hasRolePermission(session.role, 'manage_settings')) {
+      return sendJson(response, 403, { error: 'تغییر پروفایل کارشناس فقط برای مدیر پلتفرم مجاز است.' });
+    }
     const body = await readJsonBody(request);
     const staffId = String(body.staffId ?? '').trim();
     const store = await readStore();
@@ -1027,6 +1138,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 404, { error: 'عضو تیم مورد نظر یافت نشد.' });
     }
     session.staffId = staff.id;
+    session.username = staff.username || '';
     session.role = staff.role;
     session.name = staff.name;
     return sendJson(response, 200, { state: sanitizeStoreForClient(store, session) });
@@ -1567,31 +1679,121 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response, 201, { state: updatedState });
   }
 
-  // 18. Team Member Management (Admin Only)
+  // 18. Team Member Management (Admin Only — Create Member with Username & Optional Dedicated Password)
   if (pathname === '/api/control-center/team' && method === 'POST') {
     if (!hasRolePermission(session.role, 'manage_settings')) {
       return sendJson(response, 403, { error: 'افزودن عضو جدید به تیم فقط برای مدیر پلتفرم مجاز است.' });
     }
     const body = await readJsonBody(request);
-    const name = String(body.name ?? '').trim().slice(0, 80);
-    const title = String(body.title ?? '').trim().slice(0, 80);
-    const email = String(body.email ?? '').trim().slice(0, 120);
-    const role = INTERNAL_ROLES[body.role] ? body.role : 'sales_rep';
-    if (name.length < 2) {
-      return sendJson(response, 400, { error: 'نام عضو تیم را وارد کنید.' });
-    }
     const updatedState = await mutateStore((store) => {
-      store.team.push({
+      const check = validateTeamMemberInput(body, store.team, null);
+      if (!check.ok) {
+        const firstError = Object.values(check.errors)[0] || 'اطلاعات عضو تیم معتبر نیست.';
+        throw Object.assign(new Error(firstError), { status: 400, errors: check.errors });
+      }
+      const member = {
         id: uid('staff'),
-        name,
-        role,
-        title: title || INTERNAL_ROLES[role].label,
-        email: email || 'team@gamedistrict.ir',
-        active: true,
-      });
+        name: check.normalized.name,
+        username: check.normalized.username,
+        role: check.normalized.role,
+        title: check.normalized.title,
+        email: check.normalized.email || 'team@gamedistrict.ir',
+        active: check.normalized.active,
+      };
+      if (check.normalized.password) {
+        const { salt, hash } = hashPasscode(check.normalized.password);
+        member.passwordSalt = salt;
+        member.passwordHash = hash;
+      }
+      store.team.push(member);
       return sanitizeStoreForClient(store, session);
     });
     return sendJson(response, 201, { state: updatedState });
+  }
+
+  // 19. Team Member Update (Admin Only — Define/Edit Username, Password, Role, Active Status)
+  const teamMatch = pathname.match(/^\/api\/control-center\/team\/([\w-]+)$/);
+  if (teamMatch && method === 'PATCH') {
+    if (!hasRolePermission(session.role, 'manage_settings')) {
+      return sendJson(response, 403, { error: 'ویرایش دسترسی و نام کاربری اعضا فقط برای مدیر پلتفرم مجاز است.' });
+    }
+    const memberId = teamMatch[1];
+    const body = await readJsonBody(request);
+    const updatedState = await mutateStore((store) => {
+      const member = store.team.find((m) => m.id === memberId);
+      if (!member) {
+        throw Object.assign(new Error('عضو تیم مورد نظر یافت نشد.'), { status: 404 });
+      }
+      const mergedInput = {
+        name: body.name !== undefined ? body.name : member.name,
+        username: body.username !== undefined ? body.username : member.username,
+        role: body.role !== undefined ? body.role : member.role,
+        title: body.title !== undefined ? body.title : member.title,
+        email: body.email !== undefined ? body.email : member.email,
+        active: body.active !== undefined ? body.active : member.active !== false,
+        password: body.password ?? '',
+        clearCustomPassword: Boolean(body.clearCustomPassword),
+      };
+      const check = validateTeamMemberInput(mergedInput, store.team, member.id);
+      if (!check.ok) {
+        const firstError = Object.values(check.errors)[0] || 'اطلاعات ویرایش عضو تیم معتبر نیست.';
+        throw Object.assign(new Error(firstError), { status: 400, errors: check.errors });
+      }
+
+      // Guard against self-lockout or removing the last active admin username
+      if (member.id === session.staffId) {
+        if (!check.normalized.active) {
+          throw Object.assign(new Error('نمی‌توانید حساب کاربری فعال خودتان را غیرفعال کنید.'), { status: 400 });
+        }
+        if (check.normalized.role !== 'admin') {
+          throw Object.assign(new Error('نمی‌توانید نقش مدیریت خودتان را لغو کنید.'), { status: 400 });
+        }
+      }
+      const remainingActiveAdminsWithUsername = store.team.filter((m) => {
+        if (m.id === member.id) {
+          return check.normalized.role === 'admin' && check.normalized.active && Boolean(check.normalized.username);
+        }
+        return m.role === 'admin' && m.active !== false && Boolean(normalizeUsername(m.username));
+      });
+      if (remainingActiveAdminsWithUsername.length === 0) {
+        throw Object.assign(new Error('باید حداقل یک مدیر فعال با نام کاربری معتبر در سامانه باقی بماند.'), { status: 400 });
+      }
+
+      const credentialsChanged =
+        member.username !== check.normalized.username ||
+        (member.active !== false) !== check.normalized.active ||
+        member.role !== check.normalized.role ||
+        Boolean(check.normalized.password) ||
+        check.normalized.clearCustomPassword;
+
+      member.name = check.normalized.name;
+      member.username = check.normalized.username;
+      member.role = check.normalized.role;
+      member.title = check.normalized.title;
+      member.email = check.normalized.email;
+      member.active = check.normalized.active;
+
+      if (check.normalized.password) {
+        const { salt, hash } = hashPasscode(check.normalized.password);
+        member.passwordSalt = salt;
+        member.passwordHash = hash;
+      } else if (check.normalized.clearCustomPassword) {
+        delete member.passwordSalt;
+        delete member.passwordHash;
+      }
+
+      if (member.id === session.staffId) {
+        session.name = member.name;
+        session.username = member.username;
+        session.role = member.role;
+      }
+      if (credentialsChanged) {
+        revokeSessionsForStaff(member.id, member.id === session.staffId ? session.token : null);
+      }
+
+      return sanitizeStoreForClient(store, session);
+    });
+    return sendJson(response, 200, { state: updatedState });
   }
 
   return sendJson(response, 404, { error: 'مسیر API در مرکز کنترل یافت نشد.' });

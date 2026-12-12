@@ -23,7 +23,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="assets/css/control-center.css?v=20261203-1">
+  <link rel="stylesheet" href="assets/css/control-center.css?v=20261211-1">
 </head>
 <body class="cc-body">
 
@@ -61,8 +61,19 @@
 
       <form class="cc-form" id="ccAuthForm" novalidate>
         <div class="cc-field">
-          <label for="ccAuthStaff">انتخاب کارشناس</label>
-          <select id="ccAuthStaff" name="staffId" class="cc-select"></select>
+          <label for="ccAuthUsername" id="ccAuthUsernameLabel">نام کاربری</label>
+          <input
+            type="text"
+            id="ccAuthUsername"
+            name="username"
+            class="cc-input cc-ltr"
+            autocomplete="username"
+            spellcheck="false"
+            autocapitalize="none"
+            placeholder="مثلاً admin یا sara.sales"
+            required
+          >
+          <span class="cc-field-hint" id="ccAuthUsernameHint">نام کاربری تعریف‌شده توسط مدیر را وارد کنید.</span>
         </div>
 
         <div class="cc-field">
@@ -164,9 +175,11 @@
                 <strong id="ccUserName">—</strong>
                 <span id="ccActiveRoleSummary">نقش فعال</span>
               </div>
-              <div class="cc-popover-label">تغییر کارشناس فعال</div>
-              <div class="cc-popover-list" id="ccTeamSwitchList"></div>
-              <div class="cc-popover-divider"></div>
+              <div id="ccTeamSwitchSection">
+                <div class="cc-popover-label">تغییر کارشناس فعال</div>
+                <div class="cc-popover-list" id="ccTeamSwitchList"></div>
+                <div class="cc-popover-divider"></div>
+              </div>
               <a href="/landing" class="cc-popover-action">
                 <span>مشاهده سایت اصلی</span>
                 <span aria-hidden="true">↗</span>
@@ -290,6 +303,6 @@
   <!-- Toast Host -->
   <div class="cc-toast-host" id="ccToastHost" aria-live="polite"></div>
 
-  <script type="module" src="JS/control-center.js?v=20261203-1"></script>
+  <script type="module" src="JS/control-center.js?v=20261211-1"></script>
 </body>
 </html>

@@ -276,6 +276,81 @@ export function sanitizePhoneForDialer(phone) {
   return normalized.replace(/\+/g, '');
 }
 
+const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+
+/**
+ * Normalizes a login username (converts Persian/Arabic numerals, trims, strips optional leading @, lowercases).
+ */
+export function normalizeUsername(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/^@+/, '')
+    .toLowerCase();
+}
+
+/**
+ * Checks whether a normalized username conforms to the strict Control Center login username policy.
+ */
+export function isValidUsername(raw) {
+  const normalized = normalizeUsername(raw);
+  return USERNAME_PATTERN.test(normalized);
+}
+
+/**
+ * Validates and normalizes team member creation/update payloads (including unique username & optional password).
+ */
+export function validateTeamMemberInput(input = {}, existingTeam = [], editingId = null) {
+  const errors = {};
+  const name = String(input.name ?? '').trim().slice(0, 80);
+  const title = String(input.title ?? '').trim().slice(0, 80);
+  const email = String(input.email ?? '').trim().slice(0, 120);
+  const role = INTERNAL_ROLES[input.role] ? input.role : 'sales_rep';
+  const rawUsername = String(input.username ?? '').trim();
+  const username = rawUsername ? normalizeUsername(rawUsername) : '';
+  const password = String(input.password ?? '').trim();
+  const active = input.active !== undefined ? Boolean(input.active) : true;
+  const clearCustomPassword = Boolean(input.clearCustomPassword);
+
+  if (name.length < 2) {
+    errors.name = 'نام و نام خانوادگی عضو تیم را وارد کنید (حداقل ۲ کاراکتر).';
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'نشانی ایمیل سازمانی معتبر نیست.';
+  }
+  if (username) {
+    if (!USERNAME_PATTERN.test(username)) {
+      errors.username = 'نام کاربری باید ۳ تا ۳۲ کاراکتر و شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد.';
+    } else {
+      const duplicate = (existingTeam || []).some(
+        (m) => m.id !== editingId && normalizeUsername(m.username) === username
+      );
+      if (duplicate) {
+        errors.username = 'این نام کاربری قبلاً برای عضو دیگری ثبت شده است.';
+      }
+    }
+  }
+  if (password && (password.length < 8 || password.length > 128)) {
+    errors.password = 'رمز عبور اختصاصی باید بین ۸ تا ۱۲۸ کاراکتر باشد.';
+  }
+
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      name,
+      title: title || INTERNAL_ROLES[role].label,
+      email,
+      role,
+      username,
+      password,
+      active,
+      clearCustomPassword,
+    },
+  };
+}
+
 /**
  * Validates and normalizes an incoming purchase / consultation request.
  */
