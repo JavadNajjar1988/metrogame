@@ -1012,6 +1012,7 @@ function wrapSingleFloorLayout(room, items = [], walls = [], floorName = 'طبق
   };
   return syncActiveFloorAliases({
     version: 2,
+    locked: false,
     activeFloorIndex: 0,
     floors: [floor],
     room: safeRoom,
@@ -1197,6 +1198,7 @@ export function sanitizeLayout(raw) {
 
     return syncActiveFloorAliases({
       version: 2,
+      locked: Boolean(raw.locked),
       activeFloorIndex,
       floors,
       room: floors[activeFloorIndex].room,
@@ -1216,6 +1218,7 @@ export function sanitizeLayout(raw) {
 
   return syncActiveFloorAliases({
     version: 2,
+    locked: Boolean(raw.locked),
     activeFloorIndex: 0,
     floors: [
       {
@@ -1231,6 +1234,16 @@ export function sanitizeLayout(raw) {
     walls,
     items,
   });
+}
+
+/**
+ * Determines whether the 3D builder should open in Saved/Locked View Mode (true)
+ * or Edit Mode (false). First-time empty scenes always open in Edit Mode; layouts
+ * saved by the user with locked=true open directly in Saved View Mode.
+ */
+export function resolveInitialBuilderLockState(layout) {
+  if (!layout || typeof layout !== 'object') return false;
+  return Boolean(sanitizeLayout(layout).locked);
 }
 
 export function summarizeLayoutStats(layout) {
@@ -1307,11 +1320,28 @@ export function moveItemToPoint(
 
 /**
  * Resolves 3D grid and mesh rendering parameters for solid vs wireframe view modes.
+ * When isLocked is true (Saved View Mode), hides the editing snap grid and forces solid showcase rendering.
  */
-export function resolveGridRenderStyle(renderMode = 'solid', floorId = 'slate-tile', gridSnap = true) {
+export function resolveGridRenderStyle(
+  renderMode = 'solid',
+  floorId = 'slate-tile',
+  gridSnap = true,
+  isLocked = false
+) {
+  const isLightFloor = floorId === 'marble-light';
+  if (isLocked) {
+    return {
+      mode: 'solid',
+      wireframe: false,
+      gridVisible: false,
+      majorOpacity: isLightFloor ? 0.34 : 0.28,
+      minorOpacity: isLightFloor ? 0.14 : 0.1,
+      showContactShadows: true,
+    };
+  }
+
   const mode = renderMode === 'wireframe' ? 'wireframe' : 'solid';
   const isWireframe = mode === 'wireframe';
-  const isLightFloor = floorId === 'marble-light';
 
   if (isWireframe) {
     return {

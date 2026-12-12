@@ -3289,11 +3289,11 @@ function initAppearanceSettings() {
   syncAppearanceModalUI();
 }
 
-const GAMENET_3D_MODULE_URL = './gamenet-3d.js?v=20261208-3';
+const GAMENET_3D_MODULE_URL = './gamenet-3d.js?v=20261211-1';
 const GAMENET_3D_PRELOAD_URLS = [
-  './JS/gamenet-3d.js?v=20261208-3',
+  './JS/gamenet-3d.js?v=20261211-1',
   './JS/gamenet-3d-models.js?v=20261127-1',
-  './JS/gamenet-3d-engine.mjs?v=20261127-1',
+  './JS/gamenet-3d-engine.mjs?v=20261211-1',
   './node_modules/three/build/three.module.js',
   './node_modules/three/build/three.core.js',
   './node_modules/three/examples/jsm/controls/OrbitControls.js',

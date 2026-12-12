@@ -21,6 +21,7 @@ import {
   getWallMetrics,
   createStarterLayout,
   sanitizeLayout,
+  resolveInitialBuilderLockState,
   addFloorToLayout,
   removeFloorFromLayout,
   setActiveFloorInLayout,
@@ -344,3 +345,29 @@ test('formatStationMiniTimer computes accurate idle, waiting, running, warning, 
   const preExpired = formatStationMiniTimer({ tableNumber: '5', prePayment: 'pre-payment' }, null, 9990, 10000);
   assert.equal(preExpired.status, 'expired');
 });
+
+test('saved locked state persists through sanitizeLayout, resolves edit vs view mode, and hides editing grid when locked', () => {
+  const empty = createStarterLayout('empty');
+  assert.equal(empty.locked, false);
+  assert.equal(resolveInitialBuilderLockState(empty), false);
+  assert.equal(resolveInitialBuilderLockState(null), false);
+
+  const savedArena = { ...createStarterLayout('pro-arena'), locked: true };
+  const sanitized = sanitizeLayout(savedArena);
+  assert.equal(sanitized.locked, true);
+  assert.equal(resolveInitialBuilderLockState(sanitized), true);
+
+  const unlockedLegacy = sanitizeLayout({
+    room: { width: 12, depth: 9, height: 3.4 },
+    items: [],
+  });
+  assert.equal(unlockedLegacy.locked, false);
+  assert.equal(resolveInitialBuilderLockState(unlockedLegacy), false);
+
+  const lockedRender = resolveGridRenderStyle('wireframe', 'slate-tile', true, true);
+  assert.equal(lockedRender.mode, 'solid');
+  assert.equal(lockedRender.wireframe, false);
+  assert.equal(lockedRender.gridVisible, false);
+  assert.equal(lockedRender.showContactShadows, true);
+});
+

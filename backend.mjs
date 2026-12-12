@@ -521,6 +521,7 @@ const routes = {
       const active = sanitizedFloors[activeIdx];
       await save('gamenet_layout.json', {
         version: 2,
+        locked: Boolean(parsed.locked),
         updatedAt: new Date().toISOString(),
         activeFloorIndex: activeIdx,
         floors: sanitizedFloors,
@@ -536,6 +537,7 @@ const routes = {
     }
     await save('gamenet_layout.json', {
       version: 2,
+      locked: Boolean(parsed.locked),
       updatedAt: new Date().toISOString(),
       activeFloorIndex: 0,
       floors: [

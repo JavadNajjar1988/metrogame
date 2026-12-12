@@ -33,6 +33,7 @@ import {
   createWallSegment,
   createStarterLayout,
   sanitizeLayout,
+  resolveInitialBuilderLockState,
   getActiveFloor,
   getFloorElevationY,
   addFloorToLayout,
@@ -47,7 +48,7 @@ import {
   resolveGridRenderStyle,
   resolveLedColorHex,
   formatStationMiniTimer,
-} from './gamenet-3d-engine.mjs?v=20261127-1';
+} from './gamenet-3d-engine.mjs?v=20261211-1';
 import {
   buildRoomShell,
   buildInteriorWallMesh,
@@ -176,6 +177,7 @@ const builder = {
   activeTab: 'catalog', // 'catalog' | 'walls' | 'floors' | 'style' | 'room' | 'selected'
   activeCategory: 'all',
   dockCollapsed: false,
+  isLocked: false,
 
   // Selection & editing state
   selectedId: null,
@@ -598,7 +600,7 @@ function rebuildWalls3D({ silent = false } = {}) {
 
 function applyRenderMode({ silent = false } = {}) {
   const fl = activeFloor();
-  const style = resolveGridRenderStyle(builder.renderMode, fl.room.floor, builder.gridSnap);
+  const style = resolveGridRenderStyle(builder.renderMode, fl.room.floor, builder.gridSnap, builder.isLocked);
 
   const applyToSubtree = (root) => {
     if (!root) return;
@@ -1476,11 +1478,42 @@ function applyStarterPreset(preset) {
   showBuilderToast(labels[preset] || 'چیدمان به‌روزرسانی شد.');
 }
 
+function enterSavedViewMode({ silent = false } = {}) {
+  builder.isLocked = true;
+  builder.layout.locked = true;
+  clearPlacementMode();
+  exitWallDrawMode(false);
+  builder.selectedId = null;
+  builder.selectedWallId = null;
+  builder.draggingId = null;
+  builder.dragStartSnapshot = null;
+  builder.dragHistoryPushed = false;
+  builder.pointerDownPos = null;
+  if (builder.controls) builder.controls.enabled = true;
+  const canvas = builder.renderer?.domElement;
+  if (canvas) canvas.style.cursor = 'grab';
+  updateSelectionRing();
+  applyRenderMode({ silent: true });
+  syncDockUI();
+  if (!silent) requestRender();
+}
+
+function enterEditMode() {
+  if (!builder.isLocked) return;
+  builder.isLocked = false;
+  builder.dockCollapsed = false;
+  applyRenderMode({ silent: true });
+  syncDockUI();
+  requestRender();
+  showBuilderToast('حالت ویرایش فعال شد — پس از پایان تغییرات دکمه «ذخیره» را بزنید.');
+}
+
 async function saveLayoutToServer() {
   const saveBtn = document.getElementById('mg3dSaveBtn');
   if (saveBtn) saveBtn.disabled = true;
 
   try {
+    builder.layout.locked = true;
     syncActiveFloorAliases(builder.layout);
     const body = new URLSearchParams();
     body.set('layout', JSON.stringify(builder.layout));
@@ -1497,14 +1530,15 @@ async function saveLayoutToServer() {
       throw new Error(data.error || 'save_failed');
     }
     builder.hasUnsavedChanges = false;
-    updateTopHudStats();
+    builder.lastLayoutSignature = JSON.stringify(sanitizeLayout(builder.layout));
+    enterSavedViewMode();
     try {
       sessionStorage.removeItem('mg_bundle_v1');
     } catch {
       // ignore storage errors
     }
     window.dispatchEvent(new CustomEvent('mg:layout-updated'));
-    showBuilderToast('طراحی سه‌بعدی گیم‌نت ذخیره و با بخش میزها همگام شد.');
+    showBuilderToast('گیم‌نت شما ذخیره و قفل شد — برای تغییر مجدد دکمه «ویرایش» را بزنید.');
   } catch (err) {
     showBuilderToast(err?.message && err.message !== 'save_failed' ? err.message : 'خطا در ذخیره چیدمان.');
   } finally {
@@ -1538,6 +1572,7 @@ function applyLoadedData({ layoutData, reservations, clicks, finishes }, { onlyR
       builder.layout = sanitized;
       builder.lastLayoutSignature = nextLayoutSig;
       builder.hasUnsavedChanges = false;
+      builder.isLocked = resolveInitialBuilderLockState(sanitized);
       layoutChanged = true;
     }
   }
@@ -1624,6 +1659,7 @@ function updateCanvasMouse(event) {
 
 function bindCanvasPointerEvents(canvas) {
   canvas.addEventListener('contextmenu', (e) => {
+    if (builder.isLocked) return;
     if (builder.wallDrawMode) {
       e.preventDefault();
       if (builder.wallDrawStart) {
@@ -1637,6 +1673,7 @@ function bindCanvasPointerEvents(canvas) {
   });
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (builder.isLocked) return;
     if (e.button !== 0) return;
     if (!updateCanvasMouse(e)) return;
 
@@ -1698,6 +1735,10 @@ function bindCanvasPointerEvents(canvas) {
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (builder.isLocked) {
+      if (canvas.style.cursor !== 'grab') canvas.style.cursor = 'grab';
+      return;
+    }
     const now = performance.now();
     if (!builder.draggingId && !builder.placingType && !builder.wallDrawMode && now - builder.lastMoveRaycast < 45) {
       return;
@@ -1781,6 +1822,10 @@ function bindCanvasPointerEvents(canvas) {
   });
 
   const finishDrag = (e) => {
+    if (builder.isLocked) {
+      builder.pointerDownPos = null;
+      return;
+    }
     if (builder.draggingId) {
       builder.draggingId = null;
       builder.dragStartSnapshot = null;
@@ -1814,6 +1859,14 @@ function bindCanvasPointerEvents(canvas) {
 function updateTopHudStats() {
   const stats = summarizeLayoutStats(builder.layout);
   const fl = activeFloor();
+  const titleEl = document.getElementById('mg3dSpecTitle');
+  if (titleEl) {
+    titleEl.textContent = builder.isLocked ? 'نمای گیم‌نت من' : 'طراح سه‌بعدی گیم‌نت';
+  }
+  const savedBadge = document.getElementById('mg3dSavedBadge');
+  if (savedBadge) {
+    savedBadge.hidden = !builder.isLocked;
+  }
   const specEl = document.getElementById('mg3dRoomSpecText');
   if (specEl) {
     specEl.textContent =
@@ -1821,10 +1874,21 @@ function updateTopHudStats() {
       `${toPersianDigits(stats.floorCount)} طبقه · ${toPersianDigits(stats.totalWalls)} دیوار · ${toPersianDigits(stats.stations)} ایستگاه`;
   }
 
+  const undoGroup = document.getElementById('mg3dUndoGroup');
+  const wireBtn = document.getElementById('mg3dWireframeToggleBtn');
+  const resetBtn = document.getElementById('mg3dScratchResetBtn');
   const saveBtn = document.getElementById('mg3dSaveBtn');
+  const editBtn = document.getElementById('mg3dEditBtn');
+
+  if (undoGroup) undoGroup.hidden = builder.isLocked;
+  if (wireBtn) wireBtn.hidden = builder.isLocked;
+  if (resetBtn) resetBtn.hidden = builder.isLocked;
+  if (editBtn) editBtn.hidden = !builder.isLocked;
+
   if (saveBtn) {
-    saveBtn.textContent = builder.hasUnsavedChanges ? 'ذخیره تغییرات' : 'ذخیره‌شده';
-    saveBtn.classList.toggle('is-dirty', builder.hasUnsavedChanges);
+    saveBtn.hidden = builder.isLocked;
+    saveBtn.textContent = builder.hasUnsavedChanges ? 'ذخیره گیم‌نت' : 'ذخیره';
+    saveBtn.classList.toggle('is-dirty', builder.hasUnsavedChanges || !builder.isLocked);
   }
 }
 
@@ -1841,7 +1905,7 @@ function renderFloorStrip() {
     .join('');
 
   const addBtnHtml =
-    floors.length < FLOOR_LIMITS.maxFloors
+    !builder.isLocked && floors.length < FLOOR_LIMITS.maxFloors
       ? `<button type="button" id="mg3dQuickAddFloorBtn" class="mg3d-floor-add-btn" title="افزودن طبقه جدید">+ طبقه</button>`
       : '';
 
@@ -1930,7 +1994,10 @@ function syncDockUI() {
   const fl = activeFloor();
   const dock = document.getElementById('mg3dBottomDock');
   const toggleBtn = document.getElementById('mg3dDockToggle');
-  if (dock) dock.classList.toggle('is-collapsed', builder.dockCollapsed);
+  if (dock) {
+    dock.hidden = builder.isLocked;
+    dock.classList.toggle('is-collapsed', !builder.isLocked && builder.dockCollapsed);
+  }
   if (toggleBtn) {
     toggleBtn.textContent = builder.dockCollapsed ? '▴ نمایش ابزارهای طراحی' : '▾ مخفی کردن ابزارها';
     toggleBtn.setAttribute('aria-expanded', builder.dockCollapsed ? 'false' : 'true');
@@ -1938,13 +2005,17 @@ function syncDockUI() {
 
   const shell = document.getElementById('mg3dBuilderShell');
   if (shell) {
-    shell.dataset.editorMode = builder.wallDrawMode
-      ? 'draw-wall'
-      : builder.movingItemId
-        ? 'move'
-        : builder.placingType
-          ? 'add'
-          : 'idle';
+    shell.classList.toggle('is-saved-mode', builder.isLocked);
+    shell.dataset.locked = builder.isLocked ? '1' : '0';
+    shell.dataset.editorMode = builder.isLocked
+      ? 'locked'
+      : builder.wallDrawMode
+        ? 'draw-wall'
+        : builder.movingItemId
+          ? 'move'
+          : builder.placingType
+            ? 'add'
+            : 'idle';
     shell.dataset.selectedId = builder.selectedId || '';
     shell.dataset.selectedWallId = builder.selectedWallId || '';
     shell.dataset.itemCount = String(fl.items.length);
@@ -1967,12 +2038,13 @@ function syncDockUI() {
     }
   }
 
-  // Empty scratch-start subtle guide banner (non-blocking, disappears as soon as user starts building or opens walls/floors tools)
+  // Empty scratch-start subtle guide banner (non-blocking, disappears in saved mode or as soon as user starts building)
   const emptyPrompt = document.getElementById('mg3dEmptyScratchBar');
   if (emptyPrompt) {
     const isFloorBlank = fl.items.length === 0 && fl.walls.length === 0;
     const isBusyMode = Boolean(
-      builder.placingType ||
+      builder.isLocked ||
+        builder.placingType ||
         builder.wallDrawMode ||
         builder.viewAllFloors ||
         builder.activeTab === 'walls' ||
@@ -1985,7 +2057,9 @@ function syncDockUI() {
   const hintBar = document.getElementById('mg3dPlaceBanner');
   const rotateBtn = document.getElementById('mg3dPlaceRotateBtn');
   if (hintBar) {
-    if (builder.wallDrawMode) {
+    if (builder.isLocked) {
+      hintBar.hidden = true;
+    } else if (builder.wallDrawMode) {
       const styleSpec = getWallStyleSpec(builder.wallStyle);
       hintBar.hidden = false;
       if (rotateBtn) rotateBtn.hidden = true;
@@ -2227,7 +2301,16 @@ function buildHudMarkup(shell) {
       <div class="mg3d-top-hud">
         <div class="mg3d-top-left-stack">
           <div class="mg3d-spec-block">
-            <strong class="mg3d-spec-title">طراح سه‌بعدی گیم‌نت</strong>
+            <div class="mg3d-spec-title-row">
+              <strong id="mg3dSpecTitle" class="mg3d-spec-title">طراح سه‌بعدی گیم‌نت</strong>
+              <span id="mg3dSavedBadge" class="mg3d-saved-badge" hidden>
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="7" width="10" height="7" rx="1.6"/>
+                  <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+                </svg>
+                <span>ذخیره‌شده</span>
+              </span>
+            </div>
             <span id="mg3dRoomSpecText" class="mg3d-spec-meta">طبقه همکف · ۱۴×۱۰ متر</span>
           </div>
           <div id="mg3dFloorTabs" class="mg3d-floor-bar" role="group" aria-label="مدیریت طبقات گیم‌نت"></div>
@@ -2240,7 +2323,7 @@ function buildHudMarkup(shell) {
             <button type="button" class="mg3d-cam-btn" data-3d-cam="top">بالا</button>
             <button type="button" class="mg3d-cam-btn" data-3d-cam="inside">داخل</button>
           </div>
-          <div class="mg3d-undo-group" role="group" aria-label="بازگردانی تغییرات">
+          <div id="mg3dUndoGroup" class="mg3d-undo-group" role="group" aria-label="بازگردانی تغییرات">
             <button type="button" id="mg3dUndoBtn" class="mg3d-icon-btn" title="بازگشت به مرحله قبل (Ctrl+Z)" aria-label="بازگشت به مرحله قبل" disabled>
               <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M5.5 6.5H11a3.5 3.5 0 1 1 0 7H7.5"/>
@@ -2270,7 +2353,13 @@ function buildHudMarkup(shell) {
             <span id="mg3dWireframeToggleLabel">نمای توپر</span>
           </button>
           <button type="button" id="mg3dScratchResetBtn" class="mg3d-view-toggle-btn" title="شروع مجدد با سالن خالی">شروع از صفر</button>
-          <button type="button" id="mg3dSaveBtn" class="mg3d-save-btn">ذخیره‌شده</button>
+          <button type="button" id="mg3dSaveBtn" class="mg3d-save-btn is-dirty">ذخیره</button>
+          <button type="button" id="mg3dEditBtn" class="mg3d-edit-btn" hidden>
+            <svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.75 2.75a2.12 2.12 0 1 1 3 3L6.5 15l-4 1 1-4 9.25-9.25Z"/>
+            </svg>
+            <span>ویرایش</span>
+          </button>
         </div>
       </div>
 
@@ -2459,6 +2548,30 @@ function bindHudEvents(shell) {
   shell.dataset.hudBound = '1';
 
   shell.addEventListener('click', (e) => {
+    const selectFloorBtn = e.target.closest('[data-3d-select-floor]');
+    if (selectFloorBtn) {
+      switchActiveFloor(Number(selectFloorBtn.getAttribute('data-3d-select-floor')));
+      return;
+    }
+
+    if (e.target.closest('#mg3dAllFloorsToggleBtn')) {
+      toggleViewAllFloors();
+      return;
+    }
+
+    const camBtn = e.target.closest('[data-3d-cam]');
+    if (camBtn) {
+      const preset = camBtn.getAttribute('data-3d-cam');
+      shell.querySelectorAll('[data-3d-cam]').forEach((b) => {
+        b.classList.toggle('is-active', b === camBtn);
+      });
+      setCameraPreset(preset, false);
+      return;
+    }
+
+    // All editing controls below are strictly disabled in Saved/Locked View Mode
+    if (builder.isLocked) return;
+
     const tabBtn = e.target.closest('[data-3d-tab]');
     if (tabBtn) {
       builder.activeTab = tabBtn.getAttribute('data-3d-tab');
@@ -2493,12 +2606,6 @@ function bindHudEvents(shell) {
       return;
     }
 
-    const selectFloorBtn = e.target.closest('[data-3d-select-floor]');
-    if (selectFloorBtn) {
-      switchActiveFloor(Number(selectFloorBtn.getAttribute('data-3d-select-floor')));
-      return;
-    }
-
     const delFloorBtn = e.target.closest('[data-3d-del-floor]');
     if (delFloorBtn) {
       removeCurrentOrTargetFloor(Number(delFloorBtn.getAttribute('data-3d-del-floor')));
@@ -2507,21 +2614,6 @@ function bindHudEvents(shell) {
 
     if (e.target.closest('#mg3dQuickAddFloorBtn')) {
       addNewFloor(false);
-      return;
-    }
-
-    if (e.target.closest('#mg3dAllFloorsToggleBtn')) {
-      toggleViewAllFloors();
-      return;
-    }
-
-    const camBtn = e.target.closest('[data-3d-cam]');
-    if (camBtn) {
-      const preset = camBtn.getAttribute('data-3d-cam');
-      shell.querySelectorAll('[data-3d-cam]').forEach((b) => {
-        b.classList.toggle('is-active', b === camBtn);
-      });
-      setCameraPreset(preset, false);
       return;
     }
 
@@ -2569,15 +2661,25 @@ function bindHudEvents(shell) {
   });
 
   document.getElementById('mg3dDockToggle')?.addEventListener('click', () => {
+    if (builder.isLocked) return;
     builder.dockCollapsed = !builder.dockCollapsed;
     syncDockUI();
   });
 
-  document.getElementById('mg3dUndoBtn')?.addEventListener('click', () => undoLayout());
-  document.getElementById('mg3dRedoBtn')?.addEventListener('click', () => redoLayout());
+  document.getElementById('mg3dUndoBtn')?.addEventListener('click', () => {
+    if (!builder.isLocked) undoLayout();
+  });
+  document.getElementById('mg3dRedoBtn')?.addEventListener('click', () => {
+    if (!builder.isLocked) redoLayout();
+  });
   document.getElementById('mg3dSaveBtn')?.addEventListener('click', () => saveLayoutToServer());
-  document.getElementById('mg3dWireframeToggleBtn')?.addEventListener('click', () => toggleRenderMode());
-  document.getElementById('mg3dScratchResetBtn')?.addEventListener('click', () => applyStarterPreset('empty'));
+  document.getElementById('mg3dEditBtn')?.addEventListener('click', () => enterEditMode());
+  document.getElementById('mg3dWireframeToggleBtn')?.addEventListener('click', () => {
+    if (!builder.isLocked) toggleRenderMode();
+  });
+  document.getElementById('mg3dScratchResetBtn')?.addEventListener('click', () => {
+    if (!builder.isLocked) applyStarterPreset('empty');
+  });
 
   // Empty scratch guide quick buttons
   document.getElementById('mg3dGuideDrawWallBtn')?.addEventListener('click', () => enterWallDrawMode());
@@ -2667,6 +2769,7 @@ function bindHudEvents(shell) {
     document.addEventListener('keydown', (e) => {
       const pane = document.getElementById('mgMyGamenetView');
       if (!pane || pane.hasAttribute('hidden')) return;
+      if (builder.isLocked) return;
       const tag = (e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
 
@@ -2913,13 +3016,16 @@ export async function mountMyGamenet3D() {
       // Safe read/test helper for verification
       window.__mg3dBuilder = {
         getState: () => ({
+          isLocked: builder.isLocked,
           floorCount: builder.layout.floors.length,
           activeFloorIndex: builder.layout.activeFloorIndex,
           viewAllFloors: builder.viewAllFloors,
           wallCount: activeFloor().walls.length,
           itemCount: activeFloor().items.length,
+          selectedId: builder.selectedId,
           wallDrawMode: builder.wallDrawMode,
           wallStyle: builder.wallStyle,
+          items: activeFloor().items.map((i) => ({ id: i.id, x: i.x, z: i.z, rotation: i.rotation })),
         }),
         addWallDirect: (x1, z1, x2, z2, style = 'full') => {
           const fl = activeFloor();
