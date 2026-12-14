@@ -9,6 +9,7 @@ import {
   SUBSCRIPTION_PLANS,
   SUBSCRIPTION_STATUSES,
   SUPPORT_STATUSES,
+  SUPPORT_CATEGORIES,
   hasRolePermission,
   sanitizePhoneForDialer,
   normalizeUsername,
@@ -18,6 +19,10 @@ import {
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
+  validateTenantTicketInput,
+  validateTenantReplyInput,
+  doesTicketNeedSupportAttention,
+  sanitizeTicketForCustomer,
   categorizeFollowUp,
   filterAndSortRequests,
   buildCustomerTimeline,
@@ -278,5 +283,77 @@ test('isSafeLogoDataUrl and validatePurchaseRequestInput allow safe raster logos
   assert.equal(badLogo.ok, false);
   assert.ok(badLogo.errors.logoDataUrl);
 });
+
+test('validateTenantTicketInput and validateTenantReplyInput enforce clean support submissions', () => {
+  assert.ok(SUPPORT_CATEGORIES.length >= 4);
+
+  const invalid = validateTenantTicketInput({ subject: 'کم', description: 'بد' });
+  assert.equal(invalid.ok, false);
+  assert.ok(invalid.errors.subject);
+  assert.ok(invalid.errors.description);
+
+  const valid = validateTenantTicketInput({
+    subject: 'عدم اتصال چاپگر فیش بوفه',
+    description: 'پس از ثبت سفارش بوفه، رسید روی چاپگر حرارتی چاپ نمی‌شود.',
+    priority: 'high',
+    category: 'پشتیبانی فنی',
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.normalized.priority, 'high');
+  assert.equal(valid.normalized.category, 'پشتیبانی فنی');
+
+  const badPriorityFallback = validateTenantTicketInput({
+    subject: 'درخواست ارتقا به پلن ویژه',
+    description: 'می‌خواهیم بخش طراح سه‌بعدی را فعال کنیم.',
+    priority: 'super_secret',
+  });
+  assert.equal(badPriorityFallback.ok, true);
+  assert.equal(badPriorityFallback.normalized.priority, 'medium');
+
+  assert.equal(validateTenantReplyInput({ body: ' ' }).ok, false);
+  assert.equal(validateTenantReplyInput({ body: 'تشکر، مشکل حل شد' }).ok, true);
+});
+
+test('sanitizeTicketForCustomer strictly strips internal_note messages and internal staff IDs', () => {
+  const internalTicket = {
+    id: 'TKT-901',
+    customerId: 'cust-1',
+    centerName: 'گیم‌نت پارس',
+    subject: 'درخواست ارتقای پلن',
+    category: 'درخواست ارتقای پلن',
+    status: 'awaiting_customer',
+    priority: 'high',
+    assignedTo: 'staff-5',
+    createdAt: '2026-12-01T08:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    messages: [
+      { id: 'm1', authorName: 'گیم‌نت پارس', kind: 'customer', body: 'لطفاً پلن ما را به ویژه ارتقا دهید.', createdAt: '2026-12-01T08:00:00Z' },
+      { id: 'm2', authorName: 'پویا حیدری', kind: 'internal_note', body: 'یادداشت محرمانه تیم: ابتدا تسویه فاکتور بررسی شود.', createdAt: '2026-12-01T09:00:00Z' },
+      { id: 'm3', authorName: 'پویا حیدری', kind: 'reply', body: 'پیش‌فاکتور ارتقا برای شما آماده شد.', createdAt: '2026-12-01T10:00:00Z' },
+    ],
+  };
+
+  const safe = sanitizeTicketForCustomer(internalTicket);
+  assert.equal(safe.id, 'TKT-901');
+  assert.equal('assignedTo' in safe, false);
+  assert.equal(safe.messages.length, 2);
+  assert.equal(safe.messages.some((m) => m.body.includes('محرمانه')), false);
+  assert.equal(safe.messages[1].authorName, 'تیم پشتیبانی مترو گیم');
+  assert.equal(safe.hasUnreadSupportReply, true);
+  assert.equal(safe.canReply, true);
+
+  assert.equal(doesTicketNeedSupportAttention(internalTicket), false);
+  const customerRepliedTicket = {
+    ...internalTicket,
+    status: 'in_progress',
+    messages: [
+      ...internalTicket.messages,
+      { id: 'm4', authorName: 'گیم‌نت پارس', kind: 'customer', body: 'پرداخت انجام شد.', createdAt: '2026-12-01T11:00:00Z' },
+    ],
+  };
+  assert.equal(doesTicketNeedSupportAttention(customerRepliedTicket), true);
+  assert.equal(doesTicketNeedSupportAttention({ ...customerRepliedTicket, status: 'closed' }), false);
+});
+
 
 

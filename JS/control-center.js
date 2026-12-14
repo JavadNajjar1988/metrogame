@@ -1,5 +1,5 @@
 /**
- * Game District Control Center — Interactive Frontend Controller
+ * Metro Game Control Center — Interactive Frontend Controller
  * Strict zero-XSS escaping, in-memory Bearer token auth, and full CRM / Pipeline / Support workflows.
  */
 
@@ -30,13 +30,14 @@ import {
   isValidUsername,
   isSafeLogoDataUrl,
   sanitizePhoneForDialer,
+  doesTicketNeedSupportAttention,
   categorizeFollowUp,
   filterAndSortRequests,
   buildCustomerTimeline,
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=20261211-2';
+} from './control-center-logic.mjs?v=20261213-1';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -52,6 +53,8 @@ let authMode = 'login';
 let lastRenderedViewKey = '';
 let modalCloseTimer = null;
 let spotlightCloseTimer = null;
+let liveSyncTimer = null;
+let isSyncingState = false;
 
 const ui = {
   section: 'overview',
@@ -109,6 +112,8 @@ const dom = {
   pageTitle: document.getElementById('ccPageTitle'),
   pageSubtitle: document.getElementById('ccPageSubtitle'),
   quickNewRequestBtn: document.getElementById('ccQuickNewRequestBtn'),
+  refreshBtn: document.getElementById('ccRefreshBtn'),
+  alertsBellBtn: document.getElementById('ccAlertsBellBtn'),
   alertsCount: document.getElementById('ccAlertsCount'),
   bellDot: document.getElementById('ccBellDot'),
   openSpotlightBtn: document.getElementById('ccOpenSpotlightBtn'),
@@ -140,7 +145,7 @@ function esc(value) {
 
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'GD';
+  if (parts.length === 0) return 'MG';
   if (parts.length === 1) return parts[0].slice(0, 2);
   return parts[0][0] + parts[1][0];
 }
@@ -261,7 +266,7 @@ async function initAuthGate() {
       dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
-      dom.authSubmitBtn.textContent = 'ورود به پنل فروش';
+      dom.authSubmitBtn.textContent = 'ورود به مرکز کنترل';
     } else {
       dom.authNotice.textContent =
         'ورود فقط برای کاربرانی مجاز است که مدیر در بخش تنظیمات برای آن‌ها نام کاربری تعریف کرده است.';
@@ -270,7 +275,7 @@ async function initAuthGate() {
       dom.authPasscodeLabel.textContent = 'رمز عبور';
       dom.authConfirmWrap.hidden = true;
       dom.authPasscodeConfirm.required = false;
-      dom.authSubmitBtn.textContent = 'ورود به پنل فروش';
+      dom.authSubmitBtn.textContent = 'ورود به مرکز کنترل';
     }
   } catch (err) {
     dom.authNotice.textContent = err.message;
@@ -314,6 +319,7 @@ dom.authForm?.addEventListener('submit', async (e) => {
     ui.data = res.state;
     dom.authGate.hidden = true;
     dom.appShell.hidden = false;
+    startLiveSync();
     renderAll();
     showToast('ورود به مرکز کنترل با موفقیت انجام شد.');
   } catch (err) {
@@ -395,15 +401,33 @@ function renderChrome() {
 
   dom.demoStrip.hidden = !ui.data.meta?.seededWithDemoData;
 
-  const urgentTotal = kpis.overdueFollowUps + kpis.unassignedRequests + kpis.escalatedTickets;
+  const urgentTotal =
+    kpis.overdueFollowUps +
+    kpis.unassignedRequests +
+    kpis.escalatedTickets +
+    kpis.newTickets;
   if (dom.alertsCount) dom.alertsCount.textContent = String(urgentTotal);
   if (dom.bellDot) dom.bellDot.hidden = urgentTotal === 0;
+  if (dom.alertsBellBtn) {
+    if (currentUser.role === 'support_rep') {
+      dom.alertsBellBtn.dataset.goSection = 'support';
+      delete dom.alertsBellBtn.dataset.goBucket;
+      dom.alertsBellBtn.title = 'تیکت‌های جدید و نیازمند بررسی پشتیبانی';
+    } else {
+      dom.alertsBellBtn.dataset.goSection = 'followups';
+      dom.alertsBellBtn.dataset.goBucket = 'overdue';
+      dom.alertsBellBtn.title = 'پیگیری‌ها و اعلان‌های فوری';
+    }
+  }
 
   const navBadges = {
     requests: { count: kpis.newRequests + kpis.unassignedRequests, alert: kpis.unassignedRequests > 0 },
     followups: { count: kpis.overdueFollowUps + kpis.todayFollowUps, alert: kpis.overdueFollowUps > 0 },
     subscriptions: { count: kpis.expiringSubscriptions + kpis.awaitingPaymentSubscriptions, alert: false },
-    support: { count: kpis.openTickets, alert: kpis.escalatedTickets > 0 },
+    support: {
+      count: kpis.openTickets,
+      alert: kpis.escalatedTickets > 0 || kpis.needsSupportReplyCount > 0,
+    },
   };
 
   // Persistent Horizontal Zelvo Top Pill Navigation (preserves DOM so elastic pill glides smoothly)
@@ -2079,8 +2103,17 @@ function renderSubscriptionsSection() {
    ========================================================================== */
 function renderSupportSection() {
   const q = ui.ticketSearch.trim().toLowerCase();
-  const filtered = ui.data.tickets.filter((t) => {
-    if (ui.ticketStatusFilter !== 'all' && t.status !== ui.ticketStatusFilter) return false;
+  const sortedTickets = [...ui.data.tickets].sort(
+    (a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0)
+  );
+  const needsReplyTotal = sortedTickets.filter((t) => doesTicketNeedSupportAttention(t)).length;
+
+  const filtered = sortedTickets.filter((t) => {
+    if (ui.ticketStatusFilter === 'needs_reply') {
+      if (!doesTicketNeedSupportAttention(t)) return false;
+    } else if (ui.ticketStatusFilter !== 'all' && t.status !== ui.ticketStatusFilter) {
+      return false;
+    }
     if (q) {
       const hay = [t.id, t.subject, t.centerName, t.category].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
@@ -2094,6 +2127,10 @@ function renderSupportSection() {
   const activeTicket = ui.data.tickets.find((t) => t.id === ui.selectedTicketId) || null;
   const linkedCustomer = activeTicket ? ui.data.customers.find((c) => c.id === activeTicket.customerId) : null;
   const linkedSub = activeTicket ? ui.data.subscriptions.find((s) => s.customerId === activeTicket.customerId) : null;
+  const linkedTenant = activeTicket
+    ? (ui.data.tenants || []).find((tn) => tn.customerId === activeTicket.customerId)
+    : null;
+  const dialablePhone = linkedCustomer ? sanitizePhoneForDialer(linkedCustomer.phone) : '';
 
   return `
     <div class="cc-panel">
@@ -2109,6 +2146,7 @@ function renderSupportSection() {
           >
           <div class="cc-seg" role="tablist">
             <button type="button" class="cc-seg-btn ${ui.ticketStatusFilter === 'all' ? 'is-active' : ''}" data-ticket-filter="all">همه (${ui.data.tickets.length})</button>
+            <button type="button" class="cc-seg-btn ${ui.ticketStatusFilter === 'needs_reply' ? 'is-active' : ''}" data-ticket-filter="needs_reply">نیازمند پاسخ (${needsReplyTotal})</button>
             ${SUPPORT_STATUSES.map((st) => {
               const cnt = ui.data.tickets.filter((t) => t.status === st.id).length;
               return `<button type="button" class="cc-seg-btn ${ui.ticketStatusFilter === st.id ? 'is-active' : ''}" data-ticket-filter="${esc(st.id)}">${esc(st.label)} (${cnt})</button>`;
@@ -2137,17 +2175,23 @@ function renderSupportSection() {
                   .map((t) => {
                     const st = getSupportStatusMeta(t.status);
                     const pr = getSupportPriorityMeta(t.priority);
+                    const needsReply = doesTicketNeedSupportAttention(t);
                     return `
                       <button type="button" class="cc-ticket-item ${t.id === ui.selectedTicketId ? 'is-active' : ''}" data-select-ticket="${esc(t.id)}">
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                          <span class="cc-mono cc-cell-sub">${esc(t.id)}</span>
-                          <span class="cc-status is-${esc(pr.tone)}">${esc(pr.label)}</span>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                          <span class="cc-mono cc-cell-sub">${esc(t.id)}${t.source === 'tenant_panel' ? ' · پنل اختصاصی' : ''}</span>
+                          <div style="display:flex; align-items:center; gap:5px;">
+                            ${needsReply ? `<span class="cc-status is-warning">منتظر پاسخ</span>` : ''}
+                            <span class="cc-status is-${esc(pr.tone)}">${esc(pr.label)}</span>
+                          </div>
                         </div>
                         <strong style="font-size:13.4px;">${esc(t.subject)}</strong>
                         <div class="cc-meta-line">
                           <span>${esc(t.centerName)}</span>
                           <span aria-hidden="true">·</span>
                           <span class="cc-status is-${esc(st.tone)}">${esc(st.label)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span class="cc-cell-sub cc-tabular">${esc(formatPersianDateTime(t.updatedAt || t.createdAt))}</span>
                         </div>
                       </button>
                     `;
@@ -2166,18 +2210,34 @@ function renderSupportSection() {
               <div class="cc-panel-head">
                 <div>
                   <h3>${esc(activeTicket.subject)}</h3>
-                  <div class="cc-meta-line">
+                  <div class="cc-meta-line" style="flex-wrap:wrap;">
                     <span class="cc-mono">${esc(activeTicket.id)}</span>
                     <span aria-hidden="true">·</span>
                     <strong>${esc(activeTicket.centerName)}</strong>
+                    ${activeTicket.category ? `<span aria-hidden="true">·</span><span class="cc-status is-neutral">${esc(activeTicket.category)}</span>` : ''}
+                    ${activeTicket.source === 'tenant_panel' ? `<span class="cc-status is-info">ارسال مستقیم از پنل مشتری</span>` : ''}
                     ${
                       linkedSub
                         ? `<span aria-hidden="true">·</span><span>پلن ${esc(getPlanMeta(linkedSub.planId).label)} (${esc(getSubscriptionStatusMeta(linkedSub.status).label)})</span>`
                         : ''
                     }
+                    ${
+                      linkedCustomer
+                        ? `<span aria-hidden="true">·</span><span>${esc(linkedCustomer.name)}${
+                            dialablePhone
+                              ? ` (<a href="tel:${esc(dialablePhone)}" class="cc-text-link cc-ltr">${esc(linkedCustomer.phone)}</a>)`
+                              : ''
+                          }</span>`
+                        : ''
+                    }
                   </div>
                 </div>
                 <div class="cc-row-actions">
+                  ${
+                    linkedTenant
+                      ? `<a href="${esc(linkedTenant.panelUrl)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-xs">ورود به پنل</a>`
+                      : ''
+                  }
                   ${
                     linkedCustomer
                       ? `<button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(linkedCustomer.id)}">پرونده مشتری</button>`
@@ -2432,6 +2492,7 @@ function renderSettingsSection() {
         <div class="cc-panel-pad cc-kv-list">
           <div class="cc-kv-row"><span>نشانی پنل فروش و پشتیبانی</span><strong class="cc-mono cc-ltr">/control-center</strong></div>
           <div class="cc-kv-row"><span>اتصال فرم درخواست سایت</span><strong>فعال (ثبت خودکار در بخش درخواست‌ها)</strong></div>
+          <div class="cc-kv-row"><span>اتصال مستقیم پشتیبانی پنل مشتریان</span><strong>فعال (ارسال و پاسخ دوطرفه زنده)</strong></div>
           <div class="cc-kv-row"><span>وضعیت امنیت ورود</span><strong>${ui.data.meta?.authMode === 'env_configured' ? 'محافظت‌شده با رمز عبور سازمانی' : 'محافظت‌شده با رمز عبور اختصاصی'}</strong></div>
           <div class="cc-kv-row"><span>سیاست نشست کاربری</span><strong>نشست امن موقت (نیازمند ورود مجدد پس از بستن صفحه)</strong></div>
         </div>
@@ -2533,7 +2594,7 @@ function renderSettingsSection() {
                 </div>
                 <div class="cc-field">
                   <label for="ccTeamEmail">ایمیل سازمانی</label>
-                  <input id="ccTeamEmail" name="email" type="email" class="cc-input cc-ltr" placeholder="name@gamedistrict.ir">
+                  <input id="ccTeamEmail" name="email" type="email" class="cc-input cc-ltr" placeholder="name@metrogame.ir">
                 </div>
               </div>
               <div style="display:flex; justify-content:flex-end;">
@@ -3815,7 +3876,87 @@ async function switchActiveStaff(staffId) {
   }
 }
 
+function computeStateFingerprint(state) {
+  if (!state) return '';
+  const reqSig = (state.requests || []).map((r) => `${r.id}:${r.updatedAt || r.createdAt || ''}`).join(',');
+  const tktSig = (state.tickets || [])
+    .map((t) => `${t.id}:${t.status}:${t.updatedAt || t.createdAt || ''}:${(t.messages || []).length}`)
+    .join(',');
+  const subSig = (state.subscriptions || []).map((s) => `${s.id}:${s.status}:${s.updatedAt || ''}`).join(',');
+  return `${reqSig}|${tktSig}|${subSig}`;
+}
+
+function stopLiveSync() {
+  if (liveSyncTimer) {
+    clearInterval(liveSyncTimer);
+    liveSyncTimer = null;
+  }
+}
+
+async function syncControlCenterState({ manual = false } = {}) {
+  if (!authToken || isSyncingState) return;
+  if (!manual && (document.hidden || !dom.modalBackdrop.hidden || !dom.spotlightBackdrop.hidden)) return;
+  isSyncingState = true;
+  if (manual && dom.refreshBtn) dom.refreshBtn.disabled = true;
+  try {
+    const prevFp = computeStateFingerprint(ui.data);
+    const prevTicketCount = ui.data?.tickets?.length || 0;
+    const prevReqCount = ui.data?.requests?.length || 0;
+    const prevMsgTotal = (ui.data?.tickets || []).reduce((sum, t) => sum + (t.messages?.length || 0), 0);
+
+    const freshState = await api('/api/control-center/state');
+    const nextFp = computeStateFingerprint(freshState);
+
+    if (nextFp !== prevFp) {
+      // Preserve any unsaved draft message in the active ticket composer
+      const activeComposer = document.querySelector('#ccTicketMessageForm textarea[name="body"]');
+      const savedDraft = activeComposer ? activeComposer.value : '';
+      const wasFocused = activeComposer && document.activeElement === activeComposer;
+
+      ui.data = freshState;
+      renderAll();
+
+      if (savedDraft) {
+        const restored = document.querySelector('#ccTicketMessageForm textarea[name="body"]');
+        if (restored) {
+          restored.value = savedDraft;
+          if (wasFocused) restored.focus();
+        }
+      }
+
+      if (!manual) {
+        const nextTicketCount = freshState.tickets?.length || 0;
+        const nextReqCount = freshState.requests?.length || 0;
+        const nextMsgTotal = (freshState.tickets || []).reduce((sum, t) => sum + (t.messages?.length || 0), 0);
+        if (nextTicketCount > prevTicketCount) {
+          showToast('تیکت پشتیبانی جدیدی از پنل مشتری دریافت شد.');
+        } else if (nextMsgTotal > prevMsgTotal) {
+          showToast('پاسخ جدیدی روی تیکت‌های پشتیبانی ثبت شد.');
+        } else if (nextReqCount > prevReqCount) {
+          showToast('درخواست خرید جدیدی از سایت ثبت شد.');
+        }
+      }
+    }
+    if (manual) {
+      showToast('اطلاعات مرکز کنترل به‌روزرسانی شد.');
+    }
+  } catch (err) {
+    if (manual) showToast(err.message || 'خطا در به‌روزرسانی اطلاعات.', 'danger');
+  } finally {
+    isSyncingState = false;
+    if (dom.refreshBtn) dom.refreshBtn.disabled = false;
+  }
+}
+
+function startLiveSync() {
+  stopLiveSync();
+  liveSyncTimer = setInterval(() => {
+    syncControlCenterState({ manual: false });
+  }, 15000);
+}
+
 async function performLogout() {
+  stopLiveSync();
   setProfileMenuOpen(false);
   setSidebarOpen(false);
   try {
@@ -3965,6 +4106,7 @@ dom.profileMenuBtn?.addEventListener('click', (e) => {
   setProfileMenuOpen(dom.profilePopover.hidden);
 });
 dom.quickNewRequestBtn?.addEventListener('click', () => openNewRequestModal());
+dom.refreshBtn?.addEventListener('click', () => syncControlCenterState({ manual: true }));
 dom.openSpotlightBtn?.addEventListener('click', openSpotlight);
 dom.spotlightCloseBtn?.addEventListener('click', closeSpotlight);
 dom.spotlightBackdrop?.addEventListener('click', (e) => {

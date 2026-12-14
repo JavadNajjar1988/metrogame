@@ -1,5 +1,5 @@
 /**
- * Game District Control Center — Pure Domain Logic Module
+ * Metro Game Control Center — Pure Domain Logic Module
  * Strictly decoupled from DOM and Node I/O so every rule is unit-tested via node:test.
  */
 
@@ -158,7 +158,7 @@ export const SUBSCRIPTION_PLANS = Object.freeze({
     enLabel: 'Ultimate',
     pricePlaceholder: 'بر اساس تعرفه مصوب',
     capabilities: Object.freeze([
-      'دسترسی کامل به تمام امکانات نرم‌افزار گیم دیستریکت',
+      'دسترسی کامل به تمام امکانات نرم‌افزار مترو گیم',
       'شبکه رقابت و تورنومنت بین گیم‌نت‌ها و چالش مستقیم',
       'چیدمان سه‌بعدی و پیست زنده پیشرفته سالن',
       'پشتیبانی اولویت‌دار و همراهی استقرار',
@@ -196,6 +196,14 @@ export const SUPPORT_PRIORITIES = Object.freeze([
   { id: 'medium', label: 'متوسط', tone: 'info' },
   { id: 'high', label: 'بالا', tone: 'warning' },
   { id: 'urgent', label: 'فوری', tone: 'danger' },
+]);
+
+export const SUPPORT_CATEGORIES = Object.freeze([
+  'پشتیبانی فنی',
+  'درخواست ارتقای پلن',
+  'مالی و تمدید اشتراک',
+  'راهنما و آموزش',
+  'گزارش خطا',
 ]);
 
 export const REQUEST_SOURCES = Object.freeze([
@@ -722,7 +730,9 @@ export function computeDashboardKpis(dataset = {}, nowIso = new Date().toISOStri
   const awaitingPaymentSubscriptions = subscriptions.filter((s) => s.status === 'awaiting_payment').length;
 
   const openTickets = tickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length;
+  const newTickets = tickets.filter((t) => t.status === 'new').length;
   const escalatedTickets = tickets.filter((t) => t.status === 'escalated').length;
+  const needsSupportReplyCount = tickets.filter((t) => doesTicketNeedSupportAttention(t)).length;
 
   const monthlyWonCount = requests.filter(
     (r) => r.salesStatus === 'won' && Date.parse(r.closedAt || r.updatedAt || r.createdAt || 0) >= monthStart
@@ -752,10 +762,111 @@ export function computeDashboardKpis(dataset = {}, nowIso = new Date().toISOStri
     expiringSubscriptions,
     awaitingPaymentSubscriptions,
     openTickets,
+    newTickets,
     escalatedTickets,
+    needsSupportReplyCount,
     monthlyWonCount,
     pipelineCounts,
     planDistribution,
+  };
+}
+
+/**
+ * Validates a new support ticket submitted from a dedicated game-net tenant panel.
+ */
+export function validateTenantTicketInput(input = {}) {
+  const errors = {};
+  const subject = String(input.subject ?? '').trim().slice(0, 180);
+  const description = String(input.description ?? '').trim().slice(0, 1500);
+  const rawCategory = String(input.category ?? '').trim().slice(0, 80);
+  const category = rawCategory || SUPPORT_CATEGORIES[0];
+  const priority = SUPPORT_PRIORITY_MAP[input.priority] ? input.priority : 'medium';
+
+  if (subject.length < 4) {
+    errors.subject = 'موضوع تیکت باید حداقل ۴ کاراکتر باشد.';
+  }
+  if (description.length < 4) {
+    errors.description = 'شرح مشکل یا درخواست را حداقل در ۴ کاراکتر توضیح دهید.';
+  }
+
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      subject,
+      description,
+      category,
+      priority,
+    },
+  };
+}
+
+/**
+ * Validates a customer follow-up message on an existing support ticket.
+ */
+export function validateTenantReplyInput(input = {}) {
+  const errors = {};
+  const body = String(input.body ?? '').trim().slice(0, 1500);
+  if (body.length < 2) {
+    errors.body = 'متن پیام باید حداقل ۲ کاراکتر باشد.';
+  }
+  return {
+    ok: Object.keys(errors).length === 0,
+    errors,
+    normalized: { body },
+  };
+}
+
+/**
+ * Determines whether an open ticket currently needs support team attention
+ * (new ticket, escalated, or the latest customer-visible message was sent by the customer).
+ */
+export function doesTicketNeedSupportAttention(ticket) {
+  if (!ticket) return false;
+  if (ticket.status === 'resolved' || ticket.status === 'closed') return false;
+  if (ticket.status === 'new' || ticket.status === 'escalated') return true;
+  const visibleMsgs = (ticket.messages || []).filter((m) => m && m.kind !== 'internal_note');
+  if (visibleMsgs.length === 0) return true;
+  return visibleMsgs[visibleMsgs.length - 1].kind === 'customer';
+}
+
+/**
+ * Strips all internal staff notes and internal assignment metadata before returning a ticket
+ * to a dedicated game-net customer panel.
+ */
+export function sanitizeTicketForCustomer(ticket) {
+  if (!ticket) return null;
+  const publicMessages = (ticket.messages || [])
+    .filter((m) => m && m.kind !== 'internal_note')
+    .map((m) => ({
+      id: m.id,
+      authorName: m.kind === 'reply' ? 'تیم پشتیبانی مترو گیم' : m.authorName || 'شما',
+      kind: m.kind === 'reply' ? 'reply' : 'customer',
+      body: String(m.body ?? ''),
+      createdAt: m.createdAt || ticket.createdAt,
+    }));
+
+  const lastPublic = publicMessages[publicMessages.length - 1] || null;
+  const statusMeta = getSupportStatusMeta(ticket.status);
+  const priorityMeta = getSupportPriorityMeta(ticket.priority);
+
+  return {
+    id: ticket.id,
+    subject: ticket.subject,
+    category: ticket.category || SUPPORT_CATEGORIES[0],
+    status: ticket.status,
+    statusLabel: statusMeta.label,
+    statusTone: statusMeta.tone,
+    priority: ticket.priority,
+    priorityLabel: priorityMeta.label,
+    priorityTone: priorityMeta.tone,
+    createdAt: ticket.createdAt,
+    updatedAt: ticket.updatedAt || ticket.createdAt,
+    hasUnreadSupportReply: Boolean(
+      ticket.status === 'awaiting_customer' && lastPublic && lastPublic.kind === 'reply'
+    ),
+    canReply: ticket.status !== 'closed',
+    messages: publicMessages,
   };
 }
 

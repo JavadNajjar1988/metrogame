@@ -14,7 +14,7 @@
       "name": "آرش کریمی",
       "role": "admin",
       "title": "مدیر پلتفرم",
-      "email": "arash@gamedistrict.ir",
+      "email": "arash@metrogame.ir",
       "active": true
     },
     {
@@ -22,7 +22,7 @@
       "name": "سارا رادمنش",
       "role": "manager",
       "title": "مدیر فروش و پشتیبانی",
-      "email": "sara@gamedistrict.ir",
+      "email": "sara@metrogame.ir",
       "active": true
     },
     {
@@ -30,7 +30,7 @@
       "name": "امیرحسین مرادی",
       "role": "sales_rep",
       "title": "کارشناس ارشد فروش",
-      "email": "amir@gamedistrict.ir",
+      "email": "amir@metrogame.ir",
       "active": true
     },
     {
@@ -38,7 +38,7 @@
       "name": "نیلوفر شریفی",
       "role": "sales_rep",
       "title": "کارشناس مشاوره و فروش",
-      "email": "niloufar@gamedistrict.ir",
+      "email": "niloufar@metrogame.ir",
       "active": true
     },
     {
@@ -46,7 +46,7 @@
       "name": "پویا حیدری",
       "role": "support_rep",
       "title": "کارشناس پشتیبانی فنی",
-      "email": "pouya@gamedistrict.ir",
+      "email": "pouya@metrogame.ir",
       "active": true
     }
   ],
@@ -302,7 +302,7 @@
       "requestId": "REQ-1040",
       "calledAt": "2026-12-01T11:29:08.906Z",
       "outcome": "no_answer",
-      "summary": "تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی گیم دیستریکت ارسال شد.",
+      "summary": "تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی مترو گیم ارسال شد.",
       "requirements": "مدیریت ۱۲ کنسول و گزارش درآمد شیفتی",
       "nextAction": "تماس مجدد روز بعد ساعت ۱۱",
       "nextFollowUpAt": "2026-12-02T04:29:08.906Z",

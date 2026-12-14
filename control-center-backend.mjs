@@ -1,5 +1,5 @@
 /**
- * Game District Control Center — Server-Side Backend & Secure API Router
+ * Metro Game Control Center — Server-Side Backend & Secure API Router
  * Handles persistence (control-center-data.json), first-run passcode claim / env passcode auth,
  * Bearer session management, RBAC enforcement, and all CRM / Sales / Subscription / Support mutations.
  */
@@ -29,6 +29,9 @@ import {
   validatePurchaseRequestInput,
   validateCallLogInput,
   validatePipelineStageTransition,
+  validateTenantTicketInput,
+  validateTenantReplyInput,
+  sanitizeTicketForCustomer,
 } from './JS/control-center-logic.mjs';
 import {
   normalizeTenantPlanId,
@@ -58,6 +61,7 @@ const tenantSessions = new Map();
 const publicRateHits = new Map();
 const authRateHits = new Map();
 const tenantAuthRateHits = new Map();
+const tenantTicketRateHits = new Map();
 let writeQueue = Promise.resolve();
 
 function uid(prefix) {
@@ -72,11 +76,11 @@ function buildDemoSeedData() {
   const now = Date.now();
 
   const team = [
-    { id: 'staff-1', name: 'آرش کریمی', username: 'admin', role: 'admin', title: 'مدیر پلتفرم', email: 'arash@gamedistrict.ir', active: true },
-    { id: 'staff-2', name: 'سارا رادمنش', username: '', role: 'manager', title: 'مدیر فروش و پشتیبانی', email: 'sara@gamedistrict.ir', active: true },
-    { id: 'staff-3', name: 'امیرحسین مرادی', username: '', role: 'sales_rep', title: 'کارشناس ارشد فروش', email: 'amir@gamedistrict.ir', active: true },
-    { id: 'staff-4', name: 'نیلوفر شریفی', username: '', role: 'sales_rep', title: 'کارشناس مشاوره و فروش', email: 'niloufar@gamedistrict.ir', active: true },
-    { id: 'staff-5', name: 'پویا حیدری', username: '', role: 'support_rep', title: 'کارشناس پشتیبانی فنی', email: 'pouya@gamedistrict.ir', active: true },
+    { id: 'staff-1', name: 'آرش کریمی', username: 'admin', role: 'admin', title: 'مدیر پلتفرم', email: 'arash@metrogame.ir', active: true },
+    { id: 'staff-2', name: 'سارا رادمنش', username: '', role: 'manager', title: 'مدیر فروش و پشتیبانی', email: 'sara@metrogame.ir', active: true },
+    { id: 'staff-3', name: 'امیرحسین مرادی', username: '', role: 'sales_rep', title: 'کارشناس ارشد فروش', email: 'amir@metrogame.ir', active: true },
+    { id: 'staff-4', name: 'نیلوفر شریفی', username: '', role: 'sales_rep', title: 'کارشناس مشاوره و فروش', email: 'niloufar@metrogame.ir', active: true },
+    { id: 'staff-5', name: 'پویا حیدری', username: '', role: 'support_rep', title: 'کارشناس پشتیبانی فنی', email: 'pouya@metrogame.ir', active: true },
   ];
 
   const customers = [
@@ -315,7 +319,7 @@ function buildDemoSeedData() {
       requestId: 'REQ-1040',
       calledAt: shiftHours(now, -22),
       outcome: 'no_answer',
-      summary: 'تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی گیم دیستریکت ارسال شد.',
+      summary: 'تماس اول گرفته شد، خط پاسخ نداد. پیامک معرفی مترو گیم ارسال شد.',
       requirements: 'مدیریت ۱۲ کنسول و گزارش درآمد شیفتی',
       nextAction: 'تماس مجدد روز بعد ساعت ۱۱',
       nextFollowUpAt: shiftHours(now, -5),
@@ -1093,6 +1097,18 @@ function checkTenantAuthRateLimit(request) {
   return true;
 }
 
+function checkTenantTicketRateLimit(tenantId) {
+  const key = String(tenantId || 'unknown');
+  const now = Date.now();
+  const hits = (tenantTicketRateHits.get(key) || []).filter((ts) => now - ts < PUBLIC_RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= 12) {
+    return false;
+  }
+  hits.push(now);
+  tenantTicketRateHits.set(key, hits);
+  return true;
+}
+
 const CONTACT_CHANNEL_LABELS = Object.freeze({
   phone: 'تماس تلفنی',
   telegram: 'تلگرام',
@@ -1371,7 +1387,7 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response, 201, {
       ok: true,
       requestId: created.request.id,
-      message: 'درخواست شما در صف بررسی تیم فروش گیم دیستریکت ثبت شد.',
+      message: 'درخواست شما در صف بررسی تیم فروش مترو گیم ثبت شد.',
     });
   }
 
@@ -1983,7 +1999,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         body: text,
         createdAt: nowIso,
       });
-      if (kind === 'reply' && ticket.status === 'new') {
+      if (kind === 'reply' && (ticket.status === 'new' || ticket.status === 'in_progress')) {
         ticket.status = 'awaiting_customer';
       }
       ticket.updatedAt = nowIso;
@@ -2010,7 +2026,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         username: check.normalized.username,
         role: check.normalized.role,
         title: check.normalized.title,
-        email: check.normalized.email || 'team@gamedistrict.ir',
+        email: check.normalized.email || 'team@metrogame.ir',
         active: check.normalized.active,
       };
       if (check.normalized.password) {
@@ -2396,6 +2412,146 @@ export async function handleTenantApi(request, response, pathname) {
     if (cookieToken) tenantSessions.delete(cookieToken);
     response.setHeader('Set-Cookie', buildTenantSessionCookie('', request, true));
     return sendJson(response, 200, { ok: true });
+  }
+
+  // ---- TENANT TWO-WAY SUPPORT TICKETS API ----
+  if (pathname === '/api/tenant/tickets' && method === 'GET') {
+    const ctx = await getActiveTenantContext(request);
+    if (!ctx || ctx.suspended) {
+      return sendJson(response, 401, { error: 'برای مشاهده تیکت‌های پشتیبانی باید وارد پنل اختصاصی شوید.' });
+    }
+    const store = await readStore();
+    const myTickets = (store.tickets || [])
+      .filter((t) => t.customerId === ctx.customerId)
+      .sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0))
+      .map((t) => sanitizeTicketForCustomer(t));
+
+    const unreadRepliesCount = myTickets.filter((t) => t.hasUnreadSupportReply).length;
+    const openCount = myTickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length;
+
+    return sendJson(response, 200, {
+      tickets: myTickets,
+      unreadRepliesCount,
+      openCount,
+    });
+  }
+
+  if (pathname === '/api/tenant/tickets' && method === 'POST') {
+    if (!verifySameOriginRequest(request)) {
+      return sendJson(response, 403, { error: 'درخواست ثبت تیکت از مبدا غیرمجاز مسدود شد.' });
+    }
+    const ctx = await getActiveTenantContext(request);
+    if (!ctx || ctx.suspended) {
+      return sendJson(response, 401, { error: 'برای ثبت تیکت پشتیبانی باید وارد پنل اختصاصی شوید.' });
+    }
+    if (!checkTenantTicketRateLimit(ctx.tenantId)) {
+      return sendJson(response, 429, { error: 'تعداد ارسال تیکت در دقیقه بیش از حد مجاز است. دقایقی دیگر تلاش کنید.' });
+    }
+    const body = await readJsonBody(request);
+    const check = validateTenantTicketInput(body);
+    if (!check.ok) {
+      const firstError = Object.values(check.errors)[0] || 'اطلاعات تیکت پشتیبانی کامل نیست.';
+      return sendJson(response, 400, { error: firstError, errors: check.errors });
+    }
+
+    const createdTicket = await mutateStore((store) => {
+      store.tickets ||= [];
+      store.activities ||= [];
+      const nowIso = new Date().toISOString();
+      const defaultSupportRep =
+        (store.team || []).find((m) => m.active !== false && m.role === 'support_rep')?.id || '';
+      const existingNums = store.tickets
+        .map((t) => Number.parseInt(String(t.id || '').replace(/^TKT-/i, ''), 10))
+        .filter((n) => Number.isFinite(n));
+      const nextNum = Math.max(309, ...(existingNums.length ? existingNums : [308])) + 1;
+      const ticket = {
+        id: `TKT-${nextNum}`,
+        customerId: ctx.customerId,
+        centerName: ctx.centerName,
+        subject: check.normalized.subject,
+        category: check.normalized.category,
+        status: 'new',
+        priority: check.normalized.priority,
+        assignedTo: defaultSupportRep,
+        source: 'tenant_panel',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        messages: [
+          {
+            id: uid('tm'),
+            authorName: `${ctx.centerName} (مدیر گیم‌نت)`,
+            kind: 'customer',
+            body: check.normalized.description,
+            createdAt: nowIso,
+          },
+        ],
+        isDemo: false,
+      };
+      store.tickets.unshift(ticket);
+      store.activities.unshift({
+        id: uid('act'),
+        customerId: ctx.customerId,
+        kind: 'ticket',
+        title: `تیکت جدید از پنل اختصاصی: ${ticket.subject}`,
+        detail: `کد تیکت: ${ticket.id} · دسته‌بندی: ${ticket.category}`,
+        actorId: '',
+        actorName: ctx.centerName,
+        createdAt: nowIso,
+        tone: ticket.priority === 'urgent' || ticket.priority === 'high' ? 'warning' : 'accent',
+      });
+      return sanitizeTicketForCustomer(ticket);
+    });
+
+    return sendJson(response, 201, { ok: true, ticket: createdTicket });
+  }
+
+  const tenantTicketMsgMatch = pathname.match(/^\/api\/tenant\/tickets\/([\w-]+)\/messages$/);
+  if (tenantTicketMsgMatch && method === 'POST') {
+    if (!verifySameOriginRequest(request)) {
+      return sendJson(response, 403, { error: 'درخواست ارسال پیام از مبدا غیرمجاز مسدود شد.' });
+    }
+    const ctx = await getActiveTenantContext(request);
+    if (!ctx || ctx.suspended) {
+      return sendJson(response, 401, { error: 'برای ارسال پیام باید وارد پنل اختصاصی شوید.' });
+    }
+    if (!checkTenantTicketRateLimit(ctx.tenantId)) {
+      return sendJson(response, 429, { error: 'تعداد ارسال پیام در دقیقه بیش از حد مجاز است. کمی صبر کنید.' });
+    }
+    const ticketId = tenantTicketMsgMatch[1];
+    const body = await readJsonBody(request);
+    const check = validateTenantReplyInput(body);
+    if (!check.ok) {
+      const firstError = Object.values(check.errors)[0] || 'متن پیام را وارد کنید.';
+      return sendJson(response, 400, { error: firstError, errors: check.errors });
+    }
+
+    const updatedTicket = await mutateStore((store) => {
+      const ticket = (store.tickets || []).find(
+        (t) => t.id === ticketId && t.customerId === ctx.customerId
+      );
+      if (!ticket) {
+        throw Object.assign(new Error('تیکت پشتیبانی یافت نشد.'), { status: 404 });
+      }
+      if (ticket.status === 'closed') {
+        throw Object.assign(new Error('این تیکت بسته شده است. لطفاً تیکت جدیدی ثبت کنید.'), { status: 409 });
+      }
+      const nowIso = new Date().toISOString();
+      ticket.messages ||= [];
+      ticket.messages.push({
+        id: uid('tm'),
+        authorName: `${ctx.centerName} (مدیر گیم‌نت)`,
+        kind: 'customer',
+        body: check.normalized.body,
+        createdAt: nowIso,
+      });
+      if (ticket.status === 'awaiting_customer' || ticket.status === 'resolved') {
+        ticket.status = 'in_progress';
+      }
+      ticket.updatedAt = nowIso;
+      return sanitizeTicketForCustomer(ticket);
+    });
+
+    return sendJson(response, 201, { ok: true, ticket: updatedTicket });
   }
 
   return sendJson(response, 404, { error: 'مسیر API پنل اختصاصی یافت نشد.' });
