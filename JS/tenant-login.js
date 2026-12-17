@@ -99,7 +99,8 @@ async function initTenantLoginPage() {
       if (!res.ok) {
         throw new Error(payload.error || 'ورود ناموفق بود. اطلاعات را بررسی کنید.');
       }
-      window.location.href = '/#overview';
+      try { localStorage.setItem('metroAccountChange',String(Date.now())); } catch {}
+      window.location.href = payload.tenant?.role==='accountant'?'/income.html':'/#overview';
     } catch (err) {
       if (errorEl) errorEl.textContent = err.message || 'خطا در ورود به پنل اختصاصی.';
       if (submitBtn) {

@@ -1,3 +1,4 @@
+import {roles, otp, newSecret, recoveryHash, allowed} from './access.mjs';
 import { databaseEnabled, readControl, saveControl, transaction } from './database.mjs';
 import { pathToFileURL } from 'node:url';
 /**
@@ -783,15 +784,10 @@ function verifyStaffPassword(store, staffMember, passcode) {
     if (safeEqualStrings(hash, staffMember.passwordHash)) {
       return true;
     }
-    // Allow env-configured master passcode override for platform admin deployments
-    const envPass = String(process.env.CONTROL_CENTER_PASSCODE ?? '').trim();
-    if (staffMember.role === 'admin' && envPass) {
-      return safeEqualStrings(passcode, envPass);
-    }
     return false;
   }
-  // Otherwise, members with a manager-defined username authenticate with the panel passcode.
-  return verifyPasscode(store, passcode);
+  return staffMember.role === 'admin' && staffMember.id === (store.auth.primaryId || 'staff-1') &&
+    verifyPasscode(store, passcode);
 }
 
 function getAuthMode(store) {
@@ -801,6 +797,19 @@ function getAuthMode(store) {
   return 'needs_claim';
 }
 
+const pending = new Map();
+function challenge(member) {
+  if (member.otpSecret) return {requiresOtp:true};
+  let item = pending.get(member.id);
+  if (!item || item.until < Date.now()) {
+    item = {secret:newSecret(), until:Date.now()+600000};
+    pending.set(member.id,item);
+  }
+  return {requiresOtp:true, setupKey:item.secret};
+}
+function deny(message='دسترسی مجاز نیست.', status=403) {
+  throw Object.assign(new Error(message), {status});
+}
 function createSession(staffMember) {
   const token = randomBytes(32).toString('hex');
   const session = {
@@ -1020,15 +1029,17 @@ function sanitizeStoreForClient(store, session) {
       email: currentStaff.email,
       permissions: INTERNAL_ROLES[currentStaff.role]?.permissions || [],
     },
+    otherSessions: [...sessions.values()].filter(x=>x.staffId===session.staffId && x.token!==session.token && x.expiresAt>Date.now()).length,
+    loginHistory: (store.loginHistory || []).filter(x=>session.role==='admin'||x.id===session.staffId),
     team: store.team.map(sanitizeTeamMember),
     customers: store.customers,
-    requests: store.requests,
-    calls: store.calls,
-    followUps: store.followUps,
+    requests: session.role !== 'support_rep' ? store.requests : [],
+    calls: session.role !== 'finance' ? store.calls : [],
+    followUps: session.role !== 'finance' ? store.followUps : [],
     subscriptions: store.subscriptions,
-    tenants: (store.tenants || []).map(sanitizeTenantForClient),
-    tickets: store.tickets,
-    activities: store.activities,
+    tenants: hasRolePermission(session.role,'manage_subscriptions') ? (store.tenants || []).map(sanitizeTenantForClient) : [],
+    tickets: hasRolePermission(session.role,'manage_tickets') ? store.tickets : [],
+    activities: ['admin','manager'].includes(session.role) ? store.activities : [],
   };
 }
 
@@ -1070,7 +1081,7 @@ function sendJson(response, status, body) {
 }
 
 function checkPublicRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
+  const ip = String(process.env.TRUST_PROXY === '1' && request.headers['x-real-ip'] || request.socket?.remoteAddress || 'unknown');
   const now = Date.now();
   const hits = (publicRateHits.get(ip) || []).filter((ts) => now - ts < PUBLIC_RATE_LIMIT_WINDOW_MS);
   if (hits.length >= PUBLIC_RATE_LIMIT_MAX) {
@@ -1082,7 +1093,7 @@ function checkPublicRateLimit(request) {
 }
 
 function checkAuthRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
+  const ip = String(process.env.TRUST_PROXY === '1' && request.headers['x-real-ip'] || request.socket?.remoteAddress || 'unknown');
   const now = Date.now();
   const hits = (authRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
   if (hits.length >= AUTH_RATE_LIMIT_MAX) {
@@ -1094,7 +1105,7 @@ function checkAuthRateLimit(request) {
 }
 
 function checkTenantAuthRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
+  const ip = String(process.env.TRUST_PROXY === '1' && request.headers['x-real-ip'] || request.socket?.remoteAddress || 'unknown');
   const now = Date.now();
   const hits = (tenantAuthRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
   if (hits.length >= 20) {
@@ -1337,8 +1348,8 @@ export async function handleControlCenterApi(request, response, pathname) {
         throw Object.assign(new Error('حساب کاربری مدیر در سامانه یافت نشد.'), { status: 500 });
       }
       adminStaff.username = normalizedUsername;
-      const session = createSession(adminStaff);
-      return { token: session.token, state: sanitizeStoreForClient(store, session) };
+      store.auth.primaryId = adminStaff.id;
+      return challenge(adminStaff);
     });
     return sendJson(response, 201, result);
   }
@@ -1368,10 +1379,39 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 401, { error: 'نام کاربری یا رمز عبور نادرست است.' });
     }
 
+    const code = String(body.code || '').trim();
+    if (staff.role === 'admin' && !code) return sendJson(response,200,challenge(staff));
+    let recoveryCodes;
+    const updated = await mutateStore(current => {
+      const account = current.team.find(m => m.id === staff.id && m.active !== false);
+      if (!account || account.role !== staff.role || account.passwordHash !== staff.passwordHash ||
+          account.username !== staff.username) deny();
+      if (account.role === 'admin') {
+        const item = pending.get(account.id);
+        const secret = account.otpSecret || (item?.until > Date.now() && item.secret);
+        const now = Math.floor(Date.now()/30000);
+        const step = secret && [now,now-1,now+1].find(n => n > (account.lastStep || 0) && safeEqualStrings(otp(secret,n),code));
+        const backup = recoveryHash(code);
+        if (step) {
+          if (!account.otpSecret) {
+            recoveryCodes = Array.from({length:6},()=>randomBytes(10).toString('hex'));
+            account.recovery = recoveryCodes.map(recoveryHash);
+            account.otpSecret = secret;
+            pending.delete(account.id);
+          }
+          account.lastStep = step;
+        } else if (account.recovery?.includes(backup)) {
+          account.recovery = account.recovery.filter(x=>x !== backup);
+        } else deny('کد تأیید نامعتبر یا تکراری است.',401);
+      }
+      account.lastLoginAt = new Date().toISOString();
+      current.loginHistory = [{id:account.id,at:account.lastLoginAt},...(current.loginHistory || [])].slice(0,200);
+      return current;
+    });
     const session = createSession(staff);
     return sendJson(response, 200, {
       token: session.token,
-      state: sanitizeStoreForClient(store, session),
+      recoveryCodes, state: sanitizeStoreForClient(updated, session),
     });
   }
 
@@ -1411,25 +1451,11 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response, 200, { ok: true });
   }
 
-  // 6. Switch active internal staff profile (Platform Admin Only — server-enforced RBAC)
-  if (pathname === '/api/control-center/auth/switch-staff' && method === 'POST') {
-    if (!hasRolePermission(session.role, 'manage_settings')) {
-      return sendJson(response, 403, { error: 'تغییر پروفایل کارشناس فقط برای مدیر پلتفرم مجاز است.' });
-    }
-    const body = await readJsonBody(request);
-    const staffId = String(body.staffId ?? '').trim();
-    const store = await readStore();
-    const staff = store.team.find((m) => m.id === staffId && m.active !== false);
-    if (!staff) {
-      return sendJson(response, 404, { error: 'عضو تیم مورد نظر یافت نشد.' });
-    }
-    session.staffId = staff.id;
-    session.username = staff.username || '';
-    session.role = staff.role;
-    session.name = staff.name;
-    return sendJson(response, 200, { state: sanitizeStoreForClient(store, session) });
+  if (pathname === '/api/control-center/auth/switch-staff') return sendJson(response,403,{error:'ورود مستقل لازم است.'});
+  if (pathname === '/api/control-center/auth/revoke' && method === 'POST') {
+    revokeSessionsForStaff(session.staffId,session.token);
+    return sendJson(response,200,{ok:true});
   }
-
   // 7. Full Control Center State
   if (pathname === '/api/control-center/state' && method === 'GET') {
     const store = await readStore();
@@ -1458,6 +1484,8 @@ export async function handleControlCenterApi(request, response, pathname) {
   if (reqMatch && method === 'PATCH') {
     const requestId = reqMatch[1];
     const body = await readJsonBody(request);
+    if (!hasRolePermission(session.role,'manage_requests') &&
+        !(session.role==='finance' && typeof body.paymentVerified==='boolean' && Object.keys(body).length===1)) deny();
 
     const updatedState = await mutateStore(async (store) => {
       const reqItem = store.requests.find((r) => r.id === requestId);
@@ -1520,6 +1548,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       const requestedStatus = body.salesStatus;
       if (requestedStage !== undefined || requestedStatus !== undefined) {
         const targetStage = requestedStage || getSalesStatusMeta(requestedStatus).pipelineStage;
+        if (targetStage==='won' && !hasRolePermission(session.role,'manage_subscriptions')) deny();
         const targetStatus = requestedStatus || getPipelineStageMeta(targetStage).defaultStatus;
         if (!SALES_STATUSES.some((s) => s.id === targetStatus)) {
           throw Object.assign(new Error('وضعیت فروش معتبر نیست.'), { status: 400 });
@@ -2028,6 +2057,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         const firstError = Object.values(check.errors)[0] || 'اطلاعات عضو تیم معتبر نیست.';
         throw Object.assign(new Error(firstError), { status: 400, errors: check.errors });
       }
+      if (check.normalized.role==='admin' && !check.normalized.password) deny('برای مدیر رمز اختصاصی تعیین کنید.',400);
       const member = {
         id: uid('staff'),
         name: check.normalized.name,
@@ -2103,6 +2133,8 @@ export async function handleControlCenterApi(request, response, pathname) {
         Boolean(check.normalized.password) ||
         check.normalized.clearCustomPassword;
 
+      if (check.normalized.role==='admin' && !check.normalized.password && !member.passwordHash &&
+          member.id!==(store.auth.primaryId || 'staff-1')) deny('برای مدیر رمز اختصاصی تعیین کنید.',400);
       member.name = check.normalized.name;
       member.username = check.normalized.username;
       member.role = check.normalized.role;
@@ -2115,6 +2147,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         member.passwordSalt = salt;
         member.passwordHash = hash;
       } else if (check.normalized.clearCustomPassword) {
+        if (member.role==='admin') deny('برای مدیر رمز جدید تعیین کنید.',400);
         delete member.passwordSalt;
         delete member.passwordHash;
       }
@@ -2194,6 +2227,85 @@ export function verifySameOriginRequest(request) {
   }
 }
 
+function principal(t,id) {
+  return id === 'owner' ? t : t.members?.find(m=>m.id===id && m.active && roles.includes(m.role));
+}
+function record(t,username,action,target='') {
+  t.history = [{username,action,target,at:new Date().toISOString()},...(t.history || [])].slice(0,250);
+}
+export async function recordAction(ctx,file) {
+  await mutateStore(s=>record(s.tenants.find(t=>t.id===ctx.tenantId),ctx.username,file));
+}
+function liveAccount(t,session) {
+  const account = t && session && principal(t,session.memberId);
+  return account && account.passwordHash===session.version && (session.memberId==='owner' || account.role===session.role) ? account : null;
+}
+async function accountApi(request,response,method) {
+  const ctx=await getActiveTenantContext(request);
+  if (!ctx || ctx.suspended) deny('دوباره وارد شوید.',401);
+  const owner=ctx.role==='owner';
+  const scoped=x=>x.tenantId===ctx.tenantId && (owner || x.memberId===ctx.memberId) && x.expiresAt>Date.now();
+  if (method==='GET') {
+    const t=(await readStore()).tenants.find(t=>t.id===ctx.tenantId);
+    return sendJson(response,200,{
+      username:ctx.username,role:ctx.role,slug:t.slug,
+      members:owner ? (t.members || []).map(({id,username,role,active,lastLoginAt})=>({id,username,role,active,lastLoginAt})) : [],
+      sessions:[...tenantSessions.values()].filter(scoped).map(x=>({
+        id:x.id,username:x.username,current:x.token===ctx.token,createdAt:x.createdAt,expiresAt:x.expiresAt
+      })),
+      history:(t.history || []).filter(x=>owner || x.username===ctx.username)
+    });
+  }
+  if (method!=='POST' || !verifySameOriginRequest(request)) deny();
+  const body=await readJsonBody(request);
+  const password=String(body.password || '').trim();
+  const action=body.action;
+  if (!owner && !['password','revoke'].includes(action)) deny();
+  if (action==='password' && !checkTenantAuthRateLimit(request)) deny('کمی بعد تلاش کنید.',429);
+  await mutateStore(s=>{
+    const t=s.tenants.find(t=>t.id===ctx.tenantId);
+    const actor=liveAccount(t,tenantSessions.get(ctx.token));
+    if (!actor) deny();
+    if (action==='revoke') {
+      const session=[...tenantSessions.values()].find(x=>scoped(x) && x.id===body.id);
+      if (!session) deny();
+      tenantSessions.delete(session.token);
+      record(t,ctx.username,action,session.username);
+      return;
+    }
+    t.members ||= [];
+    let member;
+    if (action==='password') {
+      if (!safeEqualStrings(hashPasscode(String(body.current || '').trim(),actor.passwordSalt).hash,actor.passwordHash)) deny('رمز فعلی درست نیست.');
+      member=actor;
+    } else if (action==='create') {
+      const username=normalizeUsername(body.username);
+      if (!isValidUsername(username) || [t,...t.members].some(m=>normalizeUsername(m.username)===username)) deny('نام کاربری نامعتبر یا تکراری است.',400);
+      member={id:uid('member'),username,active:true};
+      t.members.push(member);
+    } else if (action==='edit') {
+      member=t.members.find(m=>m.id===body.id);
+      if (!member) deny('کاربر پیدا نشد.',404);
+      if (typeof body.active==='boolean') member.active=body.active;
+    } else deny();
+    if (action!=='password' && (action==='create'||body.role!==undefined)) {
+      if (!roles.includes(body.role)) deny('نقش معتبر نیست.',400);
+      member.role=body.role;
+    }
+    if (password || action!=='edit') {
+      if (password.length<10 || password.length>128) deny('رمز باید بین ۱۰ تا ۱۲۸ نویسه باشد.',400);
+      const {salt,hash}=hashPasscode(password);
+      member.passwordSalt=salt;
+      member.passwordHash=hash;
+    }
+    for (const [token,x] of tenantSessions) {
+      if (x.tenantId===t.id && x.memberId===(member===t?'owner':member.id)) tenantSessions.delete(token);
+    }
+    record(t,ctx.username,action,member.username);
+  });
+  return sendJson(response,200,{ok:true});
+}
+
 export async function getActiveTenantContext(request) {
   const cookies = parseCookies(request);
   const cookieToken = String(cookies[TENANT_SESSION_COOKIE] || '').trim();
@@ -2211,7 +2323,7 @@ export async function getActiveTenantContext(request) {
 
   const store = await readStore();
   const tenant = (store.tenants || []).find((t) => t.id === sess.tenantId);
-  if (!tenant) {
+  if (!liveAccount(tenant,sess)) {
     tenantSessions.delete(token);
     return null;
   }
@@ -2242,7 +2354,7 @@ export async function getActiveTenantContext(request) {
     tenantId: tenant.id,
     customerId: tenant.customerId,
     slug: tenant.slug,
-    username: tenant.username,
+    username: sess.username, memberId:sess.memberId, role:sess.role,
     centerName: cust?.centerName || tenant.centerName,
     city: cust?.city || tenant.city || '',
     logoDataUrl,
@@ -2292,6 +2404,11 @@ export async function handleTenantApi(request, response, pathname) {
     return sendJson(response, 200, { tenant: info });
   }
 
+  if (pathname === '/api/tenant/access') return accountApi(request,response,method);
+  if (pathname.startsWith('/api/tenant/tickets')) {
+    const ctx=await getActiveTenantContext(request);
+    if (ctx && !['owner','manager'].includes(ctx.role)) deny();
+  }
   if (pathname === '/api/tenant/me' && method === 'GET') {
     const ctx = await getActiveTenantContext(request);
     if (!ctx) {
@@ -2311,7 +2428,8 @@ export async function handleTenantApi(request, response, pathname) {
       tenant: {
         id: ctx.tenantId,
         slug: ctx.slug,
-        username: ctx.username,
+        username: ctx.username, role:ctx.role,
+        pages:['index','console','buffet','Debtors','acounts','invoice','income','tournaments','access'].filter(x=>allowed(ctx.role,x+'.html')),
         centerName: ctx.centerName,
         city: ctx.city,
         logoDataUrl: ctx.logoDataUrl,
@@ -2342,17 +2460,22 @@ export async function handleTenantApi(request, response, pathname) {
     }
 
     const store = await readStore();
-    const tenant = (store.tenants || []).find((t) => normalizeUsername(t.username) === username);
+    const venue = expectedSlug && store.tenants.find(t=>t.slug===expectedSlug);
+    const member = venue && venue.members?.find(m=>m.username===username);
+    const tenant = member ? venue : store.tenants.find(t=>normalizeUsername(t.username)===username);
+    const account = member || tenant;
+    const memberId = member ? member.id : 'owner';
+    const role = member ? member.role : 'owner';
 
     // Constant-time verification even when user does not exist
     const candidateHash = scryptSync(
       password,
-      tenant?.passwordSalt || DUMMY_SCRYPT_SALT,
+      account?.passwordSalt || DUMMY_SCRYPT_SALT,
       64
     ).toString('hex');
-    const targetHash = tenant?.passwordHash || DUMMY_SCRYPT_HASH;
+    const targetHash = account?.passwordHash || DUMMY_SCRYPT_HASH;
     const matched =
-      Boolean(tenant) &&
+      Boolean(tenant && principal(tenant,memberId)) &&
       candidateHash.length === targetHash.length &&
       timingSafeEqual(Buffer.from(candidateHash, 'hex'), Buffer.from(targetHash, 'hex'));
 
@@ -2375,12 +2498,14 @@ export async function handleTenantApi(request, response, pathname) {
     await initializeTenantWorkspaceFiles(tenant.slug);
     await mutateStore((s) => {
       const target = (s.tenants || []).find((t) => t.id === tenant.id);
-      if (target) target.lastLoginAt = new Date().toISOString();
+      if (!liveAccount(target,{memberId,role,version:account.passwordHash})) deny();
+      principal(target,memberId).lastLoginAt = new Date().toISOString();
+      record(target,username,'login');
     });
 
     const token = randomBytes(32).toString('hex');
     tenantSessions.set(token, {
-      token,
+      token, username, memberId, role, version:account.passwordHash, id:uid("session"), createdAt:Date.now(),
       tenantId: tenant.id,
       slug: tenant.slug,
       expiresAt: Date.now() + SESSION_TTL_MS,
@@ -2396,7 +2521,7 @@ export async function handleTenantApi(request, response, pathname) {
       tenant: {
         id: tenant.id,
         slug: tenant.slug,
-        username: tenant.username,
+        username,role,
         centerName: cust?.centerName || tenant.centerName,
         city: cust?.city || tenant.city || '',
         logoDataUrl:

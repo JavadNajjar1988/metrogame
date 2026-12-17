@@ -818,10 +818,17 @@ function applyTenantBranding(tenant) {
       } catch {
         // Ignore network errors on logout
       }
+      try { localStorage.setItem('metroAccountChange',String(Date.now())); } catch {}
       window.location.href = `/login.html?tenant=${encodeURIComponent(tenant.slug)}`;
     });
 
-    box.append(metaRow, supportBtn, logoutBtn);
+    const access=document.createElement('a');
+    access.className='mg-tenant-support-btn';
+    access.href='/access.html';
+    access.textContent=tenant.role==='owner'?'کارکنان و امنیت':'امنیت حساب';
+    box.append(metaRow, access);
+    if (['owner','manager'].includes(tenant.role)) box.append(supportBtn);
+    box.append(logoutBtn);
     footer.appendChild(box);
   }
 }
@@ -922,6 +929,15 @@ export async function initTenantWorkspaceRuntime() {
     applyTenantBranding(data.tenant);
     applyTenantPlanGating(data.tenant);
 
+    document.querySelectorAll('a[href]').forEach(a=>{
+      const page=new URL(a.href,location.href).pathname.slice(1);
+      if (page.endsWith('.html') && page!=='login.html' && !data.tenant.pages.includes(page.slice(0,-5))) a.style.display='none';
+    });
+    if (!['owner','manager'].includes(data.tenant.role)) {
+      document.querySelectorAll('[data-nav-view="my-gamenet"]').forEach(a=>a.style.display='none');
+      window.dispatchEvent(new CustomEvent('mg:tenant-ready', { detail:data.tenant }));
+      return data.tenant;
+    }
     // Fetch live support ticket count and poll gently while tab is visible
     fetchTenantTickets({ silent: true });
     if (supportState.pollTimer) clearInterval(supportState.pollTimer);

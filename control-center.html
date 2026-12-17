@@ -103,6 +103,10 @@
 
         <p class="cc-form-error" id="ccAuthError" role="alert"></p>
 
+        <div id="otpArea" hidden>
+          <p id="otpHint"></p><code dir="ltr" id="otpKey"></code>
+          <label>کد تأیید یا کد بازیابی<input id="otpCode" class="cc-input cc-ltr" autocomplete="one-time-code" maxlength="20"></label>
+        </div>
         <button type="submit" class="cc-btn cc-btn-primary cc-btn-full cc-btn-lg" id="ccAuthSubmitBtn">
           ورود به مرکز کنترل
         </button>
@@ -184,6 +188,7 @@
                 <span>مشاهده سایت اصلی</span>
                 <span aria-hidden="true">↗</span>
               </a>
+              <button type="button" class="cc-popover-action" id="securityBtn">سابقه ورود و نشست‌ها</button>
               <button type="button" class="cc-popover-action is-danger" id="ccLogoutBtn">
                 <span>خروج از حساب کاربری</span>
               </button>
@@ -309,6 +314,6 @@
   <!-- Toast Host -->
   <div class="cc-toast-host" id="ccToastHost" aria-live="polite"></div>
 
-  <script type="module" src="JS/control-center.js?v=20261213-1"></script>
+  <script type="module" src="JS/control-center.js?v=auth2"></script>
 </body>
 </html>

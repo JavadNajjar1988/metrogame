@@ -68,6 +68,10 @@ export const INTERNAL_ROLES = Object.freeze({
       'view_analytics',
     ]),
   },
+  finance: {
+    id:'finance',label:'کارشناس مالی',enLabel:'Finance',description:'مشاهده اشتراک‌ها و تأیید پرداخت',
+    permissions:Object.freeze(['view_all','verify_payment'])
+  },
   support_rep: {
     id: 'support_rep',
     label: 'کارشناس پشتیبانی',

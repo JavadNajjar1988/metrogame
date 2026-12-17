@@ -37,7 +37,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=20261213-1';
+} from './control-center-logic.mjs?v=auth2';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -314,7 +314,22 @@ dom.authForm?.addEventListener('submit', async (e) => {
   dom.authSubmitBtn.disabled = true;
   try {
     const endpoint = authMode === 'needs_claim' ? '/api/control-center/auth/claim' : '/api/control-center/auth/login';
-    const res = await api(endpoint, { method: 'POST', body: { username, passcode } });
+    const code=document.getElementById('otpCode');
+    const res = await api(endpoint, { method:'POST', body:{username,passcode,code:code.value.trim()} });
+    code.value='';
+    document.getElementById('otpArea').hidden=!res.requiresOtp;
+    document.getElementById('otpKey').textContent=res.setupKey || '';
+    if (res.requiresOtp) {
+      authMode='login';
+      document.getElementById('otpHint').textContent=res.setupKey ?
+        'در برنامه رمزساز یک حساب زمان‌دار بسازید، کلید زیر را وارد کنید و کد شش‌رقمی را بنویسید.' :
+        'کد شش‌رقمی برنامه رمزساز یا یک کد بازیابی را وارد کنید.';
+      code.focus();
+      return;
+    }
+    dom.authPasscode.value='';
+    dom.authPasscodeConfirm.value='';
+    if (res.recoveryCodes) alert(['کدهای بازیابی یک‌بارمصرف را در جای امن ذخیره کنید. این فهرست فقط یک بار نمایش داده می‌شود.',...res.recoveryCodes].join('\n'));
     authToken = res.token;
     ui.data = res.state;
     dom.authGate.hidden = true;
@@ -373,7 +388,7 @@ function renderChrome() {
     .filter(Boolean)
     .join(' · ');
 
-  const canSwitchStaff = can('manage_settings');
+  const canSwitchStaff = false;
   if (dom.teamSwitchSection) {
     dom.teamSwitchSection.hidden = !canSwitchStaff;
   }
@@ -2529,7 +2544,7 @@ function renderSettingsSection() {
                   } else if (hasUsername) {
                     accessBadge = m.hasCustomPassword
                       ? '<span class="cc-status is-success">مجاز · رمز اختصاصی</span>'
-                      : '<span class="cc-status is-info">مجاز · رمز پنل</span>';
+                      : '<span class="cc-status is-info">بدون رمز اختصاصی</span>';
                   }
                   return `
                   <tr>
@@ -2585,8 +2600,8 @@ function renderSettingsSection() {
                 </div>
                 <div class="cc-field">
                   <label for="ccTeamPassword">رمز عبور اختصاصی (اختیاری)</label>
-                  <input id="ccTeamPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر (خالی = رمز پنل)">
-                  <span class="cc-field-hint">اگر خالی بماند، کاربر با رمز عبور اصلی پنل وارد می‌شود.</span>
+                  <input id="ccTeamPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="حداقل ۸ کاراکتر (خالی یعنی بدون ورود مستقل)">
+                  <span class="cc-field-hint">کارمند برای ورود به رمز اختصاصی نیاز دارد.</span>
                 </div>
                 <div class="cc-field">
                   <label for="ccTeamTitle">عنوان شغلی</label>
@@ -2645,7 +2660,7 @@ function openEditTeamMemberModal(member) {
           </div>
           <div class="cc-field">
             <label for="etPassword">رمز عبور اختصاصی جدید (اختیاری)</label>
-            <input id="etPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="${member.hasCustomPassword ? 'برای تغییر رمز وارد کنید (حداقل ۸ کاراکتر)' : 'حداقل ۸ کاراکتر (خالی = رمز پنل)'}">
+            <input id="etPassword" name="password" type="password" class="cc-input cc-ltr" autocomplete="new-password" placeholder="${member.hasCustomPassword ? 'برای تغییر رمز وارد کنید (حداقل ۸ کاراکتر)' : 'حداقل ۸ کاراکتر (خالی یعنی بدون ورود مستقل)'}">
           </div>
           ${
             !isSelf
@@ -2664,7 +2679,7 @@ function openEditTeamMemberModal(member) {
               <div class="cc-field is-full">
                 <label class="cc-check-row">
                   <input type="checkbox" name="clearCustomPassword" value="1">
-                  <span>حذف رمز عبور اختصاصی و بازگشت به رمز عبور اصلی پنل</span>
+                  <span>حذف رمز اختصاصی و قطع ورود کارکنان</span>
                 </label>
               </div>`
               : ''
@@ -4140,3 +4155,15 @@ document.addEventListener('keydown', (e) => {
 
 // Boot
 initAuthGate();
+
+document.getElementById('securityBtn').onclick=async()=>{
+  const history=ui.data.loginHistory.slice(0,12).map(x=>
+    (ui.data.team.find(m=>m.id===x.id)?.name || '')+' '+new Date(x.at).toLocaleString('fa-IR'));
+  if(confirm([...history,'تعداد نشست‌های دیگر شما '+ui.data.otherSessions,'نشست‌های دیگر بسته شوند؟'].join('\n'))) {
+    try {
+      await api('/api/control-center/auth/revoke',{method:'POST',body:{}});
+      ui.data.otherSessions=0;
+      showToast('نشست‌های دیگر بسته شدند.');
+    } catch(e) { alert(e.message); }
+  }
+};

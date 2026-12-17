@@ -1,3 +1,5 @@
+import {recordAction} from './control-center-backend.mjs';
+import { allowed } from './access.mjs';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -159,6 +161,12 @@ const server = createServer(async (request, response) => {
       return json(response, 403, { error: 'اشتراک این مجموعه غیرفعال است.' });
     }
 
+    const readable = name => allowed(tenantCtx.role,name) &&
+      (!name.startsWith('tournament') || tenantCtx.entitlements.includes('tournaments')) &&
+      (name!=='acounts.html' || tenantCtx.entitlements.includes('loyalty'));
+    if (workspaceRequest && !readable(file)) {
+      return json(response, 403, {error:'این بخش برای نقش شما مجاز نیست.'});
+    }
     if (isAction(file)) {
       if (request.method === 'POST') {
         const isHtmlNav = (request.headers.accept || '').includes('text/html');
@@ -177,6 +185,7 @@ const server = createServer(async (request, response) => {
         try {
           const form = await readForm(request, file === 'save_layout.php' ? 768 * 1024 : undefined);
           const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form));
+          await recordAction(tenantCtx,file).catch(()=>console.error('Audit failed',file));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
             return response.writeHead(303, { Location: '/#tables' }).end();
@@ -258,6 +267,9 @@ const server = createServer(async (request, response) => {
           'tournament_direct_challenges.json': tournament_direct_challenges,
         };
       }));
+      for (const key of Object.keys(bundlePayload)) {
+        if (!readable(key)) delete bundlePayload[key];
+      }
       return await sendCompressedJson(request, response, 200, bundlePayload);
     }
 
@@ -304,7 +316,7 @@ const server = createServer(async (request, response) => {
       }
     }
 
-    const cacheControl = resolveAssetCacheControl(file, ext, search);
+    const cacheControl = workspacePage ? "private, no-store" : resolveAssetCacheControl(file, ext, search);
     if (etagMatches(request.headers['if-none-match'], entry.etag)) {
       response.writeHead(304, {
         ETag: entry.etag,

@@ -58,7 +58,9 @@ test('Control Center defines all 8 required navigation sections, 9 distinct sale
 });
 
 test('Role permissions enforce separation between admin, manager, sales_rep, and support_rep', () => {
-  assert.equal(Object.keys(INTERNAL_ROLES).length, 4);
+  assert.equal(Object.keys(INTERNAL_ROLES).length, 5);
+  assert.equal(hasRolePermission('finance','verify_payment'),true);
+  assert.equal(hasRolePermission('finance','manage_settings'),false);
   assert.equal(hasRolePermission('admin', 'manage_settings'), true);
   assert.equal(hasRolePermission('manager', 'assign_owner'), true);
   assert.equal(hasRolePermission('manager', 'verify_payment'), true);
