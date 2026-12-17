@@ -848,6 +848,7 @@ export function sanitizeTicketForCustomer(ticket) {
       authorName: m.kind === 'reply' ? 'تیم پشتیبانی مترو گیم' : m.authorName || 'شما',
       kind: m.kind === 'reply' ? 'reply' : 'customer',
       body: String(m.body ?? ''),
+      ...(m.attachment ? {attachment:m.attachment} : {}),
       createdAt: m.createdAt || ticket.createdAt,
     }));
 
@@ -868,7 +869,7 @@ export function sanitizeTicketForCustomer(ticket) {
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt || ticket.createdAt,
     hasUnreadSupportReply: Boolean(
-      ticket.status === 'awaiting_customer' && lastPublic && lastPublic.kind === 'reply'
+      lastPublic?.kind === 'reply' && (!ticket.readReply || ticket.readReply !== lastPublic.id)
     ),
     canReply: ticket.status !== 'closed',
     messages: publicMessages,

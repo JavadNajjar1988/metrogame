@@ -81,3 +81,10 @@ export async function sessionStore(id) {
   const row=result.rows[0];
   return {tenants:row?[row.tenant]:[],subscriptions:row?.subscription?[row.subscription]:[],customers:row?.customer?[row.customer]:[]};
 }
+
+export async function insertAttachment(venue, name, data) {
+  const client = context.getStore();
+  await client.query("SELECT set_config('app.venue',$1,true)", [venue]);
+  await client.query('INSERT INTO documents(venue_id,name,body) VALUES($1,$2,$3)',
+    [venue,name,JSON.stringify(data)]);
+}

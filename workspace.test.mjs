@@ -40,6 +40,10 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
     if (res.status===303 && method==='POST' && path.endsWith('.php')) return {};
     assert.ok(res.ok, path + ' ' + res.status);
+    if(res.headers.has('content-disposition')){
+      assert.match(res.headers.get('content-disposition'),/^attachment/);
+      return Buffer.from(await res.arrayBuffer()).toString('base64');
+    }
     return res.json();
   }
   for (const path of ['/bundle.json', '/customer_data.json']) {
@@ -94,7 +98,7 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
   const support=await call(admin+'team',{name:'Club Support',username:'club_support',password:passcode,role:'support_rep',active:true});
   const agent=support.state.team.find(m=>m.username==='club_support');
   const agentToken=(await call(admin+'auth/login',{username:'club_support',passcode})).token;
-  let previous,firstTenant;
+  let previous,firstTenant,firstFile;
   for (const id of [1, 2]) {
     const q = await call(admin + 'public/inquiries', {
       customerName:'Test Owner', centerName:'Club ' + id, phone:'0912000000' + id, city:'Test', planId:'gold',
@@ -163,7 +167,19 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     assert.equal(performance.calls,id);
     assert.equal(performance.revenue,id*500000);
     assert.equal(salesSummary(snapshot.state,'1300/01').net,0);
-    const {ticket}=await call('/api/tenant/tickets',{subject:'Game tables',description:'Table help please'});
+    const inbox='/api/tenant/tickets';
+    const attachment={name:'info.pdf',data:Buffer.from('%PDF-1.4 example').toString('base64')};
+    const requestTicket={subject:'Game tables',description:'Table help please',attachment};
+    await assert.rejects(call(inbox,{...requestTicket,attachment:{...attachment,name:'evil.png'}}),/400/);
+    const {ticket}=await call(inbox,requestTicket);
+    const file=ticket.messages[0].attachment.id;
+    if(firstFile) await assert.rejects(call(inbox+'/files/'+firstFile),/404/);
+    firstFile=file;
+    assert.equal(await call(admin+'files/'+file),attachment.data);
+    const news=await call(admin+'notices',{text:'Update guide'});
+    assert.equal((await call(inbox)).notices[0].text,'Update guide');
+    await call(admin+'notices',{retire:news.state.notices[0].id});
+    assert.equal((await call(inbox)).notices.length,0);
     const diag={tenantId:tenant.id,ticketId:ticket.id,reason:'Table status'};
     const path=admin+'tickets/'+ticket.id;
     if(firstTenant)await assert.rejects(call(admin+'diagnose',{...diag,tenantId:firstTenant}),/403/);
@@ -173,11 +189,25 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     const resultDiag=await call(admin+'diagnose',diag);
     assert.ok(resultDiag.ready&&resultDiag.recent.length>0);
     assert.ok(!JSON.stringify(resultDiag).includes('password'));
-    await call(path+'/messages',{body:'Staff only',kind:'internal_note'});
-    await call(path+'/messages',{body:'Resolved OK',kind:'reply'});
+    await assert.rejects(call(admin+'notices',{text:'Not allowed'}),/403/);
+    const note=await call(path+'/messages',{body:'Staff only',kind:'internal_note',attachment});
+    const hidden=note.state.tickets.find(t=>t.id===ticket.id).messages.at(-1).attachment.id;
+    await assert.rejects(call(inbox+'/files/'+hidden),/404/);
+    await call(path+'/messages',{body:'Resolved OK',kind:'reply',attachment});
     const mine=await call('/api/tenant/tickets');
     assert.equal(mine.tickets[0].messages.at(-1).body,'Resolved OK');
     assert.ok(!JSON.stringify(mine).includes('Staff only'));
+    const last=mine.tickets[0].messages.at(-1);
+    assert.equal(await call(inbox+'/files/'+last.attachment.id),attachment.data);
+    assert.equal(mine.unreadRepliesCount,1);
+    await call(inbox+'/read',{id:ticket.id,messageId:'stale'});
+    assert.equal((await call(inbox)).unreadRepliesCount,1);
+    await call(inbox+'/read',{id:ticket.id,messageId:last.id});
+    assert.equal((await call(inbox)).unreadRepliesCount,0);
+    await call(inbox+'/'+ticket.id+'/messages',{body:'Thanks!',attachment});
+    await call(path,{status:'closed'},'PATCH');
+    await assert.rejects(call(inbox+'/'+ticket.id+'/messages',{body:'Closed'}),/409/);
+    await assert.rejects(call(path+'/messages',{body:'Closed'}),/409/);
     await call(path,{status:'resolved'},'PATCH');
     await assert.rejects(call(admin+'diagnose',diag),/403/);
     token=adminToken;

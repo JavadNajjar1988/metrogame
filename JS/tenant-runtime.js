@@ -1,3 +1,4 @@
+import {picker,attachment,download} from './support-files.mjs?v=support7';
 /**
  * Dedicated Game-Net Tenant Workspace Runtime
  * Applies custom center branding (name, verified logo, city, plan badge),
@@ -87,6 +88,7 @@ async function fetchTenantTickets({ silent = false } = {}) {
     });
     if (!res.ok) return;
     const payload = await res.json();
+    supportState.notices=payload.notices||[];
     supportState.tickets = Array.isArray(payload.tickets) ? payload.tickets : [];
     supportState.unreadRepliesCount = Number(payload.unreadRepliesCount || 0);
     supportState.openCount = Number(payload.openCount || 0);
@@ -225,7 +227,14 @@ async function openTenantSupportModal(prefill = null) {
   closeBtn.setAttribute('aria-label', 'بستن پنجره پشتیبانی');
   closeBtn.textContent = '×';
 
-  headActions.append(newTicketBtn, refreshBtn, closeBtn);
+
+  const guide=document.createElement('button');
+  guide.type='button';
+  guide.className=refreshBtn.className;
+  guide.textContent='راهنما و اخبار';
+  guide.onclick=()=>{supportState.mode='guide';renderModalContent();};
+  headActions.style.flexWrap='wrap';
+  headActions.append(newTicketBtn,guide,refreshBtn,closeBtn);
   head.append(headCopy, headActions);
 
   // Split Body
@@ -297,7 +306,9 @@ async function openTenantSupportModal(prefill = null) {
         meta.className = 'mg-ts-ticket-meta';
         meta.append(document.createTextNode(ticket.category || 'پشتیبانی فنی'));
         if (ticket.hasUnreadSupportReply) {
-          meta.append(buildStatusPill('پاسخ جدید پشتیبانی', 'success'));
+          const pill=buildStatusPill('پاسخ جدید پشتیبانی', 'success');
+          pill.dataset.unread=ticket.id;
+          meta.append(pill);
         }
 
         btn.append(topRow, subj, meta);
@@ -312,6 +323,20 @@ async function openTenantSupportModal(prefill = null) {
 
     // 2. Render detail pane (new ticket form OR selected conversation)
     detailPane.textContent = '';
+    guide.textContent='راهنما و اخبار'+(supportState.notices?.length?' ('+supportState.notices.length+')':'');
+    if(supportState.mode==='guide'){
+      detailPane.style.overflowY='auto';
+      detailPane.innerHTML='<h4>راهنمای پشتیبانی</h4><p>برای گزارش مشکل، «تیکت جدید» را بزنید. بخش مربوط، زمان وقوع و مراحل رسیدن به خطا را بنویسید. در صورت توقف کار مجموعه، اولویت فوری را انتخاب کنید.</p><p>قبل از فرستادن تصویر یا سند، رمزها و اطلاعات شخصی را بپوشانید. برای پیگیری، گفت‌وگو را از فهرست باز کنید. اگر تیکت بسته شده، در درخواست تازه کد قبلی را بنویسید.</p><h4>اخبار و تغییرات نسخه</h4>';
+      for(const n of supportState.notices||[]){
+        const el=document.createElement('p');
+        el.style.whiteSpace='pre-wrap';
+        el.style.overflowWrap='anywhere';
+        el.textContent=new Date(n.createdAt).toLocaleDateString('fa-IR')+' · '+n.text;
+        detailPane.append(el);
+      }
+      if(!supportState.notices?.length) detailPane.append('اطلاعیه‌ای منتشر نشده است.');
+      return;
+    }
 
     if (supportState.mode === 'new' || (!supportState.selectedTicketId && supportState.tickets.length === 0)) {
       const formTitle = document.createElement('h4');
@@ -408,6 +433,7 @@ async function openTenantSupportModal(prefill = null) {
       formFoot.appendChild(submitBtn);
 
       form.append(catGroup, subjGroup, prioGroup, descGroup, errEl, formFoot);
+      errEl.insertAdjacentHTML('beforebegin',picker);
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         errEl.textContent = '';
@@ -431,6 +457,7 @@ async function openTenantSupportModal(prefill = null) {
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              attachment:await attachment(form),
               subject: subjectVal,
               category: selectedCategory,
               priority: prioSelect.value,
@@ -504,10 +531,29 @@ async function openTenantSupportModal(prefill = null) {
       msgBody.textContent = msg.body;
 
       item.append(msgTop, msgBody);
+      if(msg.attachment){
+        const link=document.createElement('button');
+        link.type='button';
+        link.className='mg-btn mg-ts-btn-sm';
+        link.textContent='دریافت '+msg.attachment.name;
+        link.onclick=()=>download(msg.attachment).catch(e=>alert(e.message));
+        item.append(link);
+      }
       thread.appendChild(item);
     }
 
     detailPane.append(dHead, thread);
+    if(active.hasUnreadSupportReply && !document.hidden){
+      fetch('/api/tenant/tickets/read',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:active.id,messageId:active.messages.at(-1).id})}).then(res=>{
+          if(res.ok && active.hasUnreadSupportReply && supportState.tickets.includes(active)){
+            active.hasUnreadSupportReply=false;
+            supportState.unreadRepliesCount=Math.max(0,supportState.unreadRepliesCount-1);
+            updateSupportBadges();
+            listPane.querySelector('[data-unread="'+CSS.escape(active.id)+'"]')?.remove();
+          }
+        }).catch(()=>{});
+    }
 
     if (active.canReply) {
       const replyForm = document.createElement('form');
@@ -535,6 +581,7 @@ async function openTenantSupportModal(prefill = null) {
       replyActions.appendChild(sendBtn);
 
       replyForm.append(replyInput, replyErr, replyActions);
+      replyErr.insertAdjacentHTML('beforebegin',picker);
       replyForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         replyErr.textContent = '';
@@ -551,7 +598,7 @@ async function openTenantSupportModal(prefill = null) {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ body: text }),
+            body: JSON.stringify({ body: text,attachment:await attachment(replyForm) }),
           });
           const payload = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -593,9 +640,17 @@ async function openTenantSupportModal(prefill = null) {
   });
 
   document.body.appendChild(backdrop);
-  renderModalContent(prefill);
   await fetchTenantTickets({ silent: true });
+  if(!backdrop.isConnected) return;
   renderModalContent(prefill);
+  backdrop.refreshTickets=async()=>{
+    const busy=()=>supportState.mode!=='list' || detailPane.querySelector('input[type=file]')?.files.length ||
+      detailPane.querySelector('textarea')?.value || detailPane.contains(document.activeElement);
+    if(busy()) return;
+    const before=JSON.stringify(supportState.tickets);
+    await fetchTenantTickets({silent:true});
+    if(backdrop.isConnected && !busy() && before!==JSON.stringify(supportState.tickets)) renderModalContent();
+  };
 }
 
 function showPlanUpgradeModal(featureLabel, requiredPlanLabel, currentPlanLabel) {
@@ -954,9 +1009,10 @@ export async function initTenantWorkspaceRuntime() {
     fetchTenantTickets({ silent: true });
     if (supportState.pollTimer) clearInterval(supportState.pollTimer);
     supportState.pollTimer = setInterval(() => {
-      if (!document.hidden && !document.getElementById('mgTenantSupportBackdrop')) {
-        fetchTenantTickets({ silent: true });
-      }
+      if(document.hidden) return;
+      const modal=document.getElementById('mgTenantSupportBackdrop');
+      if(modal) modal.refreshTickets?.();
+      else fetchTenantTickets({silent:true});
     }, 25000);
 
     window.dispatchEvent(new CustomEvent('mg:tenant-ready', { detail: data.tenant }));

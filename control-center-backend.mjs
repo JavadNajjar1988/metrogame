@@ -1,5 +1,5 @@
 import {runWithDataDir, readSnapshot, readData} from './backend.mjs';
-import {sessionStore} from './database.mjs';
+import {insertAttachment, workspace, readDocument, sessionStore} from './database.mjs';
 import {bill, effective, view} from './billing.mjs';
 import {roles, otp, newSecret, recoveryHash, allowed} from './access.mjs';
 import { databaseEnabled, readControl, saveControl, transaction } from './database.mjs';
@@ -730,7 +730,54 @@ async function readStore() {
 async function atomicWriteStore(store) {
   const tempUrl = new URL(`./control-center-data.${process.pid}.${Date.now()}.tmp`, DATA_URL);
   await writeFile(tempUrl, JSON.stringify(store, null, 2), 'utf8');
-  await rename(tempUrl, DATA_URL);
+  // Windows may briefly lock the destination during a concurrent read.
+  for(let attempt=0;;attempt++){
+    try { return await rename(tempUrl, DATA_URL); }
+    catch(error){
+      if(attempt>=5 || !['EPERM','EBUSY'].includes(error.code)) throw error;
+      await new Promise(resolve=>setTimeout(resolve,10*2**attempt));
+    }
+  }
+}
+
+
+async function attach(store,ticket,file) {
+  if(file == null) return;
+  const venue=store.tenants.find(t=>t.customerId===ticket.customerId);
+  if(!venue) deny('پیوست فقط برای مجموعه دارای پنل فعال است.',400);
+  const name=String(file.name||'').replace(/[^\p{L}\p{N}_. -]/gu,'_').slice(-100);
+  const bytes=Buffer.from(typeof file.data==='string'?file.data:'','base64');
+  const signature=bytes.subarray(0,8).toString('hex');
+  if(bytes.length>524288 || bytes.toString('base64')!==file.data ||
+    !((/\.png$/i.test(name)&&signature==='89504e470d0a1a0a') ||
+      (/\.jpe?g$/i.test(name)&&signature.startsWith('ffd8ff')) ||
+      (/\.pdf$/i.test(name)&&signature.startsWith('255044462d'))))
+    deny('تصویر یا سند معتبر تا ۵۱۲ کیلوبایت انتخاب کنید.',400);
+  let total=bytes.length;
+  for(const t of store.tickets) if(t.customerId===ticket.customerId)
+    for(const m of t.messages||[]) total+=m.attachment?.size||0;
+  if(total>64*1024*1024) deny('ظرفیت پیوست‌های این مجموعه تکمیل شده است.',413);
+  const id=uid('attachment');
+  if(databaseEnabled) await insertAttachment(venue.id,id,file.data);
+  else (store.attachmentData ||= {})[id]=file.data;
+  ticket.messages.at(-1).attachment={id,name,size:bytes.length};
+}
+
+async function downloadFile(response,id,ctx) {
+  const store=await readStore();
+  for(const ticket of store.tickets){
+    if(ctx && (ticket.customerId!==ctx.customerId || ticket.isDemo)) continue;
+    const message=ticket.messages.find(m=>m.attachment?.id===id);
+    if(!message || (ctx && message.kind==='internal_note')) continue;
+    const venue=store.tenants.find(t=>t.customerId===ticket.customerId);
+    if(!venue || (ctx && venue.id!==ctx.tenantId)) break;
+    const data=databaseEnabled ? await workspace(venue.id,()=>readDocument(id)) : store.attachmentData[id];
+    response.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, no-store',
+      'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(message.attachment.name),
+      'Content-Security-Policy':'sandbox','X-Content-Type-Options':'nosniff'});
+    return response.end(Buffer.from(data,'base64'));
+  }
+  deny('پیوست پیدا نشد.',404);
 }
 
 function mutateStore(mutator) {
@@ -1045,6 +1092,7 @@ function sanitizeStoreForClient(store, session) {
     followUps: session.role !== 'finance' ? store.followUps.filter(live) : [],
     subscriptions: store.subscriptions.filter(live).map(sub=>view(sub,hasRolePermission(session.role,'verify_payment'))),
     tenants: hasRolePermission(session.role,'manage_subscriptions') ? (store.tenants || []).map(t=>sanitizeTenantForClient({...t,status:effective(store.subscriptions.find(s=>s.id===t.subscriptionId))})) : [],
+    notices: store.notices || [],
     tickets: hasRolePermission(session.role,'manage_tickets') ? store.tickets.filter(live) : [],
     activities: ['admin','manager'].includes(session.role) ? store.activities.filter(live) : [],
   };
@@ -1497,6 +1545,30 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response,200,{ok:true});
   }
   // 7. Full Control Center State
+
+  if(pathname.startsWith('/api/control-center/files/') && method==='GET'){
+    if(!hasRolePermission(session.role,'manage_tickets')) deny();
+    return downloadFile(response,pathname.split('/').at(-1),null);
+  }
+  if(pathname==='/api/control-center/notices' && method==='POST'){
+    if(!hasRolePermission(session.role,'manage_settings')) deny();
+    const body=await readJsonBody(request);
+    const state=await mutateStore(store=>{
+      const list=store.notices ||= [];
+      if(body.retire){
+        const item=list.find(n=>n.id===body.retire);
+        if(!item) deny('اطلاعیه پیدا نشد.',404);
+        item.retired=true;
+      }else{
+        const text=String(body.text||'').trim().slice(0,1500);
+        if(text.length<4) deny('متن اطلاعیه کوتاه است.',400);
+        list.unshift({id:uid('notice'),text,createdAt:new Date().toISOString()});
+      }
+      trace(store,session,'notice',{noticeId:body.retire||list[0].id});
+      return sanitizeStoreForClient(store,session);
+    });
+    return sendJson(response,200,{state});
+  }
   if(pathname==='/api/control-center/operations' && method==='GET'){
     const store=await readStore();
     const supervisor=['admin','manager'].includes(session.role);
@@ -1975,7 +2047,7 @@ export async function handleControlCenterApi(request, response, pathname) {
     if (!hasRolePermission(session.role, 'manage_tickets')) {
       return sendJson(response, 403, { error: 'نقش شما مجوز ثبت تیکت پشتیبانی ندارد.' });
     }
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, 800*1024);
     const subject = String(body.subject ?? '').trim().slice(0, 180);
     const description = String(body.description ?? '').trim().slice(0, 1500);
     const customerId = String(body.customerId ?? '').trim();
@@ -1986,7 +2058,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 400, { error: 'عنوان و شرح تیکت پشتیبانی را کامل وارد کنید.' });
     }
 
-    const updatedState = await mutateStore((store) => {
+    const updatedState = await mutateStore(async (store) => {
       const cust = store.customers.find((c) => c.id === customerId);
       const nowIso = new Date().toISOString();
       const ticket = {
@@ -1997,7 +2069,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         category,
         status: 'new',
         priority,
-        assignedTo: session.role==='support_rep'?session.staffId:String(body.assignedTo||session.staffId),
+        assignedTo: session.staffId,
         createdAt: nowIso,
         updatedAt: nowIso,
         messages: [
@@ -2011,6 +2083,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         ],
         isDemo: false,
       };
+      await attach(store,ticket,body.attachment);
       store.tickets.unshift(ticket);
       trace(store,session,'ticket',{ticketId:ticket.id,status:ticket.status,assignedTo:ticket.assignedTo});
       return sanitizeStoreForClient(store, session);
@@ -2059,16 +2132,17 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 403, { error: 'نقش شما مجوز پاسخ به تیکت ندارد.' });
     }
     const ticketId = ticketMsgMatch[1];
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, 800*1024);
     const text = String(body.body ?? '').trim().slice(0, 1500);
     const kind = body.kind === 'internal_note' ? 'internal_note' : 'reply';
     if (text.length < 2) {
       return sendJson(response, 400, { error: 'متن پیام یا یادداشت را وارد کنید.' });
     }
-    const updatedState = await mutateStore((store) => {
+    const updatedState = await mutateStore(async (store) => {
       const ticket = store.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw Object.assign(new Error('تیکت یافت نشد.'), { status: 404 });
       const nowIso = new Date().toISOString();
+      if(ticket.status==='closed' && kind==='reply') deny('ابتدا تیکت را باز کنید.',409);
       ticket.messages.push({
         id: uid('tm'),
         authorName: session.name, actorId:session.staffId,
@@ -2076,9 +2150,10 @@ export async function handleControlCenterApi(request, response, pathname) {
         body: text,
         createdAt: nowIso,
       });
-      if (kind === 'reply' && (ticket.status === 'new' || ticket.status === 'in_progress')) {
+      if (kind === 'reply') {
         ticket.status = 'awaiting_customer';
       }
+      await attach(store,ticket,body.attachment);
       ticket.updatedAt = nowIso;
       trace(store,session,'message',{ticketId:ticket.id,mode:kind});
       return sanitizeStoreForClient(store, session);
@@ -2457,6 +2532,19 @@ export async function handleTenantApi(request, response, pathname) {
   if (pathname.startsWith('/api/tenant/tickets')) {
     const ctx=await getActiveTenantContext(request);
     if (ctx && !['owner','manager'].includes(ctx.role)) deny();
+    if(!ctx || ctx.suspended) deny('ورود به پنل لازم است.',401);
+    if(method==='GET' && pathname.startsWith('/api/tenant/tickets/files/'))
+      return downloadFile(response,pathname.split('/').at(-1),ctx);
+    if(method==='POST' && pathname==='/api/tenant/tickets/read'){
+      const {id,messageId}=await readJsonBody(request);
+      await mutateStore(store=>{
+        const ticket=store.tickets.find(t=>t.id===id && t.customerId===ctx.customerId);
+        if(!ticket) deny('تیکت پیدا نشد.',404);
+        const last=ticket.messages.findLast(m=>m.kind!=='internal_note');
+        if(last?.kind==='reply' && last.id===messageId) ticket.readReply=messageId;
+      });
+      return sendJson(response,200,{ok:true});
+    }
   }
   if (pathname === '/api/tenant/me' && method === 'GET') {
     const ctx = await getActiveTenantContext(request);
@@ -2605,7 +2693,7 @@ export async function handleTenantApi(request, response, pathname) {
     }
     const store = await readStore();
     const myTickets = (store.tickets || [])
-      .filter((t) => t.customerId === ctx.customerId)
+      .filter((t) => !t.isDemo && t.customerId === ctx.customerId)
       .sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0))
       .map((t) => sanitizeTicketForCustomer(t));
 
@@ -2613,6 +2701,7 @@ export async function handleTenantApi(request, response, pathname) {
     const openCount = myTickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length;
 
     return sendJson(response, 200, {
+      notices:(store.notices||[]).filter(n=>!n.retired),
       tickets: myTickets,
       unreadRepliesCount,
       openCount,
@@ -2630,19 +2719,19 @@ export async function handleTenantApi(request, response, pathname) {
     if (!checkTenantTicketRateLimit(ctx.tenantId)) {
       return sendJson(response, 429, { error: 'تعداد ارسال تیکت در دقیقه بیش از حد مجاز است. دقایقی دیگر تلاش کنید.' });
     }
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, 800*1024);
     const check = validateTenantTicketInput(body);
     if (!check.ok) {
       const firstError = Object.values(check.errors)[0] || 'اطلاعات تیکت پشتیبانی کامل نیست.';
       return sendJson(response, 400, { error: firstError, errors: check.errors });
     }
 
-    const createdTicket = await mutateStore((store) => {
+    const createdTicket = await mutateStore(async (store) => {
       store.tickets ||= [];
       store.activities ||= [];
       const nowIso = new Date().toISOString();
       const defaultSupportRep =
-        (store.team || []).find((m) => m.active !== false && m.role === 'support_rep')?.id || '';
+        (store.team || []).find((m) => m.active !== false && m.passwordHash && m.role === 'support_rep')?.id || '';
       const ticket = {
         id: nextTicketId(store),
         customerId: ctx.customerId,
@@ -2666,6 +2755,7 @@ export async function handleTenantApi(request, response, pathname) {
         ],
         isDemo: false,
       };
+      await attach(store,ticket,body.attachment);
       store.tickets.unshift(ticket);
       store.activities.unshift({
         id: uid('act'),
@@ -2697,14 +2787,14 @@ export async function handleTenantApi(request, response, pathname) {
       return sendJson(response, 429, { error: 'تعداد ارسال پیام در دقیقه بیش از حد مجاز است. کمی صبر کنید.' });
     }
     const ticketId = tenantTicketMsgMatch[1];
-    const body = await readJsonBody(request);
+    const body = await readJsonBody(request, 800*1024);
     const check = validateTenantReplyInput(body);
     if (!check.ok) {
       const firstError = Object.values(check.errors)[0] || 'متن پیام را وارد کنید.';
       return sendJson(response, 400, { error: firstError, errors: check.errors });
     }
 
-    const updatedTicket = await mutateStore((store) => {
+    const updatedTicket = await mutateStore(async (store) => {
       const ticket = (store.tickets || []).find(
         (t) => t.id === ticketId && t.customerId === ctx.customerId
       );
@@ -2726,6 +2816,7 @@ export async function handleTenantApi(request, response, pathname) {
       if (ticket.status === 'awaiting_customer' || ticket.status === 'resolved') {
         ticket.status = 'in_progress';
       }
+      await attach(store,ticket,body.attachment);
       ticket.updatedAt = nowIso;
       return sanitizeTicketForCustomer(ticket);
     });

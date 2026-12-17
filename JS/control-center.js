@@ -1,3 +1,4 @@
+import {picker,attachment,download} from './support-files.mjs?v=support7';
 import {salesSummary,monthOf} from './central-report.mjs';
 /**
  * Metro Game Control Center — Interactive Frontend Controller
@@ -38,7 +39,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=billing3';
+} from './control-center-logic.mjs?v=support7';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -2152,6 +2153,7 @@ function renderSupportSection() {
     <div class="cc-panel">
       <div class="cc-toolbar">
         <div class="cc-filters">
+          ${can('manage_settings')?'<button class="cc-btn cc-btn-sm" type="button" id="supportNews">اطلاعیه‌ها</button>':''}
           <input
             type="search"
             class="cc-input"
@@ -2292,7 +2294,7 @@ function renderSupportSection() {
                       <label class="cc-cell-sub">مسئول:</label>
                       <select class="cc-stage-select" style="width:150px;" data-ticket-field="assignedTo" ${can('assign_owner')?'':'disabled'} data-ticket-id="${esc(activeTicket.id)}">
                         <option value="">بدون کارشناس</option>
-                        ${ui.data.team
+                        ${ui.data.team.filter(m=>m.active!==false && hasRolePermission(m.role,"manage_tickets") && (m.role==="admin" || m.hasCustomPassword))
                           .map(
                             (m) => `<option value="${esc(m.id)}" ${activeTicket.assignedTo === m.id ? 'selected' : ''}>${esc(m.name)}</option>`
                           )
@@ -2319,6 +2321,7 @@ function renderSupportSection() {
                           <span class="cc-cell-sub cc-tabular">${esc(formatPersianDateTime(msg.createdAt))}</span>
                         </div>
                         <p>${esc(msg.body)}</p>
+                        ${msg.attachment?`<button type="button" class="cc-btn cc-btn-sm" data-file-id="${esc(msg.attachment.id)}" data-file-name="${esc(msg.attachment.name)}">دریافت ${esc(msg.attachment.name)}</button>`:''}
                       </div>
                     `;
                   })
@@ -2337,6 +2340,7 @@ function renderSupportSection() {
                         </div>
                         <span class="cc-cell-sub">${ui.ticketComposerKind === 'internal_note' ? 'فقط برای اعضای تیم داخلی قابل مشاهده است' : 'به‌عنوان پاسخ رسمی پشتیبانی ثبت می‌شود'}</span>
                       </div>
+                      ${picker}
                       <textarea name="body" class="cc-textarea" placeholder="${ui.ticketComposerKind === 'internal_note' ? 'یادداشت هماهنگی داخلی درباره این تیکت...' : 'پاسخ راهنما برای مدیر گیم‌نت...'}" required></textarea>
                       <div style="display:flex; justify-content:flex-end;">
                         <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">${ui.ticketComposerKind === 'internal_note' ? 'ثبت یادداشت داخلی' : 'ارسال پاسخ تیکت'}</button>
@@ -2988,6 +2992,7 @@ function openNewTicketModal(defaultCustomerId = '') {
     'تیکت به پرونده مشتری متصل می‌شود و از بخش پشتیبانی قابل پیگیری است.',
     `
       <form class="cc-form" id="ccNewTicketForm">
+        ${picker}
         <div class="cc-form-grid">
           <div class="cc-field is-full">
             <label for="ntCust">مشتری / گیم‌نت</label>
@@ -3698,6 +3703,7 @@ document.addEventListener('submit', async (e) => {
       const res = await api('/api/control-center/tickets', {
         method: 'POST',
         body: {
+          attachment:await attachment(form),
           customerId: fd.get('customerId'),
           subject: fd.get('subject'),
           priority: fd.get('priority'),
@@ -3721,7 +3727,7 @@ document.addEventListener('submit', async (e) => {
     try {
       const res = await api(`/api/control-center/tickets/${encodeURIComponent(form.dataset.ticketMsgId)}/messages`, {
         method: 'POST',
-        body: { kind: ui.ticketComposerKind, body: fd.get('body') },
+        body: { kind: ui.ticketComposerKind, body: fd.get('body'), attachment:await attachment(form) },
       });
       ui.data = res.state;
       renderAll();
@@ -3821,7 +3827,7 @@ function computeStateFingerprint(state) {
     .map((t) => `${t.id}:${t.status}:${t.updatedAt || t.createdAt || ''}:${(t.messages || []).length}`)
     .join(',');
   const subSig = (state.subscriptions || []).map((s) => `${s.id}:${s.status}:${s.updatedAt || ''}`).join(',');
-  return `${reqSig}|${tktSig}|${subSig}|${JSON.stringify(state.rates)}|${state.customers.map(x=>x.revision||0).join(",")}`;
+  return `${JSON.stringify(state.notices)}|${reqSig}|${tktSig}|${subSig}|${JSON.stringify(state.rates)}|${state.customers.map(x=>x.revision||0).join(",")}`;
 }
 
 function stopLiveSync() {
@@ -3832,7 +3838,7 @@ function stopLiveSync() {
 }
 
 async function syncControlCenterState({ manual = false } = {}) {
-  if (!authToken || isSyncingState) return;
+  if (!authToken || isSyncingState || document.querySelector('#ccTicketMessageForm input[type=file]')?.files.length) return;
   if (!manual && (document.hidden || !dom.modalBackdrop.hidden || !dom.spotlightBackdrop.hidden)) return;
   isSyncingState = true;
   if (manual && dom.refreshBtn) dom.refreshBtn.disabled = true;
@@ -4213,3 +4219,25 @@ async function openOperations(tab='',month=''){
   };
 }
 document.getElementById('operationsBtn').onclick=()=>openOperations().catch(e=>showToast(e.message,'danger'));
+
+function openSupportNews(){
+  openModal('اخبار و تغییرات نسخه','اطلاعیه برای همه مجموعه‌ها در بخش راهنما و اخبار نمایش داده می‌شود.',
+    `<form id="newsForm" class="cc-form"><textarea class="cc-textarea" required minlength="4" maxlength="1500" placeholder="متن اطلاعیه"></textarea>
+    <button class="cc-btn cc-btn-primary">انتشار برای همه مجموعه‌ها</button></form>
+    ${ui.data.notices.filter(n=>!n.retired).map(n=>`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.text)}</p><button class="cc-btn" data-retire="${esc(n.id)}">توقف نمایش</button>`).join('')}`);
+  const form=document.querySelector('#newsForm');
+  form.onsubmit=e=>{e.preventDefault();publish({text:form.querySelector('textarea').value});};
+  async function publish(body){
+    try{
+      const result=await api('/api/control-center/notices',{method:'POST',body});
+      ui.data=result.state;
+      openSupportNews();
+    }catch(e){showToast(e.message,'danger');}
+  }
+  for(const btn of document.querySelectorAll('[data-retire]')) btn.onclick=()=>publish({retire:btn.dataset.retire});
+}
+document.addEventListener('click',event=>{
+  if(event.target.closest('#supportNews')) openSupportNews();
+  const btn=event.target.closest('[data-file-id]');
+  if(btn) download({id:btn.dataset.fileId,name:btn.dataset.fileName},authToken).catch(e=>showToast(e.message,'danger'));
+});
