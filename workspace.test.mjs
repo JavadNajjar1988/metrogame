@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 test('workspace isolation, provisioning and revenue reconciliation', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'metro-test-'));
   const server = spawn(process.execPath, ['server.mjs'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', METROGAME_DATA_DIR: dir, CONTROL_CENTER_PASSCODE: '' },
+    env: {  ...process.env, DATABASE_URL: process.env.METRO_TEST_DATABASE_URL || '', HOST: '127.0.0.1', PORT: '0', METROGAME_DATA_DIR: dir, CONTROL_CENTER_PASSCODE: '' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   t.after(async () => {

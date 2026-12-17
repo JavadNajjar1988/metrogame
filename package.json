@@ -9,6 +9,7 @@
     "lint": "node --check server.mjs && node --check backend.mjs && node --check JS/dashboard-metrics.mjs"
   },
   "dependencies": {
+    "pg": "8.16.3",
     "three": "^0.187.0",
     "vazirmatn": "^33.0.3"
   }

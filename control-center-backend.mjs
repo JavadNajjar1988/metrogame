@@ -1,3 +1,4 @@
+import { databaseEnabled, readControl, saveControl, transaction } from './database.mjs';
 import { pathToFileURL } from 'node:url';
 /**
  * Metro Game Control Center — Server-Side Backend & Secure API Router
@@ -681,8 +682,7 @@ function buildDemoSeedData() {
 
 async function readStore() {
   try {
-    const raw = await readFile(DATA_URL, 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = databaseEnabled ? await readControl() : JSON.parse(await readFile(DATA_URL, 'utf8'));
     if (!parsed || typeof parsed !== 'object') throw new Error('Invalid store');
     parsed.auth ||= { passcodeHash: null, passcodeSalt: null, claimedAt: null };
     parsed.meta ||= { seededWithDemoData: true };
@@ -714,7 +714,7 @@ async function readStore() {
     parsed.activities ||= [];
     return parsed;
   } catch (err) {
-    if (err.code === 'ENOENT') {
+    if (!databaseEnabled && err.code === 'ENOENT') {
       const seeded = buildDemoSeedData();
       await atomicWriteStore(seeded);
       return seeded;
@@ -730,6 +730,12 @@ async function atomicWriteStore(store) {
 }
 
 function mutateStore(mutator) {
+  if (databaseEnabled) return transaction(async () => {
+    const store = await readStore();
+    const result = await mutator(store);
+    await saveControl(store);
+    return result;
+  });
   const task = writeQueue.then(async () => {
     const store = await readStore();
     const result = await mutator(store);
@@ -881,6 +887,7 @@ export function resolveTenantDirectory(slug) {
 }
 
 async function initializeTenantWorkspaceFiles(slug) {
+  if (databaseEnabled) return;
   const tenantDir = resolveTenantDirectory(slug);
   await mkdir(tenantDir, { recursive: true });
   const defaults = buildEmptyTenantDataDefaults();
@@ -2227,7 +2234,7 @@ export async function getActiveTenantContext(request) {
     };
   }
 
-  const dataDir = resolveTenantDirectory(tenant.slug);
+  const dataDir = databaseEnabled ? tenant.id : resolveTenantDirectory(tenant.slug);
   const entitlements = getPlanEntitlements(effectivePlanId);
   return {
     suspended: false,

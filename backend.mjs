@@ -1,3 +1,4 @@
+import { databaseEnabled, readDocument, saveDocument, workspace } from './database.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { buildEmptyTenantDataDefaults } from './JS/tenant-provisioning.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -88,6 +89,7 @@ const journal = '.pending-write.json';
 let staged;
 
 export async function readData(name) {
+  if (databaseEnabled) return readDocument(name);
   if (staged?.has(name)) return structuredClone(staged.get(name));
   try {
     return JSON.parse((await readFile(join(getActiveDataDir(), name), 'utf8')).replace(/^\uFEFF/, ''));
@@ -109,6 +111,7 @@ async function writeData(name, value) {
 }
 
 async function save(name, value) {
+  if (databaseEnabled) return saveDocument(name, value);
   staged.set(name, structuredClone(value));
 }
 
@@ -1394,6 +1397,7 @@ export const isAction = name => Object.hasOwn(routes, name);
 let pending = Promise.resolve();
 
 export function readSnapshot(read) {
+  if (databaseEnabled) return workspace(tenantDataDirStorage.getStore(), read);
   const result = pending.then(async () => {
     await recoverWrites();
     return read();
@@ -1403,6 +1407,7 @@ export function readSnapshot(read) {
 }
 
 export function runAction(name, form) {
+  if (databaseEnabled) return workspace(tenantDataDirStorage.getStore(), () => routes[name](form), true);
   return readSnapshot(async () => {
     staged = new Map();
     try {
