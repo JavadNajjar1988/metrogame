@@ -2,7 +2,7 @@ import { allowed } from './access.mjs';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { isAction, isDataFile, readData, readSnapshot, runAction, runWithDataDir } from './backend.mjs';
+import { floorSnapshot, isAction, isDataFile, readData, readSnapshot, runAction, runWithDataDir } from './backend.mjs';
 import {
   handleControlCenterApi,
   handleTenantApi,
@@ -159,7 +159,7 @@ const server = createServer(async (request, response) => {
 
     const workspacePage = /^[\w-]+\.html$/.test(file) &&
       !['landing.html', 'control-center.html', 'login.html'].includes(file);
-    const workspaceRequest = workspacePage || isAction(file) || isDataFile(file) || file === 'bundle.json';
+    const workspaceRequest = file==='floor.json' || workspacePage || isAction(file) || isDataFile(file) || file === 'bundle.json';
     const tenantCtx = workspaceRequest ? await getActiveTenantContext(request) : null;
     if (workspaceRequest && !tenantCtx) {
       if (workspacePage) return response.writeHead(303, { Location: '/login.html', 'Cache-Control': 'no-store' }).end();
@@ -174,6 +174,9 @@ const server = createServer(async (request, response) => {
       (name!=='acounts.html' || tenantCtx.entitlements.includes('loyalty'));
     if (workspaceRequest && !readable(file)) {
       return json(response, 403, {error:'این بخش برای نقش شما مجاز نیست.'});
+    }
+    if(file==='floor.json' && request.method==='GET'){
+      return json(response,200,await runWithDataDir(tenantCtx.dataDir,()=>readSnapshot(()=>floorSnapshot(tenantCtx.syncKey))));
     }
     if (isAction(file)) {
       if (request.method === 'POST') {
@@ -192,7 +195,7 @@ const server = createServer(async (request, response) => {
         }
         try {
           const form = await readForm(request, file === 'save_layout.php' ? 768 * 1024 : undefined);
-          const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form, {username:tenantCtx.username,role:tenantCtx.role,holders:tenantCtx.holders}));
+          const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form, {syncKey:tenantCtx.syncKey,username:tenantCtx.username,role:tenantCtx.role,holders:tenantCtx.holders}));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
             return response.writeHead(303, { Location: '/#tables' }).end();
@@ -291,7 +294,7 @@ const server = createServer(async (request, response) => {
     const ext = extname(file);
     const type = types[ext];
     const isPage = /^[\w-]+\.html$/.test(file);
-    const isAsset =
+    const isAsset = file==='floor-worker.js' ||
       /^(?:assets|build|fontello|JS|src|vendors)\/[\w./@ -]+$/.test(file) ||
       /^node_modules\/three\/(?:build|examples\/jsm)\/[\w./-]+$/.test(file);
     if (!type || (!isPage && !isAsset) || file.split('/').some(part => part.startsWith('.'))) {

@@ -88,3 +88,13 @@ export async function insertAttachment(venue, name, data) {
   await client.query('INSERT INTO documents(venue_id,name,body) VALUES($1,$2,$3)',
     [venue,name,JSON.stringify(data)]);
 }
+
+export async function syncLedger(){
+  const result=await context.getStore().query("SELECT body FROM documents WHERE name='.sync.json'");
+  return result.rows[0]?.body;
+}
+export async function saveLedger(value){
+  await context.getStore().query(
+    "INSERT INTO documents(venue_id,name,body) VALUES(current_setting('app.venue'),'.sync.json',$1) ON CONFLICT(venue_id,name) DO UPDATE SET body=EXCLUDED.body",
+    [JSON.stringify(value)]);
+}

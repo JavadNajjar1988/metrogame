@@ -1,3 +1,5 @@
+import {notifyReply} from './notifications.mjs';
+import {createHmac} from 'node:crypto';
 import {runWithDataDir, readSnapshot, readData} from './backend.mjs';
 import {insertAttachment, workspace, readDocument, sessionStore} from './database.mjs';
 import {bill, effective, view} from './billing.mjs';
@@ -2058,6 +2060,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 400, { error: 'عنوان و شرح تیکت پشتیبانی را کامل وارد کنید.' });
     }
 
+    let notice;
     const updatedState = await mutateStore(async (store) => {
       const cust = store.customers.find((c) => c.id === customerId);
       const nowIso = new Date().toISOString();
@@ -2086,7 +2089,11 @@ export async function handleControlCenterApi(request, response, pathname) {
       await attach(store,ticket,body.attachment);
       store.tickets.unshift(ticket);
       trace(store,session,'ticket',{ticketId:ticket.id,status:ticket.status,assignedTo:ticket.assignedTo});
+      notice=[store.customers.find(c=>c.id===ticket.customerId),ticket];
       return sanitizeStoreForClient(store, session);
+    });
+    if(notice) void notifyReply(...notice).then(results=>{
+      if(results.includes(false)) console.warn('Ticket notification gateway failed');
     });
     return sendJson(response, 201, { state: updatedState });
   }
@@ -2138,6 +2145,7 @@ export async function handleControlCenterApi(request, response, pathname) {
     if (text.length < 2) {
       return sendJson(response, 400, { error: 'متن پیام یا یادداشت را وارد کنید.' });
     }
+    let notice;
     const updatedState = await mutateStore(async (store) => {
       const ticket = store.tickets.find((t) => t.id === ticketId);
       if (!ticket) throw Object.assign(new Error('تیکت یافت نشد.'), { status: 404 });
@@ -2156,7 +2164,11 @@ export async function handleControlCenterApi(request, response, pathname) {
       await attach(store,ticket,body.attachment);
       ticket.updatedAt = nowIso;
       trace(store,session,'message',{ticketId:ticket.id,mode:kind});
+      notice=[store.customers.find(c=>c.id===ticket.customerId),ticket];
       return sanitizeStoreForClient(store, session);
+    });
+    if(notice) void notifyReply(...notice).then(results=>{
+      if(results.includes(false)) console.warn('Ticket notification gateway failed');
     });
     return sendJson(response, 201, { state: updatedState });
   }
@@ -2469,6 +2481,7 @@ export async function getActiveTenantContext(request) {
     customerId: tenant.customerId,
     slug: tenant.slug,
     username: sess.username, memberId:sess.memberId, role:sess.role,
+    syncKey: createHmac('sha256',sess.version).update(JSON.stringify([tenant.id,sess.memberId,sess.role])).digest('hex'),
     holders:[tenant.username,...(tenant.members||[]).filter(m=>m.active&&['manager','cashier'].includes(m.role)).map(m=>m.username)],
     centerName: cust?.centerName || tenant.centerName,
     city: cust?.city || tenant.city || '',

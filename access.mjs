@@ -15,7 +15,7 @@ export function otp(secret, step) {
 export const recoveryHash = code => createHash('sha256').update(code).digest('hex');
 export const roles = ['manager','operator','cashier','accountant'];
 const common = ['index.html','access.html','bundle.json','data.json','gamenet_layout.json'];
-const floor = ['table_action.php','Calender.json','game_temporary.json','reservations.json','products.json','clickTime.json','finishTime.json','buffet_temporary.json',
+const floor = ['floor.json','offline-sync.php','table_action.php','Calender.json','game_temporary.json','reservations.json','products.json','clickTime.json','finishTime.json','buffet_temporary.json',
   'process.php','timing.php','timer.php','charging.php','delete_reservation.php','finish_session.php',
   'buffet_temporary.php','delete_buffet_temperory.php','Calender.php'];
 const reports = ['register.html','register.json','income.html','Debtors.html','cashPay.json','creditpay.json','customerPay.json','debtpay.json','customer_data.json'];

@@ -1,7 +1,7 @@
-import { databaseEnabled, readDocument, saveDocument, workspace } from './database.mjs';
+import { syncLedger, saveLedger, databaseEnabled, readDocument, saveDocument, workspace } from './database.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { buildEmptyTenantDataDefaults } from './JS/tenant-provisioning.mjs';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,7 +123,7 @@ async function recoverWrites() {
     if (error.code === 'ENOENT') return;
     throw error;
   }
-  if (entries.some(([name]) => !isDataFile(name))) throw new Error('Invalid transaction journal');
+  if (entries.some(([name]) => name!=='.sync.json' && !isDataFile(name))) throw new Error('Invalid transaction journal');
   for (const [name, value] of entries) await writeData(name, value);
   await unlink(join(getActiveDataDir(), journal));
 }
@@ -482,7 +482,7 @@ async function startTimer(form, prepaid) {
   const state=await tableState(tableNumber);
   if (prepaid!==state.prepaid) invalid('نوع زمان‌سنج با رزرو مطابقت ندارد.');
   if (state.timer) return prepaid ? {finishTime:state.timer.finishTime} : ok;
-  const startTime=nowSeconds();
+  const startTime=form.eventTime ?? nowSeconds();
   if (prepaid) {
     const duration=Math.round(Number(state.reservation.prePaymentCost)*3600/state.rate);
     if (!Number.isSafeInteger(duration) || duration<1) invalid('مبلغ برای شروع زمان‌سنج کافی نیست.');
@@ -497,7 +497,7 @@ async function changeTable(form) {
   const table=field(form,'tableNumber');
   const action=field(form,'action');
   const {reservations,reservation,clicks,finishes,timer}=await tableState(table);
-  const now=nowSeconds();
+  const now=form.eventTime ?? nowSeconds();
   if (action==='move') {
     const target=validTable(field(form,'target'));
     if (reservations.some(x=>same(x.tableNumber,target))) invalid('میز مقصد رزرو شده است.');
@@ -586,7 +586,81 @@ const knownConsoles = new Set([
   'jewelry',
 ]);
 
+
+const ledger=async()=> (await (databaseEnabled?syncLedger():readData('.sync.json'))) || {versions:{},done:{}};
+const persistLedger=value=>databaseEnabled?saveLedger(value):save('.sync.json',value);
+const sign=(key,value)=>createHmac('sha256',key).update(JSON.stringify(value)).digest('hex');
+const seconds=()=>Math.floor(Date.now()/1000);
+const conflict=()=>{throw Object.assign(new Error('تغییر هم‌زمان یا انقضای نسخه میز؛ بررسی اپراتور لازم است.'),{status:409});};
+
+export async function floorSnapshot(key,at=seconds(),book=undefined){
+  book ||= await ledger();
+  const [reservations,clicks,finishes,games,data]=await Promise.all(
+    ['reservations.json','clickTime.json','finishTime.json','game_temporary.json','data.json'].map(readData));
+  const consoles=data.consoles.map(c=>({name:c.name,title:c.title,rates:Object.fromEntries(
+    Object.keys(prices).map(k=>[k,Number(c[k])]).filter(([,v])=>Number.isSafeInteger(v)&&v>0))}));
+  const timers=new Map([...clicks,...finishes].map(t=>[String(t.tableNumber),t]));
+  const rows=reservations.map(r=>({table:String(r.tableNumber),console:r.consoleType,
+    rate:Number(r.rate)||consoles.find(c=>c.name===r.consoleType)?.rates[r.priceType]||60000,
+    prepaid:r.prePayment==='pre-payment',amount:Number(r.prePaymentCost)||0,timer:timers.get(String(r.tableNumber))||null}));
+  const blocked=Object.keys(games).filter(k=>games[k]?.length);
+  const proof=(table,row)=>sign(key,[at,table,book.versions[table]||'',row||consoles]);
+  const proofs=Object.fromEntries(Object.keys(book.versions).map(k=>[k,proof(k)]));
+  for(const row of rows) proofs[row.table]=proof(row.table,row);
+  return {at,scope:sign(key,'operator'),rows,blocked,consoles,proofs,empty:proof('')};
+}
+
+async function replay(form){
+  let batch;
+  try { batch=JSON.parse(form.get('batch')); } catch { invalid('صف نامعتبر است.'); }
+  const {table,at,proof,events,id,scope}=batch||{};
+  const key=form.actor.syncKey;
+  if(!key || scope!==sign(key,'operator')) conflict();
+  if(typeof id!=='string'||typeof table!=='string'||validTable(table)!==normalizeDigits(table).trim()||
+     !/^[a-f0-9-]{36}$/.test(String(id))||!Array.isArray(events)||!events.length||events.length>200)
+    invalid('عملیات آفلاین معتبر نیست.');
+  const book=await ledger();
+  const digest=sign(key,batch);
+  if(book.done[id]){
+    if(book.done[id].digest!==digest) conflict();
+    return {duplicate:true};
+  }
+  const now=seconds();
+  if(!Number.isSafeInteger(at)||at<now-86400||at>now) conflict();
+  const current=await floorSnapshot(key,at,book);
+  if((current.proofs[table]||current.empty)!==proof||current.blocked.includes(table)) conflict();
+  let last=at;
+  for(const event of events){
+    if(!Number.isSafeInteger(event?.time)||event.time<last||event.time>now+2) invalid('زمان عملیات معتبر نیست.');
+    const f=new URLSearchParams({tableNumber:table});
+    f.eventTime=last=event.time;
+    f.actor=form.actor;
+    if(event.kind==='new'){
+      if(!current.consoles.some(c=>c.name===event.device&&Object.hasOwn(c.rates,event.price)&&c.rates[event.price]===event.rate)) conflict();
+      f.set('consoleType',event.device);
+      f.set('priceType',event.price);
+      if((await routes['process.php'](f)).error) conflict();
+      await startTimer(f,false);
+    }else if(event.kind==='start'){
+      const state=await tableState(table);
+      if(state.timer) conflict();
+      await startTimer(f,state.prepaid);
+    }else if(['pause','resume'].includes(event.kind)){
+      f.set('action',event.kind);
+      await changeTable(f);
+    }else if(event.kind==='finish' && event===events.at(-1)){
+      await routes['finish_session.php'](f);
+    }else invalid('ترتیب رویدادهای میز معتبر نیست.');
+  }
+  for(const [k,v] of Object.entries(book.done)) if(v.at<now-90000) delete book.done[k];
+  book.done[id]={digest,at:now};
+  book.versions[table]=id;
+  await persistLedger(book);
+  return {synced:true};
+}
+
 const routes = {
+  'offline-sync.php':replay,
   'register.php':registerAction,
   'table_action.php':changeTable,
   'collect_debt.php':async form=>{
@@ -745,7 +819,7 @@ const routes = {
     }
     const {timer,rate,prepaid}=await tableState(tableNumber);
     if (!timer) invalid('ابتدا زمان‌سنج میز را شروع کنید.');
-    const seconds=prepaid ? timer.finishTime-timer.startTime : Math.max(60,(timer.pausedAt || nowSeconds())-timer.clickTime);
+    const seconds=prepaid ? timer.finishTime-timer.startTime : Math.max(60,(timer.pausedAt || form.eventTime || nowSeconds())-timer.clickTime);
     if (!Number.isFinite(seconds)||seconds<=0) invalid('زمان بازی معتبر نیست.');
     form.set('playedSeconds',String(seconds));
     form.set('gameCost',String(Math.round(rate*seconds/3600)));
@@ -1665,6 +1739,13 @@ export function runAction(name, form, actor) {
   form.actor=actor;
   const apply=async()=>{
     const result=await routes[name](form);
+    if(name==='offline-sync.php' && result.duplicate) return result;
+    if(!result?.error && ['process.php','timing.php','timer.php','charging.php','table_action.php','delete_reservation.php','finish_session.php'].includes(name)){
+      const book=await ledger();
+      book.versions[normalizeDigits(form.get('tableNumber')??form.get('table-number')).trim()]=randomUUID();
+      if(form.get('action')==='move') book.versions[field(form,'target')]=randomUUID();
+      await persistLedger(book);
+    }
     if(actor && !result?.error) await update('activity.json',rows=>[
       {username:actor.username,action:name,at:new Date().toISOString()},...rows.slice(0,249)
     ]);

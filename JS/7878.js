@@ -279,6 +279,7 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
           body: formData,
         });
         const data = await response.json().catch(() => ({}));
+        if(response.ok&&!data.error) window.dispatchEvent(new Event('floor-change'));
         if (!response.ok || data.error) {
           showToast(data.error || 'خطا در ثبت میز. لطفاً مقادیر را بررسی کنید.');
           return;
@@ -348,6 +349,9 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
         Accept: 'application/json',
       },
       body: body.toString(),
+    }).then(response=>{
+      if(response.ok) window.dispatchEvent(new Event('floor-change'));
+      return response;
     });
   }
 

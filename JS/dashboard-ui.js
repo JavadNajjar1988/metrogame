@@ -8,7 +8,7 @@ import {
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=finance5';
 import { renderModernOverview } from './overview-ui.js?v=finance5';
-import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=support7';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=floor8';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -409,7 +409,7 @@ async function ensureIndexViewsPresent() {
       myGamenetEl.setAttribute('hidden', '');
       mainEl.insertBefore(myGamenetEl, document.getElementById('mgDynamicView'));
     }
-    await ensureSpaScriptLoaded('JS/7878.js?v=daily4', 'renderTablesWorkspace');
+    await ensureSpaScriptLoaded('JS/7878.js?v=floor8', 'renderTablesWorkspace');
     if (typeof window.renderTablesWorkspace === 'function') {
       window.renderTablesWorkspace({ forceFresh: true });
     }

@@ -878,7 +878,7 @@ function applyTenantBranding(tenant) {
       } catch {
         // Ignore network errors on logout
       }
-      try { localStorage.setItem('metroAccountChange',String(Date.now())); } catch {}
+      try { sessionStorage.removeItem('floor8'); localStorage.setItem('metroAccountChange',String(Date.now())); } catch {}
       window.location.href = `/login.html?tenant=${encodeURIComponent(tenant.slug)}`;
     });
 
@@ -993,6 +993,7 @@ export async function initTenantWorkspaceRuntime() {
     }
     window.__MG_ACTIVE_TENANT__ = data.tenant;
     supportState.tenant = data.tenant;
+    if(data.tenant.role!=='accountant') import('./floor.js?v=8').catch(()=>{});
     applyTenantBranding(data.tenant);
     applyTenantPlanGating(data.tenant);
 
