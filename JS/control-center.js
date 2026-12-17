@@ -1,3 +1,4 @@
+import {salesSummary,monthOf} from './central-report.mjs';
 /**
  * Metro Game Control Center — Interactive Frontend Controller
  * Strict zero-XSS escaping, in-memory Bearer token auth, and full CRM / Pipeline / Support workflows.
@@ -2289,7 +2290,7 @@ function renderSupportSection() {
                         ).join('')}
                       </select>
                       <label class="cc-cell-sub">مسئول:</label>
-                      <select class="cc-stage-select" style="width:150px;" data-ticket-field="assignedTo" data-ticket-id="${esc(activeTicket.id)}">
+                      <select class="cc-stage-select" style="width:150px;" data-ticket-field="assignedTo" ${can('assign_owner')?'':'disabled'} data-ticket-id="${esc(activeTicket.id)}">
                         <option value="">بدون کارشناس</option>
                         ${ui.data.team
                           .map(
@@ -2872,7 +2873,7 @@ function openEditSubscriptionModal(sub) {
   else {
     if (!open && manage) {
       controls=form(`<div class="cc-form-grid">
-        <label class="cc-field">طرح<select class="cc-select" name="planId">${Object.values(SUBSCRIPTION_PLANS).map(p=>
+        <label class="cc-field">طرح<select class="cc-select" name="planId" data-rate-plan>${Object.values(SUBSCRIPTION_PLANS).map(p=>
           `<option value="${esc(p.id)}" ${p.id===sub.planId?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="cc-field">مدت به روز<input class="cc-input" name="days" type="number" min="1" max="3660" value="30" required></label>
         ${amount}</div>${btn('issue','صدور صورتحساب')}`);
@@ -2888,10 +2889,24 @@ function openEditSubscriptionModal(sub) {
   }
   openModal('اشتراک '+sub.centerName, getSubscriptionStatusMeta(sub.status).label+(sub.endsAt?' · پایان دوره به وقت تهران '+date(sub.endsAt):''),
     `<p id="ccModalError" role="alert" class="cc-form-error"></p>${controls}
-    <h3>سوابق صورتحساب</h3>${invoices.map(i=>`<article class="cc-card">
-      <strong>${esc(getPlanMeta(i.planId).label)} · ${i.days} روز · ${money(i.amount)}</strong>
+    <p id="quoteInfo"></p><h3>سوابق صورتحساب</h3>${invoices.map(i=>`<article class="cc-card">
+      <strong>${esc(getPlanMeta(i.planId).label)} · ${i.days} روز · ${money(i.amount)}</strong>${i.discount?`<p>تخفیف ${i.discount} درصد از ${money(i.base)}</p>`:''}
       <p>${date(i.createdAt)} · ${states[i.state]}</p><small dir="ltr">${esc(i.id)}</small>
       <p>${i.reference?'پیگیری '+esc(i.reference):esc(i.reason || '')} ${i.until?' · پایان دوره '+date(i.until):''}</p></article>`).join('') || 'صورتحساب صادر نشده است.'}`);
+  const select=dom.modalBody.querySelector('[data-rate-plan]');
+  if(select){
+    const fields=select.form.elements;
+    select.onchange=()=>{
+      const rate=ui.data.rates?.[select.value];
+      fields.days.readOnly=fields.amount.readOnly=!!rate;
+      fields.days.value=rate?.days||30;
+      fields.amount.value=rate?.net||'';
+      document.getElementById('quoteInfo').textContent=rate?
+        'تعرفه '+money(rate.base)+' با '+rate.discount+' درصد تخفیف، مبلغ نهایی '+money(rate.net):
+        'برای این طرح تعرفه‌ای تعیین نشده است. مبلغ و مدت را وارد کنید.';
+    };
+    select.onchange();
+  }
 }
 
 function openProvisionedPanelModal(provisioned) {
@@ -3658,6 +3673,7 @@ document.addEventListener('submit', async (e) => {
     const action=e.submitter?.value;
     if (!action || (action==='cancel' && !confirm('اعتبار باقیمانده لغو شود؟ این کار بازپرداخت بانکی انجام نمی‌دهد.'))) return;
     const body={action,revision:Number(form.dataset.revision),...Object.fromEntries(new FormData(form))};
+    if (action==='issue') body.rateRevision=ui.data.rates?.[body.planId]?.revision;
     if (form.dataset.invoice) body.invoiceId=form.dataset.invoice;
     for (const field of ['days','amount']) if (body[field]) body[field]=Number(body[field]);
     e.submitter.disabled=true;
@@ -3805,7 +3821,7 @@ function computeStateFingerprint(state) {
     .map((t) => `${t.id}:${t.status}:${t.updatedAt || t.createdAt || ''}:${(t.messages || []).length}`)
     .join(',');
   const subSig = (state.subscriptions || []).map((s) => `${s.id}:${s.status}:${s.updatedAt || ''}`).join(',');
-  return `${reqSig}|${tktSig}|${subSig}`;
+  return `${reqSig}|${tktSig}|${subSig}|${JSON.stringify(state.rates)}|${state.customers.map(x=>x.revision||0).join(",")}`;
 }
 
 function stopLiveSync() {
@@ -4074,3 +4090,126 @@ document.getElementById('securityBtn').onclick=async()=>{
     } catch(e) { alert(e.message); }
   }
 };
+
+const opDate=value=>value?new Date(value).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}):'ثبت نشده';
+const opMoney=n=>n.toLocaleString('fa-IR')+' تومان';
+async function openOperations(tab='',month=''){
+  const snapshot=await api('/api/control-center/operations');
+  if(!authToken)return;
+  ui.data=snapshot.state;
+  renderAll();
+  const data=ui.data;
+  const manage=can('assign_owner'), financial=can('verify_payment');
+  const tabs={};
+  if(can('manage_tickets'))tabs.panels='پایش مجموعه‌ها';
+  if(can('manage_requests')||financial)tabs.clients='پرونده مشتریان';
+  if(can('manage_requests')||financial)tabs.sales='درآمد و عملکرد فروش';
+  if(can('manage_settings'))tabs.rates='تعرفه و تخفیف';
+  if(can('manage_tickets'))tabs.log='سابقه بررسی‌ها';
+  if(!Object.hasOwn(tabs,tab))tab=Object.keys(tabs)[0];
+  const btn=(key,text,id='')=>`<button type="button" class="cc-btn cc-btn-sm" data-op="${key}" data-id="${esc(id)}">${esc(text)}</button>`;
+  const input=(key,title,value='',type='text',extra='')=>`<label>${title}<input class="cc-input" name="${key}" type="${type}" value="${esc(String(value))}" ${extra}></label>`;
+  const submit=title=>`<button class="cc-btn cc-btn-primary cc-btn-sm" type="submit">${title}</button>`;
+  const card=(body,query='')=>`<article class="op-card" data-filter="${esc(query)}">${body}</article>`;
+  const status=s=>esc(getSubscriptionStatusMeta(s).label);
+  const plan=id=>esc(getPlanMeta(id).label);
+  const clients=data.customers.filter(c=>!c.isDemo);
+  const subs=data.subscriptions.filter(s=>!s.isDemo);
+  const byId=id=>clients.find(c=>c.id===id);
+  const next=(c,sub)=>btn('client','پرونده',c.id)+(financial&&sub?btn('bill','صورتحساب و تمدید',sub.id):'');
+  let body='';
+  if(tab==='panels'){
+    body='<p>سلامت داده، نتیجه خواندن اطلاعات پایه، رزروها و سابقه فعالیت در همین لحظه است. تعداد نشست‌ها نشان‌دهنده حضور قطعی کاربر نیست.</p>';
+    body+=snapshot.panels.map(t=>{
+      const tickets=data.tickets.filter(k=>k.customerId===t.customerId&&!['resolved','closed'].includes(k.status));
+      const sub=subs.find(s=>s.customerId===t.customerId);
+      return card(`<strong>${esc(t.name)}</strong> · ${plan(t.planId)} · ${status(t.status)}
+        <p>${t.ready?'داده‌ها قابل خواندن':'خطا در خواندن داده‌ها'} · ${t.sessions} نشست معتبر · ${tickets.length} درخواست پشتیبانی باز</p>
+        <small>آخرین ورود مالک ${opDate(t.lastLogin)} · آخرین فعالیت ${opDate(t.lastAction)} · پایان اشتراک ${opDate(t.endsAt)}</small>
+        <div class="op-line">${next({id:t.customerId},sub)}${btn('ticket','ثبت تیکت',t.customerId)}</div>
+        ${tickets.map(k=>`<details><summary>${esc(k.id)} · ${esc(k.subject)}</summary>
+        ${btn('reply','مشاهده و پاسخ',k.id)}
+        <form data-task="diagnose" data-id="${esc(t.id)}" class="op-line">
+        <input type="hidden" name="ticketId" value="${esc(k.id)}">
+        ${input('reason','دلیل بررسی فنی','','text','minlength="4" required')}${submit('بررسی فقط‌خواندنی')}<output></output></form></details>`).join('')}`,
+        t.name+' '+t.slug+' '+status(t.status));
+    }).join('')||'هنوز پنلی تحویل نشده است.';
+  } else if(tab==='clients'){
+    body=clients.map(c=>{
+      const sub=subs.find(s=>s.customerId===c.id);
+      return card(`<strong>${esc(c.centerName)}</strong> · ${esc(c.name)} · <bdi>${esc(c.phone)}</bdi>
+        <p>${esc(c.city)} · ${sub?plan(sub.planId)+' · '+status(sub.status):'بدون اشتراک'}</p>
+        <div class="op-line">${next(c,sub)}</div>
+        ${manage?`<details><summary>ویرایش مشخصات مشتری</summary>
+          <form data-task="customer" data-id="${esc(c.id)}" class="op-grid">
+          ${input('customerName','مسئول',c.name)}${input('centerName','مجموعه',c.centerName)}
+          ${input('phone','تلفن',c.phone)}${input('city','شهر',c.city)}${input('email','رایانامه',c.email||'','email')}
+          ${submit('ذخیره مشخصات')}</form></details>`:''}`,[c.name,c.centerName,c.phone,c.city,sub?.status&&status(sub.status)].join(' '));
+    }).join('')||'پرونده‌ای ثبت نشده است.';
+  } else if(tab==='rates'){
+    body='<p>مبلغ به تومان است. تغییر تعرفه فقط روی صورتحساب‌های جدید اثر دارد. برای پایان تخفیف، درصد را صفر کنید.</p>';
+    for(const id of Object.keys(SUBSCRIPTION_PLANS)){
+      const r=data.rates[id];
+      body+=card(`<strong>${plan(id)}</strong> · ${r?opMoney(r.net):'قیمت‌گذاری دستی'}
+      <form class="op-grid" data-id="${id}" data-task="rate">
+      ${input('base','تعرفه',r?.base,'number','min="1" required')}${input('days','روز',r?.days||30,'number','min="1" max="3660" required')}
+      ${input('discount','درصد تخفیف',r?.discount||0,'number','min="0" max="99" required')}${submit('ذخیره تعرفه')}</form>`);
+    }
+  } else if(tab==='sales'){
+    const report=salesSummary(data,month);
+    const months=new Set([monthOf(Date.now()),...[...data.requests,...data.calls,...subs,...subs.flatMap(s=>s.invoices)].flatMap(x=>[x.paidAt,x.calledAt,x.createdAt,x.closedAt,x.endsAt]).filter(Boolean).map(monthOf)]);
+    body=`<label>ماه شمسی <select class="cc-select" id="opsMonth"><option value="">کل دوره</option>${[...months].sort().reverse().map(m=>`<option ${month===m?'selected':''}>${m}</option>`).join('')}</select></label>`;
+    if(financial)body+=card(`<strong>واریزهای تأییدشده ${opMoney(report.net)}</strong><p>سهم تمدید ${opMoney(report.renewals)} · تعداد ${report.cash.length}</p>
+      ${report.cash.map(i=>`<small>${opDate(i.paidAt)} · ${esc(i.center)} · ${opMoney(i.amount)} · ${esc(i.reference)}</small>`).join('')}`);
+    if(manage)body+='<h3>عملکرد کارشناسان</h3>'+report.reps.map(r=>card(`<strong>${esc(r.name)}</strong> · ${r.leads} درخواست · ${r.calls} تماس · ${r.won} فروش · ${r.lost} از دست رفته · ${opMoney(r.revenue)}`)).join('');
+    body+='<h3>فرصت‌های از دست رفته و اشتراک‌های پایان‌یافته</h3>'+([...report.lost,...report.churn].map(r=>card(esc(r.centerName)+' · '+(r.lossReason?esc(r.lossReason):status(r.status))+' '+btn('client','پرونده',r.customerId))).join('')||'موردی ثبت نشده است.');
+  } else {
+    body=snapshot.audit.map(row=>card(`<strong>${esc(row.actorName)}</strong> · ${opDate(row.at)}
+      <p>${row.kind==='diagnose'?esc(row.ticketId)+' · '+esc(row.reason)+' · '+(row.allowed?(row.ready?'دسترسی خواندنی ثبت شد':'خطای بررسی'):'رد شد'):
+      row.kind==='ticket'?esc(row.ticketId)+' · '+esc(getSupportStatusMeta(row.status).label):
+      row.kind==='message'?esc(row.ticketId)+(row.mode==='reply'?' · پاسخ':' · یادداشت داخلی'):
+      row.kind==='rate'?plan(row.planId)+' · تعرفه جدید '+opMoney(row.value.net):'ویرایش پرونده '+esc(byId(row.customerId)?.centerName||'')}</p>`)).join('')||'سابقه‌ای ثبت نشده است.';
+  }
+  openModal('مدیریت و پایش مجموعه‌ها','زمان بررسی '+opDate(snapshot.checkedAt)+' · بدون داده‌های نمایشی',
+    `<div id="ops"><nav>${Object.entries(tabs).map(([id,title])=>btn('tab',title,id)).join('')}${btn('refresh','تازه‌سازی')}</nav>
+    ${['clients','panels'].includes(tab)?'<input id="opsSearch" type="search" class="cc-input" placeholder="جست‌وجو در فهرست">':''}${body}</div>`);
+  const root=document.getElementById('ops');
+  root.querySelector('[data-id="'+tab+'"]')?.classList.add('cc-btn-primary');
+  const again=(t,m)=>openOperations(t,m).catch(e=>showToast(e.message,'danger'));
+  root.oninput=e=>{
+    if(e.target.id==='opsSearch')root.querySelectorAll('[data-filter]').forEach(x=>x.hidden=!x.dataset.filter.toLowerCase().includes(e.target.value.trim().toLowerCase()));
+  };
+  root.onchange=e=>{if(e.target.id==='opsMonth')again(tab,e.target.value)};
+  root.onclick=e=>{
+    const button=e.target.closest('[data-op]');
+    if(!button)return;
+    const {op,id}=button.dataset;
+    if(op==='tab')again(id);
+    if(op==='refresh')again(tab,month);
+    if(op==='client'){closeModal();navigateTo('customers',{customerId:id})}
+    if(op==='bill')openEditSubscriptionModal(subs.find(s=>s.id===id));
+    if(op==='ticket')openNewTicketModal(id);
+    if(op==='reply'){closeModal();ui.ticketStatusFilter='all';ui.ticketSearch='';navigateTo('support',{ticketId:id})}
+  };
+  root.onsubmit=async e=>{
+    e.preventDefault();e.stopPropagation();
+    const form=e.target;
+    const {task,id}=form.dataset;
+    const fields=Object.fromEntries(new FormData(form));
+    e.submitter.disabled=true;
+    try{
+      if(task==='diagnose'){
+        const result=await api('/api/control-center/diagnose',{method:'POST',body:{...fields,tenantId:id}});
+        form.querySelector('output').textContent=result.ready?
+          result.tables+' میز رزرو شده · '+result.rates+' دستگاه تعریف‌شده · آخرین عملیات '+opDate(result.lastAction)+' · تعداد رویدادهای اخیر '+result.recent.length:'خواندن داده‌ها ممکن نیست.';
+        return;
+      }
+      if(task==='customer')await api('/api/control-center/customer',{method:'PATCH',body:{...fields,id,revision:byId(id).revision||0}});
+      if(task==='rate')await api('/api/control-center/rates',{method:'POST',body:{planId:id,base:Number(fields.base),days:Number(fields.days),discount:Number(fields.discount),revision:data.rates[id]?.revision||0}});
+      await openOperations(tab);
+      showToast('تغییرات ذخیره شد.');
+    }catch(err){showToast(err.message,'danger')}
+    finally{e.submitter.disabled=false}
+  };
+}
+document.getElementById('operationsBtn').onclick=()=>openOperations().catch(e=>showToast(e.message,'danger'));

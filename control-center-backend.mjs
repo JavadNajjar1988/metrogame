@@ -1014,13 +1014,16 @@ async function provisionOrSyncTenantForSubscription(store, sub, actorName, actor
 }
 
 function sanitizeStoreForClient(store, session) {
+  // Exclude the starter records and their linked activity without deleting stored data.
+  const demos=new Set(store.customers.filter(c=>c.isDemo).map(c=>c.id));
+  const live=row=>!row.isDemo&&!demos.has(row.customerId);
   const currentStaff =
     store.team.find((m) => m.id === session.staffId) ||
     { id: session.staffId, name: session.name, username: session.username || '', role: session.role, title: 'عضو تیم', email: '', active: true };
 
   return {
     meta: {
-      seededWithDemoData: Boolean(store.meta?.seededWithDemoData),
+      seededWithDemoData: false,
       authMode: getAuthMode(store),
     },
     currentUser: {
@@ -1032,17 +1035,18 @@ function sanitizeStoreForClient(store, session) {
       email: currentStaff.email,
       permissions: INTERNAL_ROLES[currentStaff.role]?.permissions || [],
     },
+    rates:store.rates||{},
     otherSessions: [...sessions.values()].filter(x=>x.staffId===session.staffId && x.token!==session.token && x.expiresAt>Date.now()).length,
     loginHistory: (store.loginHistory || []).filter(x=>session.role==='admin'||x.id===session.staffId),
     team: store.team.map(sanitizeTeamMember),
-    customers: store.customers,
-    requests: session.role !== 'support_rep' ? store.requests : [],
-    calls: session.role !== 'finance' ? store.calls : [],
-    followUps: session.role !== 'finance' ? store.followUps : [],
-    subscriptions: store.subscriptions.map(sub=>view(sub,hasRolePermission(session.role,'verify_payment'))),
+    customers: store.customers.filter(live),
+    requests: session.role !== 'support_rep' ? store.requests.filter(live) : [],
+    calls: session.role !== 'finance' ? store.calls.filter(live) : [],
+    followUps: session.role !== 'finance' ? store.followUps.filter(live) : [],
+    subscriptions: store.subscriptions.filter(live).map(sub=>view(sub,hasRolePermission(session.role,'verify_payment'))),
     tenants: hasRolePermission(session.role,'manage_subscriptions') ? (store.tenants || []).map(t=>sanitizeTenantForClient({...t,status:effective(store.subscriptions.find(s=>s.id===t.subscriptionId))})) : [],
-    tickets: hasRolePermission(session.role,'manage_tickets') ? store.tickets : [],
-    activities: ['admin','manager'].includes(session.role) ? store.activities : [],
+    tickets: hasRolePermission(session.role,'manage_tickets') ? store.tickets.filter(live) : [],
+    activities: ['admin','manager'].includes(session.role) ? store.activities.filter(live) : [],
   };
 }
 
@@ -1191,7 +1195,7 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
   const combinedNotes = enrichedNoteParts.join(' · ');
 
   let customer = store.customers.find(
-    (c) => c.phone === normalized.phone || (c.centerName === normalized.centerName && c.name === normalized.customerName)
+    (c) => !c.isDemo && c.phone === normalized.phone && c.centerName === normalized.centerName
   );
   if (!customer) {
     customer = {
@@ -1216,7 +1220,7 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
       isDemo: false,
     };
     store.customers.unshift(customer);
-  } else {
+  } else if (normalized.source!=='landing_page') {
     if (normalized.email && !customer.email) customer.email = normalized.email;
     if (normalized.city && !customer.city) customer.city = normalized.city;
     if (normalized.stationCount) customer.stationCount = normalized.stationCount;
@@ -1303,6 +1307,39 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
   });
 
   return { request: reqRecord, customer };
+}
+
+function nextTicketId(store){
+  return 'TKT-'+(1+store.tickets.reduce((n,t)=>Math.max(n,Number(t.id.split('-')[1])||0),309));
+}
+function trace(store,session,kind,details){
+  const row={...details,kind,id:uid('log'),at:new Date().toISOString(),actor:session.staffId,actorName:session.name};
+  (store.centralLog ||= []).unshift(row);
+  return row;
+}
+async function inspectPanel(t,details=false){
+  try{
+    return await runWithDataDir(databaseEnabled?t.id:resolveTenantDirectory(t.slug),()=>readSnapshot(async()=>{
+      const [data,reservations,actions]=await Promise.all(['data.json','reservations.json','activity.json'].map(readData));
+      if(!Array.isArray(data.consoles)||!Array.isArray(reservations)||!Array.isArray(actions)) throw Error('shape');
+      return {ready:true,lastAction:actions[0]?.at||null,...(details?{
+        rates:data.consoles.length,tables:reservations.length,
+        recent:actions.slice(0,10).map(({action,at})=>({action,at}))
+      }:{})};
+    }));
+  }catch{return {ready:false}}
+}
+async function panelList(store){
+  const rows=[];
+  for(const t of store.tenants){
+    const sub=store.subscriptions.find(s=>s.id===t.subscriptionId&&s.customerId===t.customerId);
+    if(sub?.isDemo)continue;
+    const probe=await inspectPanel(t);
+    const sessions=[...tenantSessions.values()].filter(x=>x.tenantId===t.id&&x.expiresAt>Date.now()&&liveAccount(t,x)).length;
+    rows.push({id:t.id,customerId:t.customerId,name:t.centerName,slug:t.slug,status:effective(sub),
+      planId:sub?.planId,endsAt:sub?.endsAt,lastLogin:t.lastLoginAt,sessions,...probe});
+  }
+  return rows;
 }
 
 export async function handleControlCenterApi(request, response, pathname) {
@@ -1434,7 +1471,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         error: 'فایل لوگوی ارسالی معتبر نیست. فقط تصویر واقعی PNG، JPG یا WebP پذیرفته می‌شود.',
       });
     }
-    const created = await mutateStore((store) => createPurchaseInquiryRecord(store, check.normalized, 'فرم سایت'));
+    const created = await mutateStore((store) => createPurchaseInquiryRecord(store, {...check.normalized,source:'landing_page',assignedTo:''}, 'فرم سایت'));
     return sendJson(response, 201, {
       ok: true,
       requestId: created.request.id,
@@ -1460,6 +1497,73 @@ export async function handleControlCenterApi(request, response, pathname) {
     return sendJson(response,200,{ok:true});
   }
   // 7. Full Control Center State
+  if(pathname==='/api/control-center/operations' && method==='GET'){
+    const store=await readStore();
+    const supervisor=['admin','manager'].includes(session.role);
+    const panels=hasRolePermission(session.role,'manage_tickets')?await panelList(store):[];
+    const audit=(store.centralLog||[]).filter(x=>supervisor||x.actor===session.staffId);
+    return sendJson(response,200,{panels,audit,state:sanitizeStoreForClient(store,session),checkedAt:new Date().toISOString()});
+  }
+  if(pathname==='/api/control-center/rates' && method==='POST'){
+    if(!hasRolePermission(session.role,'manage_settings')) deny();
+    const {planId,base,discount,days,revision}=await readJsonBody(request);
+    if(typeof planId!=='string'||!Object.hasOwn(SUBSCRIPTION_PLANS,planId)||
+      !Number.isSafeInteger(base)||base<1||base>1e12||!Number.isInteger(discount)||discount<0||discount>99||
+      !Number.isInteger(days)||days<1||days>3660) deny('تعرفه، درصد تخفیف یا مدت معتبر نیست.',400);
+    const net=base-Math.round(base*discount/100);
+    if(net<1) deny('مبلغ نهایی باید مثبت باشد.',400);
+    const rate=await mutateStore(store=>{
+      store.rates ||= {};
+      const old=store.rates[planId];
+      if(revision!==(old?.revision||0))deny('تعرفه تغییر کرده است.',409);
+      const value={base,discount,days,net,revision:revision+1};
+      store.rates[planId]=value;
+      trace(store,session,'rate',{planId,old,value});
+      return value;
+    });
+    return sendJson(response,200,{rate});
+  }
+  if(pathname==='/api/control-center/customer' && method==='PATCH'){
+    if(!hasRolePermission(session.role,'assign_owner'))deny();
+    const body=await readJsonBody(request);
+    const {ok,normalized}=validatePurchaseRequestInput(body);
+    if(!ok)deny('نام، شماره تماس و مشخصات مجموعه را بررسی کنید.',400);
+    await mutateStore(store=>{
+      const c=store.customers.find(x=>x.id===body.id&&!x.isDemo);
+      if(!c)deny('پرونده یافت نشد.',404);
+      if((c.revision||0)!==body.revision)deny('پرونده تغییر کرده است.',409);
+      const {customerName:name,centerName,phone,city,email}=normalized;
+      if(store.customers.some(x=>!x.isDemo&&x.id!==c.id&&x.phone===phone&&x.centerName===centerName))deny('پرونده تکراری است.',409);
+      const patch={name,centerName,phone,city,email};
+      const fields=Object.keys(patch).filter(k=>c[k]!==patch[k]);
+      Object.assign(c,patch,{revision:body.revision+1});
+      for(const r of store.requests.filter(x=>x.customerId===c.id)) Object.assign(r,{customerName:name,centerName,phone,city,email});
+      for(const row of [...store.subscriptions,...store.tickets,...store.tenants]) if(row.customerId===c.id)row.centerName=centerName;
+      for(const row of store.tenants.filter(t=>t.customerId===c.id))row.city=city;
+      trace(store,session,'customer',{customerId:c.id,fields});
+    });
+    return sendJson(response,200,{ok:true});
+  }
+  if(pathname==='/api/control-center/diagnose' && method==='POST'){
+    const {tenantId,ticketId,reason}=await readJsonBody(request);
+    const outcome=await mutateStore(async store=>{
+      const tenant=store.tenants.find(t=>t.id===tenantId);
+      const ticket=store.tickets.find(t=>t.id===ticketId);
+      const note=String(reason||'').trim().slice(0,240);
+      const permitted=hasRolePermission(session.role,'manage_tickets') && tenant && ticket &&
+        ticket.customerId===tenant.customerId && !['closed','resolved'].includes(ticket.status) &&
+        (session.role!=='support_rep'||ticket.assignedTo===session.staffId) && note.length>=4;
+      const log=trace(store,session,'diagnose',{tenantId:String(tenantId||'').slice(0,80),ticketId:String(ticketId||'').slice(0,80),reason:note,allowed:!!permitted});
+      if(!permitted)return null;
+      const result=await inspectPanel(tenant,true);
+      log.ready=result.ready;
+      log.scope='counts-and-activity';
+      record(tenant,session.name,'بررسی فنی پشتیبانی',ticket.id);
+      return result;
+    });
+    if(!outcome)deny('بررسی به تیکت باز همان مجموعه، مسئول مجاز و علت نیاز دارد.');
+    return sendJson(response,200,outcome);
+  }
   if (pathname === '/api/control-center/state' && method === 'GET') {
     const store = await readStore();
     return sendJson(response, 200, sanitizeStoreForClient(store, session));
@@ -1504,11 +1608,11 @@ export async function handleControlCenterApi(request, response, pathname) {
           throw Object.assign(new Error('تغییر مسئول درخواست فقط برای مدیر فروش یا مدیر پلتفرم مجاز است.'), { status: 403 });
         }
         const nextStaff = body.assignedTo ? store.team.find((m) => m.id === body.assignedTo) : null;
-        if (body.assignedTo && !nextStaff) {
+        if (body.assignedTo && (!nextStaff || nextStaff.active===false || !hasRolePermission(nextStaff.role,'manage_requests'))) {
           throw Object.assign(new Error('کارشناس انتخاب‌شده معتبر نیست.'), { status: 400 });
         }
         reqItem.assignedTo = nextStaff ? nextStaff.id : '';
-        if (customer && nextStaff) customer.assignedTo = nextStaff.id;
+        if (customer) customer.assignedTo = nextStaff?.id||'';
         if (reqItem.salesStatus === 'new_request' && nextStaff) {
           reqItem.salesStatus = 'assigned';
         }
@@ -1528,6 +1632,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       const requestedStage = body.pipelineStage;
       const requestedStatus = body.salesStatus;
       if (requestedStage !== undefined || requestedStatus !== undefined) {
+        if(reqItem.salesStatus==='won')deny('فروش قطعی است. تغییرات را در اشتراک انجام دهید.',409);
         const targetStage = requestedStage || getSalesStatusMeta(requestedStatus).pipelineStage;
         if (targetStage==='won' && !hasRolePermission(session.role,'manage_subscriptions')) deny();
         const targetStatus = requestedStatus || getPipelineStageMeta(targetStage).defaultStatus;
@@ -1616,8 +1721,9 @@ export async function handleControlCenterApi(request, response, pathname) {
       const cust = store.customers.find((c) => c.id === check.normalized.customerId);
       if (!cust) throw Object.assign(new Error('مشتری یافت نشد.'), { status: 404 });
 
+      if(body.requestId&&!store.requests.some(r=>r.id===body.requestId&&r.customerId===cust.id))deny('درخواست برای این مشتری ثبت نشده است.',400);
       const linkedReq =
-        store.requests.find((r) => r.id === body.requestId) ||
+        store.requests.find((r) => r.id === body.requestId && r.customerId===cust.id) ||
         store.requests.find((r) => r.customerId === cust.id && r.salesStatus !== 'won' && r.salesStatus !== 'lost') ||
         store.requests.find((r) => r.customerId === cust.id);
 
@@ -1631,7 +1737,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         requirements: check.normalized.requirements,
         nextAction: check.normalized.nextAction,
         nextFollowUpAt: check.normalized.nextFollowUpAt,
-        repId: check.normalized.repId || session.staffId,
+        repId: hasRolePermission(session.role,'assign_owner') && check.normalized.repId || session.staffId,
       };
       store.calls.unshift(callRecord);
 
@@ -1646,7 +1752,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         if (!linkedReq.assignedTo && callRecord.repId) linkedReq.assignedTo = callRecord.repId;
 
         // Apply optional suggested status unless already won/lost (never auto-won!)
-        if (body.applyStatus && SALES_STATUSES.some((s) => s.id === body.applyStatus) && body.applyStatus !== 'won') {
+        if (!['lost','won'].includes(linkedReq.salesStatus) && body.applyStatus && SALES_STATUSES.some((s) => s.id === body.applyStatus) && body.applyStatus !== 'won') {
           linkedReq.salesStatus = body.applyStatus;
           linkedReq.pipelineStage = getSalesStatusMeta(body.applyStatus).pipelineStage;
         } else if (linkedReq.salesStatus === 'new_request' || linkedReq.salesStatus === 'assigned') {
@@ -1884,21 +1990,21 @@ export async function handleControlCenterApi(request, response, pathname) {
       const cust = store.customers.find((c) => c.id === customerId);
       const nowIso = new Date().toISOString();
       const ticket = {
-        id: `TKT-${309 + store.tickets.length}`,
+        id: nextTicketId(store),
         customerId: cust?.id || '',
         centerName: cust?.centerName || String(body.centerName || 'مجموعه ثبت‌نشده').trim().slice(0, 120),
         subject,
         category,
         status: 'new',
         priority,
-        assignedTo: String(body.assignedTo || (session.role === 'support_rep' ? session.staffId : 'staff-5')),
+        assignedTo: session.role==='support_rep'?session.staffId:String(body.assignedTo||session.staffId),
         createdAt: nowIso,
         updatedAt: nowIso,
         messages: [
           {
             id: uid('tm'),
-            authorName: cust ? `${cust.name} (مشتری)` : session.name,
-            kind: 'customer',
+            authorName: session.name, actorId:session.staffId,
+            kind: 'reply',
             body: description,
             createdAt: nowIso,
           },
@@ -1906,6 +2012,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         isDemo: false,
       };
       store.tickets.unshift(ticket);
+      trace(store,session,'ticket',{ticketId:ticket.id,status:ticket.status,assignedTo:ticket.assignedTo});
       return sanitizeStoreForClient(store, session);
     });
     return sendJson(response, 201, { state: updatedState });
@@ -1933,9 +2040,13 @@ export async function handleControlCenterApi(request, response, pathname) {
         ticket.priority = body.priority;
       }
       if (body.assignedTo !== undefined) {
-        ticket.assignedTo = String(body.assignedTo).trim();
+        if(!hasRolePermission(session.role,'assign_owner'))deny();
+        const assignee=String(body.assignedTo).trim();
+        if(assignee&&!store.team.some(m=>m.id===assignee&&m.active!==false&&hasRolePermission(m.role,'manage_tickets')))deny('مسئول پشتیبانی معتبر نیست.',400);
+        ticket.assignedTo = assignee;
       }
       ticket.updatedAt = new Date().toISOString();
+      trace(store,session,'ticket',{ticketId:ticket.id,status:ticket.status,assignedTo:ticket.assignedTo});
       return sanitizeStoreForClient(store, session);
     });
     return sendJson(response, 200, { state: updatedState });
@@ -1960,7 +2071,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       const nowIso = new Date().toISOString();
       ticket.messages.push({
         id: uid('tm'),
-        authorName: session.name,
+        authorName: session.name, actorId:session.staffId,
         kind,
         body: text,
         createdAt: nowIso,
@@ -1969,6 +2080,7 @@ export async function handleControlCenterApi(request, response, pathname) {
         ticket.status = 'awaiting_customer';
       }
       ticket.updatedAt = nowIso;
+      trace(store,session,'message',{ticketId:ticket.id,mode:kind});
       return sanitizeStoreForClient(store, session);
     });
     return sendJson(response, 201, { state: updatedState });
@@ -2531,12 +2643,8 @@ export async function handleTenantApi(request, response, pathname) {
       const nowIso = new Date().toISOString();
       const defaultSupportRep =
         (store.team || []).find((m) => m.active !== false && m.role === 'support_rep')?.id || '';
-      const existingNums = store.tickets
-        .map((t) => Number.parseInt(String(t.id || '').replace(/^TKT-/i, ''), 10))
-        .filter((n) => Number.isFinite(n));
-      const nextNum = Math.max(309, ...(existingNums.length ? existingNums : [308])) + 1;
       const ticket = {
-        id: `TKT-${nextNum}`,
+        id: nextTicketId(store),
         customerId: ctx.customerId,
         centerName: ctx.centerName,
         subject: check.normalized.subject,

@@ -1,3 +1,4 @@
+import {salesSummary} from './JS/central-report.mjs';
 import {computeIncomeReportMetrics} from './JS/dashboard-metrics.mjs';
 import {normalizePaymentRecords} from './JS/overview-analytics.mjs';
 import {otp} from './access.mjs';
@@ -68,6 +69,9 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     assert.equal(login.state.currentUser.role,role);
     assert.ok(!JSON.stringify(login.state).includes('passwordHash'));
     await assert.rejects(call(admin+'team',{}),/403/);
+    await assert.rejects(call(admin+'rates',{}),/403/);
+    if(role!=='manager')await assert.rejects(call(admin+'customer',{},'PATCH'),/403/);
+    if(role==='sales_rep'||role==='finance')assert.deepEqual((await call(admin+'operations')).panels,[]);
     if(role!=='manager') await assert.rejects(call(admin+'subscriptions/none',{action:'apply'},'PATCH'),/403/);
     await assert.rejects(call(admin+'subscriptions/none',{action:'verify'},'PATCH'),['manager','finance'].includes(role)?/404/:/403/);
     if(role!=='manager') await assert.rejects(call(admin+'subscriptions/none',{status:'active'},'PATCH'),/403/);
@@ -78,7 +82,19 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     token=adminToken;
   }
   const access='/api/tenant/access';
-  let previous;
+  assert.ok(!(await call(admin+'state')).customers.some(c=>c.isDemo));
+  const sales=await call(admin+'team',{name:'Real Sales',username:'rep_real',password:randomUUID(),role:'sales_rep',active:true});
+  const seller=sales.state.team.find(x=>x.username==='rep_real');
+  const rate={planId:'gold',base:312500,discount:20,days:30,revision:0};
+  assert.equal((await call(admin+'rates',rate)).rate.net,250000);
+  await assert.rejects(call(admin+'rates',rate),/409/);
+  const lost=await call(admin+'public/inquiries',{customerName:'Lost Owner',centerName:'Lost Club',phone:'09122000111',city:'Test',planId:'basic'});
+  await call(admin+'requests/'+lost.requestId,{pipelineStage:'lost',lossReason:'Price too high'},'PATCH');
+  const passcode=randomUUID();
+  const support=await call(admin+'team',{name:'Club Support',username:'club_support',password:passcode,role:'support_rep',active:true});
+  const agent=support.state.team.find(m=>m.username==='club_support');
+  const agentToken=(await call(admin+'auth/login',{username:'club_support',passcode})).token;
+  let previous,firstTenant;
   for (const id of [1, 2]) {
     const q = await call(admin + 'public/inquiries', {
       customerName:'Test Owner', centerName:'Club ' + id, phone:'0912000000' + id, city:'Test', planId:'gold',
@@ -88,10 +104,17 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     const state=await call(admin+'state');
     const customerId=state.requests.find(r=>r.id===q.requestId).customerId;
     const sub=state.subscriptions.find(s=>s.customerId===customerId);
+    await call(reqPath,{assignedTo:seller.id},'PATCH');
+    await call(admin+'calls',{customerId,requestId:q.requestId,repId:seller.id,calledAt:new Date().toISOString(),outcome:'answered',summary:'Confirmed sale'});
     const update=body=>call(admin+'subscriptions/'+sub.id,body,'PATCH');
     const latest=res=>res.state.subscriptions.find(s=>s.id===sub.id);
     await assert.rejects(update({status:'active',paymentStatus:'verified'}),/409/);
-    const issue={action:'issue',amount:250000,planId:'gold',days:30};
+    const issue={action:'issue',amount:250000,planId:'gold',days:30,rateRevision:1};
+    await assert.rejects(update({...issue,amount:10}),/400/);
+    await assert.rejects(update({...issue,rateRevision:0}),/409/);
+    const customer={id:customerId,customerName:'Owner '+id,centerName:'Updated Club '+id,city:'Test',phone:'0912000000'+id,revision:0};
+    await call(admin+'customer',customer,'PATCH');
+    await assert.rejects(call(admin+'customer',customer,'PATCH'),/409/);
     const failed=latest(await update(issue)).invoices[0];
     await assert.rejects(update(issue),/409/);
     await assert.rejects(update({action:'apply',invoiceId:failed.id}),/409/);
@@ -128,6 +151,39 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     assert.equal(ledger.length,1);
     assert.equal(ledger[0].gameTotal,10000);
     await workingDay(call);
+    const snapshot=await call(admin+'operations');
+    const panel=snapshot.panels.find(t=>t.id===tenant.id);
+    assert.ok(panel.ready&&panel.sessions===1&&panel.name===customer.centerName);
+    const report=salesSummary(snapshot.state);
+    assert.equal(report.net,id*500000);
+    assert.equal(report.renewals,id*250000);
+    assert.equal(report.lost.length,1);
+    const performance=report.reps.find(x=>x.id===seller.id);
+    assert.equal(performance.won,id);
+    assert.equal(performance.calls,id);
+    assert.equal(performance.revenue,id*500000);
+    assert.equal(salesSummary(snapshot.state,'1300/01').net,0);
+    const {ticket}=await call('/api/tenant/tickets',{subject:'Game tables',description:'Table help please'});
+    const diag={tenantId:tenant.id,ticketId:ticket.id,reason:'Table status'};
+    const path=admin+'tickets/'+ticket.id;
+    if(firstTenant)await assert.rejects(call(admin+'diagnose',{...diag,tenantId:firstTenant}),/403/);
+    firstTenant=tenant.id;
+    await call(path,{assignedTo:agent.id},'PATCH');
+    token=agentToken;
+    const resultDiag=await call(admin+'diagnose',diag);
+    assert.ok(resultDiag.ready&&resultDiag.recent.length>0);
+    assert.ok(!JSON.stringify(resultDiag).includes('password'));
+    await call(path+'/messages',{body:'Staff only',kind:'internal_note'});
+    await call(path+'/messages',{body:'Resolved OK',kind:'reply'});
+    const mine=await call('/api/tenant/tickets');
+    assert.equal(mine.tickets[0].messages.at(-1).body,'Resolved OK');
+    assert.ok(!JSON.stringify(mine).includes('Staff only'));
+    await call(path,{status:'resolved'},'PATCH');
+    await assert.rejects(call(admin+'diagnose',diag),/403/);
+    token=adminToken;
+    const {audit}=await call(admin+'operations');
+    assert.ok(audit.some(r=>r.ticketId===ticket.id&&r.allowed&&r.actor===agent.id));
+    assert.ok(audit.some(r=>r.ticketId===ticket.id&&r.allowed===false));
     const owner=cookie;
     const slug=tenant.slug;
     if (previous) await assert.rejects(call('/api/tenant/login',{...previous,slug}),/401/);

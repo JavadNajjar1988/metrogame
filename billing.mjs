@@ -29,12 +29,17 @@ export function bill(store,sub,body,actor,time=Date.now()) {
   if (sub.isDemo) reject('برای صدور صورتحساب از پرونده واقعی استفاده کنید.');
   if (action==='issue') {
     if (open) reject('ابتدا صورتحساب باز را تعیین تکلیف کنید.');
-    const {amount,days,planId}=body;
+    const {planId}=body;
+    const rate=store.rates?.[planId];
+    if (rate && body.rateRevision!==rate.revision) reject('تعرفه تغییر کرده است. دوباره بررسی کنید.');
+    const amount=rate ? rate.net : body.amount;
+    const days=rate ? rate.days : body.days;
+    if (rate && (body.amount!==amount || body.days!==days)) reject('مبلغ یا مدت با تعرفه مصوب سازگار نیست.',400);
     if (!Number.isSafeInteger(amount)||amount<1||amount>1e12||!Number.isInteger(days)||days<1||days>3660||
         typeof planId!=='string'||!Object.hasOwn(SUBSCRIPTION_PLANS,planId)) reject('مبلغ، مدت یا طرح معتبر نیست.',400);
     if (['active','expiring','suspended'].includes(status) && sub.planId!==planId) reject('تغییر طرح پس از پایان دوره امکان‌پذیر است.');
     const req=store.requests.find(r=>r.customerId===sub.customerId && !['lost','won'].includes(r.salesStatus));
-    list.unshift({id:randomUUID(),amount,days,planId,state:'pending',createdAt:at,issuedBy:actor,requestId:req?.id});
+    list.unshift({id:randomUUID(),amount,days,planId,base:rate?.base??amount,discount:rate?.discount??0,rateRevision:rate?.revision,repId:req?.assignedTo||store.customers?.find(c=>c.id===sub.customerId)?.assignedTo||'',renewal:Boolean(sub.endsAt),state:'pending',createdAt:at,issuedBy:actor,requestId:req?.id});
     if (!sub.endsAt) {
       sub.status='awaiting_payment';
       sub.planId=planId;
