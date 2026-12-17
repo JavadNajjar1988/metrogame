@@ -303,17 +303,28 @@
           form.onsubmit = (e) => {
             e.preventDefault();
             const accountCharge = document.getElementById('editAcountCharge')?.value || '0';
+            if(form.dataset.sending) return;
+            form.dataset.sending='1';
+            const key=customerId+':'+accountCharge;
+            if(form.dataset.key!==key){
+              form.dataset.key=key;
+              form.dataset.requestId=crypto.randomUUID();
+            }
             fetch('./editCustomerCharge.php', {
               method: 'POST',
               headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: `accountCharge=${encodeURIComponent(accountCharge)}&customerId=${encodeURIComponent(customerId)}`,
+              body: `requestId=${form.dataset.requestId}&accountCharge=${encodeURIComponent(accountCharge)}&customerId=${encodeURIComponent(customerId)}`,
             })
-              .then(() => {
+              .then(async res=>{
+                const data=await res.json();
+                if(!res.ok||data.error) throw Error(data.error);
+                delete form.dataset.key;
                 invalidateSessionBundle();
-                customerModal.style.display = 'none';
+                customerModal.style.display='none';
                 window.renderAccountsPage();
               })
-              .catch(() => {});
+              .catch(e=>alert(e.message))
+              .finally(()=>{delete form.dataset.sending});
           };
         }
       }

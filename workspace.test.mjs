@@ -1,3 +1,5 @@
+import {computeIncomeReportMetrics} from './JS/dashboard-metrics.mjs';
+import {normalizePaymentRecords} from './JS/overview-analytics.mjs';
 import {otp} from './access.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -119,6 +121,8 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     await call('/timer.php',{tableNumber:'1'});
     await call('/finish_session.php', {tableNumber:'1',playedSeconds:'600',gameCost:'10400'});
     const pay = {tableNumber:'1',operationId:'a'.repeat(32),method:'cash',expectedPayable:'10000'};
+    await assert.rejects(call('/settle_invoice.php',pay),/400/);
+    await call('/register.php',{action:'open',amount:50000,requestId:randomUUID()});
     await Promise.all([call('/settle_invoice.php',pay),call('/settle_invoice.php',pay)]);
     const ledger = await call('/cashPay.json');
     assert.equal(ledger.length,1);
@@ -143,6 +147,8 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
         await assert.rejects(call('/cashPay.json'),/403/);
       } else assert.equal(bundle['cashPay.json'].length,1);
       if(role==='accountant') await assert.rejects(call('/process.php',{}),/403/);
+      if(role==='cashier') await assert.rejects(call('/register.php',{action:'refund',requestId:randomUUID()}),/400/);
+      if(role==='operator') await assert.rejects(call('/register.json'),/403/);
       if(role==='operator') await assert.rejects(call('/settle_invoice.php',pay),/403/);
       if(role==='cashier') await call('/settle_invoice.php',pay);
       if(role==='manager') await call('/customer_data.json');
@@ -160,6 +166,7 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
       await assert.rejects(call('/bundle.json'),/401/);
       await call('/api/tenant/login',{username:tenant.username,password,slug});
     }
+    await financeDay(call);
     const current=(await call(access)).sessions.find(x=>x.current);
     assert.ok(current);
     if(id===1) {
@@ -188,7 +195,8 @@ async function workingDay(call) {
   await call('/costomers.php',{costomerName:'Customer',acountCharge:100000});
   const customers=()=>call('/customer_data.json');
   const [customerId]=Object.keys(await customers());
-  await call('/editCustomerCharge.php',{customerId,accountCharge:50000});
+  const recharge={customerId,accountCharge:50000,requestId:randomUUID()};
+  await Promise.all([call('/editCustomerCharge.php',recharge),call('/editCustomerCharge.php',recharge)]);
   assert.equal((await customers())[customerId].accountCharge,150000);
   const reservation={tableNumber:'2',consoleType:'ps4',priceType:'one_player_price',customerId};
   await call('/process.php',reservation);
@@ -242,4 +250,46 @@ async function workingDay(call) {
     gameId:'valorant',maxSlots:8,prizeFirst:'Free time',scope:'internal'});
   await call('/tournaments_api.php',{action:'register_player',tournamentId:tournament.id,playerName:'Test Player',onlineId:'player123'});
   assert.equal((await call('/tournaments.json'))[0].participants.length,1);
+}
+
+async function financeDay(call){
+  const read=()=>call('/register.json');
+  const first=(await read()).shifts.at(-1);
+  const post=body=>call('/register.php',{requestId:randomUUID(),shift:first.id,...body});
+  const [customerId]=Object.keys(await call('/customer_data.json'));
+  const sale=async(tableNumber,operationId)=>{
+    await call('/process.php',{tableNumber,consoleType:'ps4',priceType:'one_player_price',paymentType:'pre-payment','pre-payment-cost':30000});
+    await call('/timer.php',{tableNumber});
+    await call('/finish_session.php',{tableNumber});
+    const body={tableNumber,operationId,method:'mixed',expectedPayable:30000,cash:10000,pos:15000,credit:5000,customerId};
+    await assert.rejects(call('/settle_invoice.php',{...body,pos:14000}),/400/);
+    await Promise.all([call('/settle_invoice.php',body),call('/settle_invoice.php',body)]);
+    return (await read()).events.at(-1).id;
+  };
+  const source=await sale(6,'d'.repeat(32));
+  await post({action:'refund',source,reason:'test refund'});
+  await assert.rejects(post({action:'refund',source,reason:'duplicate'}),/400/);
+  await post({action:'void',source:await sale(7,'e'.repeat(32)),reason:'correction'});
+  assert.equal((await call('/customer_data.json'))[customerId].accountCharge,96000);
+  await sale(8,'f'.repeat(32));
+  const expense={action:'expense',amount:4000,requestId:randomUUID(),reason:'Test'};
+  await Promise.all([post(expense),post(expense)]);
+  const book=await read();
+  const receipts=book.events.filter(x=>['sale','collection','refund','void'].includes(x.kind));
+  const net=receipts.reduce((n,x)=>n+x.cash+x.pos+x.credit,0);
+  assert.equal(net,106000);
+  const bundle=await call('/bundle.json');
+  const rows=['cashPay.json','creditpay.json','customerPay.json'].flatMap(k=>bundle[k]);
+  const data={cashPay:bundle['cashPay.json'],creditPay:bundle['creditpay.json'],customerPay:bundle['customerPay.json']};
+  assert.equal(computeIncomeReportMetrics(data).totalIncome,net);
+  assert.equal(normalizePaymentRecords(data).reduce((sum,r)=>sum+r.totalAmount,0),net);
+  assert.equal(rows.reduce((n,r)=>n+r.payable,0),net);
+  assert.equal(rows.reduce((n,r)=>n+r.gameTotal+r.Buffet.reduce((a,b)=>a+b[1],0),0),net);
+  assert.equal(book.shifts.at(-1).expected,216000);
+  await assert.rejects(post({action:'close',amount:215000,next:'unknown'}),/400/);
+  const next=(await call('/api/tenant/me')).tenant.username;
+  await post({action:'close',amount:215000,next});
+  assert.equal((await read()).shifts.at(-1).difference,-1000);
+  await post({action:'open',amount:214000});
+  assert.equal((await read()).shifts.at(-1).handoverDifference,-1000);
 }

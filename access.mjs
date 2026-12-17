@@ -18,8 +18,8 @@ const common = ['index.html','access.html','bundle.json','data.json','gamenet_la
 const floor = ['table_action.php','Calender.json','game_temporary.json','reservations.json','products.json','clickTime.json','finishTime.json','buffet_temporary.json',
   'process.php','timing.php','timer.php','charging.php','delete_reservation.php','finish_session.php',
   'buffet_temporary.php','delete_buffet_temperory.php','Calender.php'];
-const reports = ['income.html','Debtors.html','cashPay.json','creditpay.json','customerPay.json','debtpay.json','customer_data.json'];
-const checkout = ['collect_debt.php','game_temporary.json','invoice.html','customer_data.json','loyalty_config.json','settle_invoice.php'];
+const reports = ['register.html','register.json','income.html','Debtors.html','cashPay.json','creditpay.json','customerPay.json','debtpay.json','customer_data.json'];
+const checkout = ['register.html','register.json','register.php','collect_debt.php','game_temporary.json','invoice.html','customer_data.json','loyalty_config.json','settle_invoice.php'];
 const grants = {
   operator: floor,
   cashier: [...floor,...checkout,'Debtors.html','debtpay.json'],

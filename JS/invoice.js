@@ -34,6 +34,7 @@ const PRICE_TYPE_LABELS = {
 };
 
 const PAY_METHOD_LABELS = {
+  mixed:'ترکیبی',
   cash: 'نقدی',
   pos: 'کارتخوان (POS)',
   acount: 'کسر از حساب مشتری',
@@ -1079,6 +1080,9 @@ async function submitInvoiceSettlement(method, totals, { customerId, debtorName 
     debtorname: debtorName || '',
     redeemReward: redeem ? '1' : '0',
   });
+  if(method==='mixed'){
+    for(const key of ['cash','pos','credit']) params.set(key,document.getElementById('split-'+key).value || '0');
+  }
   const fingerprint = params.toString();
   let pending = pendingSettlements.get(tableNumber);
   if (!pending || pending.fingerprint !== fingerprint) {
@@ -1184,6 +1188,7 @@ function bindInvoiceInteractions() {
         lbl.classList.toggle('is-selected', Boolean(inp && inp.checked));
       });
       invoiceState.payMethod = radio.id;
+      document.getElementById('splitFields').hidden=radio.id!=='mixed';
       renderInvoicePageDom();
     });
   });
@@ -1302,7 +1307,7 @@ function bindInvoiceInteractions() {
         return;
       }
 
-      if (payWay === 'cash' || payWay === 'pos') {
+      if (['cash','pos','mixed'].includes(payWay)) {
         paymentButton.disabled = true;
         if (!await submitInvoiceSettlement(payWay, totals)) paymentButton.disabled = false;
       } else if (payWay === 'acount') {

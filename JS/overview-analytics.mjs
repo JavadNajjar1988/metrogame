@@ -168,8 +168,8 @@ export function normalizePaymentRecords({ cashPay = [], creditPay = [], customer
     const meta = CHANNEL_META[channel];
     list.forEach((item, idx) => {
       if (!item || typeof item !== 'object') return;
-      const gameAmount = safeAmount(item.gameTotal);
-      const buffetAmount = parseBuffetTotal(item.Buffet);
+      const gameAmount = item.reverses ? item.gameTotal : safeAmount(item.gameTotal);
+      const buffetAmount = item.reverses ? item.Buffet.reduce((n,r)=>n+r[1],0) : parseBuffetTotal(item.Buffet);
       const totalAmount = gameAmount + buffetAmount;
       const date = parsePayDate(item.paydate);
       const dayKey = date

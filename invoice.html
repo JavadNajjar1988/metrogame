@@ -200,9 +200,17 @@
                     <span>کسر از حساب مشتری</span>
                   </label>
                   <label class="mg-radio-card">
+                    <input type="radio" name="options" id="mixed"><span>ترکیبی</span>
+                  </label>
+                  <label class="mg-radio-card">
                     <input type="radio" name="options" id="debt">
                     <span>ثبت در بدهکاران (نسیه)</span>
                   </label>
+                </div><div id="splitFields" hidden>
+                  <p>مبلغ هر بخش را به تومان وارد کنید. برای برداشت از اعتبار، مشتری را انتخاب کنید.</p>
+                  <label>نقدی<input class="mg-input" type="number" min="0" id="split-cash"></label>
+                  <label>کارت‌خوان<input class="mg-input" type="number" min="0" id="split-pos"></label>
+                  <label>اعتبار<input class="mg-input" type="number" min="0" id="split-credit"></label>
                 </div>
                 <p style="color: var(--text-secondary); font-size: 12px; margin-top: 10px;">
                   یکی از روش‌های پرداخت بالا را انتخاب کرده و سپس دکمه «ثبت و تسویه فاکتور» یا «چاپ صورت‌حساب» را بزنید.
@@ -323,7 +331,7 @@
   <iframe id="mgReceiptPrintFrame" title="چاپ صورت‌حساب" style="position: fixed; right: -9999px; bottom: -9999px; width: 0; height: 0; border: 0;" aria-hidden="true"></iframe>
 
   <script src="vendors/Flot/jquery.js"></script>
-  <script type="module" src="JS/invoice.js?v=daily4"></script>
-  <script type="module" src="JS/dashboard-ui.js?v=daily4"></script>
+  <script type="module" src="JS/invoice.js?v=finance5"></script>
+  <script type="module" src="JS/dashboard-ui.js?v=finance5"></script>
 </body>
 </html>

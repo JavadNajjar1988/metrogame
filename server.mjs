@@ -1,4 +1,3 @@
-import {recordAction} from './control-center-backend.mjs';
 import { allowed } from './access.mjs';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -46,6 +45,15 @@ const types = {
 };
 
 const assetCache = new Map();
+function limitCache(){
+  let bytes=0;
+  for (const [name,entry] of [...assetCache].reverse()) {
+    bytes+=entry.raw.length;
+    for(const encoded of entry.encoded.values()) bytes+=encoded.body.length;
+    if(bytes>24*1024*1024) assetCache.delete(name);
+  }
+}
+setInterval(limitCache,15000).unref();
 
 async function sendCompressedJson(request, response, status, body) {
   const raw = Buffer.from(JSON.stringify(body), 'utf8');
@@ -184,8 +192,7 @@ const server = createServer(async (request, response) => {
         }
         try {
           const form = await readForm(request, file === 'save_layout.php' ? 768 * 1024 : undefined);
-          const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form));
-          await recordAction(tenantCtx,file).catch(()=>console.error('Audit failed',file));
+          const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form, {username:tenantCtx.username,role:tenantCtx.role,holders:tenantCtx.holders}));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
             return response.writeHead(303, { Location: '/#tables' }).end();

@@ -434,8 +434,8 @@ export function computeIncomeReportMetrics({
       if (String(item.paydate).trim() === '85') continue;
 
       transactionsCount++;
-      const gAmount = Math.max(0, parseInt(item.gameTotal, 10) || 0);
-      if (gAmount > 0 && item.consoleType !== 'buffet_only') {
+      const gAmount = item.reverses ? Number(item.gameTotal) : Math.max(0, parseInt(item.gameTotal, 10) || 0);
+      if (gAmount !== 0 && item.consoleType !== 'buffet_only') {
         const cType = consoleKeys.includes(item.consoleType) ? item.consoleType : 'ps4';
         rowData[paymentLabel][cType] += gAmount;
         rowData[paymentLabel].totalItem += gAmount;
@@ -448,7 +448,7 @@ export function computeIncomeReportMetrics({
         for (const buffetItem of item.Buffet) {
           if (Array.isArray(buffetItem) && buffetItem.length >= 2) {
             const bType = buffetKeys.includes(buffetItem[0]) ? buffetItem[0] : 'other';
-            const bAmount = Math.max(0, parseInt(buffetItem[1], 10) || 0);
+            const bAmount = item.reverses ? Number(buffetItem[1]) : Math.max(0, parseInt(buffetItem[1], 10) || 0);
             rowBuffetData[paymentLabel][bType] += bAmount;
             rowBuffetData[paymentLabel].totalBuffetItem += bAmount;
             totalBuffetColumn[bType] += bAmount;

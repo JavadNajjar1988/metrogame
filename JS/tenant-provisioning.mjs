@@ -261,6 +261,7 @@ export function buildEmptyTenantDataDefaults() {
     'reservations.json': [],
     'clickTime.json': [],
     'finishTime.json': [],
+    'activity.json': [], 'register.json': {shifts:[],events:[]},
     'cashPay.json': [],
     'creditpay.json': [],
     'customerPay.json': [],

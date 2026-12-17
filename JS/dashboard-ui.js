@@ -6,9 +6,9 @@ import {
   computeCircularProgressGeometry,
   computeDonutSegmentsGeometry,
   interpolateCountUp,
-} from './dashboard-metrics.mjs?v=20261109-3';
-import { renderModernOverview } from './overview-ui.js?v=20261207-6';
-import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=billing3';
+} from './dashboard-metrics.mjs?v=finance5';
+import { renderModernOverview } from './overview-ui.js?v=finance5';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=finance5';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -198,7 +198,7 @@ const SPA_SECTIONS = {
   accounts: {
     key: 'accounts',
     file: 'acounts.html?v=20261124-9',
-    script: 'JS/acounts.js?v=20261124-9',
+    script: 'JS/acounts.js?v=finance5',
     renderFn: 'renderAccountsPage',
     navMatch: 'acounts.html',
     title: 'باشگاه مشتریان',
@@ -220,7 +220,7 @@ const SPA_SECTIONS = {
   income: {
     key: 'income',
     file: 'income.html?v=20261121-3',
-    script: 'JS/income.js?v=20261121-3',
+    script: 'JS/income.js?v=finance5',
     renderFn: 'renderIncomePage',
     navMatch: 'income.html',
     title: 'گزارش جامع درآمد و تحلیل مالی',

@@ -34,16 +34,15 @@ export async function readControl() {
 
 export async function saveControl(store) {
   const client = context.getStore();
-  for (const tenant of store.tenants || []) {
-    const inserted = await client.query(
-      'INSERT INTO venues(id,slug) VALUES ($1,$2) ON CONFLICT(id) DO NOTHING RETURNING id',
-      [tenant.id, tenant.slug]);
-    if (inserted.rowCount) {
-      await client.query("SELECT set_config('app.venue', $1, true)", [tenant.id]);
-      for (const [name, value] of Object.entries(buildEmptyTenantDataDefaults())) {
-        await client.query('INSERT INTO documents(venue_id,name,body) VALUES($1,$2,$3)',
-          [tenant.id, name, JSON.stringify(value)]);
-      }
+  const tenants=store.tenants || [];
+  if (tenants.length) {
+    const inserted=await client.query(
+      'INSERT INTO venues(id,slug) SELECT * FROM unnest($1::text[],$2::text[]) ON CONFLICT(id) DO NOTHING RETURNING id',
+      [tenants.map(t=>t.id),tenants.map(t=>t.slug)]);
+    for (const {id} of inserted.rows) {
+      await client.query("SELECT set_config('app.venue', $1, true)", [id]);
+      await client.query('INSERT INTO documents(venue_id,name,body) SELECT $1,key,value FROM jsonb_each($2::jsonb)',
+        [id,JSON.stringify(buildEmptyTenantDataDefaults())]);
     }
   }
   await client.query('UPDATE platform SET body=$1 WHERE singleton', [JSON.stringify(store)]);
@@ -70,4 +69,15 @@ export async function saveDocument(name, value) {
   const result = await context.getStore().query('UPDATE documents SET body=$2 WHERE name=$1',
     [name, JSON.stringify(value)]);
   if (result.rowCount !== 1) throw new Error('Workspace update failed');
+}
+
+export async function sessionStore(id) {
+  const result=await pool.query(`
+    SELECT t-'history' tenant, s-'invoices' subscription, c customer
+    FROM platform p CROSS JOIN LATERAL jsonb_array_elements(p.body->'tenants') t
+    LEFT JOIN LATERAL jsonb_array_elements(p.body->'subscriptions') s ON s->>'id'=t->>'subscriptionId'
+    LEFT JOIN LATERAL jsonb_array_elements(p.body->'customers') c ON c->>'id'=t->>'customerId'
+    WHERE t->>'id'=$1 LIMIT 1`,[id]);
+  const row=result.rows[0];
+  return {tenants:row?[row.tenant]:[],subscriptions:row?.subscription?[row.subscription]:[],customers:row?.customer?[row.customer]:[]};
 }

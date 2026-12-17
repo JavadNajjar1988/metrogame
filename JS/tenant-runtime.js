@@ -832,6 +832,13 @@ function applyTenantBranding(tenant) {
     access.href='/access.html';
     access.textContent=tenant.role==='owner'?'اشتراک و کارکنان':'امنیت حساب';
     box.append(metaRow, access);
+    if(tenant.pages.includes('register')){
+      const register=document.createElement('a');
+      register.href='/register.html';
+      register.className='mg-tenant-support-btn';
+      register.textContent='صندوق و شیفت‌ها';
+      box.append(register);
+    }
     if (['owner','manager'].includes(tenant.role)) box.append(supportBtn);
     box.append(logoutBtn);
     footer.appendChild(box);

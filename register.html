@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صندوق و شیفت‌ها</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:24px;background:#f2f6f5;color:#182f2b;font:15px/1.9 Tahoma,sans-serif}
+header,form,nav,.line{display:flex;flex-wrap:wrap;gap:12px;align-items:center}header{justify-content:space-between}
+section{margin:18px 0;padding:20px;border:1px solid #dce5e0;background:white;border-radius:16px;overflow:auto}
+h1,h2,p{margin:6px 0 12px}h1{font-size:24px}h2{font-size:18px}button,input,select{padding:9px 14px;border:1px solid #c6d6d2;border-radius:10px;font:inherit;max-width:100%}
+button{color:white;background:#096451;cursor:pointer}button:disabled{opacity:.5}a{color:#096451}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{padding:10px;border-bottom:1px solid #ebefee;white-space:nowrap}th{background:#f3f7f6}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
+#metrics div{background:#eff7f3;border-radius:12px;padding:12px}strong{display:block;font-size:18px}
+#notice{color:#a12926}form{margin:12px 0}.danger{background:#962e31;margin:2px;font-size:13px}
+@media print{body{padding:0;background:white}button,nav,form,select,#operations,#notice{display:none!important}section{overflow:visible;padding:0;border:none}td,th{font-size:10px;padding:4px;white-space:normal}tr{break-inside:avoid}@page{size:A4 landscape}}
+</style>
+<header><h1>صندوق و شیفت‌ها</h1><nav><a href="/#tables-section">میزها</a><a href="/">پیشخوان</a><button onclick="location.reload()">تازه‌سازی</button></nav></header>
+<p id="who"></p><p id="notice" role="alert"></p>
+<section id="operations"><h2 id="status"></h2>
+<form id="opening" hidden><label>موجودی آغاز شیفت <input type="number" name="amount" min="0" required></label><button>افتتاح صندوق</button></form>
+<form id="expense" hidden><input type="text" name="reason" placeholder="شرح هزینه نقدی" required maxlength="240"><input type="number" min="1" name="amount" placeholder="مبلغ به تومان" required><button>ثبت هزینه</button></form>
+<form id="closing" hidden><input type="number" min="0" name="amount" placeholder="موجودی شمارش‌شده" required><select name="next" id="next"><option value="">بدون تحویل به شیفت بعد</option></select><button>بستن و تحویل شیفت</button></form>
+</section>
+<section><div class="line"><h2>گزارش گردش مالی</h2>
+<select id="period" aria-label="دوره"><option value="day">روزانه</option><option value="month">ماهانه</option><option value="year">سالانه</option><option value="all">همه دوره‌ها</option></select>
+<select id="date" aria-label="تاریخ"></select><button id="export">دریافت اکسل</button><button onclick="print()">چاپ گزارش</button></div>
+<p id="range"></p><div id="metrics"></div>
+<p>درآمد بر مبنای وصول محاسبه می‌شود. شارژ حساب مشتری و مانده ابتدای شیفت فروش نیستند. برگشت وجه بانکی را جداگانه انجام دهید.</p>
+<table id="events"></table></section>
+<section><h2>تحویل شیفت و مغایرت نقدی</h2><table id="shifts"></table></section>
+<script type="module" src="/JS/register.js"></script></html>

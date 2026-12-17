@@ -3,7 +3,7 @@
  * Stripe / Linear / Vercel / Tremor inspired analytics workspace powered 100% by live backend data.
  */
 
-import { toPersianDigits, formatToman } from './dashboard-metrics.mjs?v=20261109-3';
+import { toPersianDigits, formatToman } from './dashboard-metrics.mjs?v=finance5';
 import {
   buildRevenueTrendSeries,
   buildSmoothAreaGeometry,
@@ -12,7 +12,7 @@ import {
   computeConsolePerformance,
   buildStationFloorMatrix,
   buildRecentActivityLedger,
-} from './overview-analytics.mjs?v=20261207-4';
+} from './overview-analytics.mjs?v=finance5';
 
 const overviewState = {
   seriesMode: 'all', // 'all' | 'game' | 'buffet'

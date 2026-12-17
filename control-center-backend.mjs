@@ -1,3 +1,5 @@
+import {runWithDataDir, readSnapshot, readData} from './backend.mjs';
+import {sessionStore} from './database.mjs';
 import {bill, effective, view} from './billing.mjs';
 import {roles, otp, newSecret, recoveryHash, allowed} from './access.mjs';
 import { databaseEnabled, readControl, saveControl, transaction } from './database.mjs';
@@ -2160,9 +2162,6 @@ function principal(t,id) {
 function record(t,username,action,target='') {
   t.history = [{username,action,target,at:new Date().toISOString()},...(t.history || [])].slice(0,250);
 }
-export async function recordAction(ctx,file) {
-  await mutateStore(s=>record(s.tenants.find(t=>t.id===ctx.tenantId),ctx.username,file));
-}
 function liveAccount(t,session) {
   const account = t && session && principal(t,session.memberId);
   return account && account.passwordHash===session.version && (session.memberId==='owner' || account.role===session.role) ? account : null;
@@ -2174,13 +2173,14 @@ async function accountApi(request,response,method) {
   const scoped=x=>x.tenantId===ctx.tenantId && (owner || x.memberId===ctx.memberId) && x.expiresAt>Date.now();
   if (method==='GET') {
     const t=(await readStore()).tenants.find(t=>t.id===ctx.tenantId);
+    const actions=await runWithDataDir(ctx.dataDir,()=>readSnapshot(()=>readData('activity.json')));
     return sendJson(response,200,{
       username:ctx.username,role:ctx.role,slug:t.slug,
       members:owner ? (t.members || []).map(({id,username,role,active,lastLoginAt})=>({id,username,role,active,lastLoginAt})) : [],
       sessions:[...tenantSessions.values()].filter(scoped).map(x=>({
         id:x.id,username:x.username,current:x.token===ctx.token,createdAt:x.createdAt,expiresAt:x.expiresAt
       })),
-      history:(t.history || []).filter(x=>owner || x.username===ctx.username)
+      history:[...actions,...(t.history||[])].filter(x=>owner || x.username===ctx.username).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,250)
     });
   }
   if (method!=='POST' || !verifySameOriginRequest(request)) deny();
@@ -2248,7 +2248,7 @@ export async function getActiveTenantContext(request) {
     return null;
   }
 
-  const store = await readStore();
+  const store = databaseEnabled ? await sessionStore(sess.tenantId) : await readStore();
   const tenant = (store.tenants || []).find((t) => t.id === sess.tenantId);
   if (!liveAccount(tenant,sess)) {
     tenantSessions.delete(token);
@@ -2282,6 +2282,7 @@ export async function getActiveTenantContext(request) {
     customerId: tenant.customerId,
     slug: tenant.slug,
     username: sess.username, memberId:sess.memberId, role:sess.role,
+    holders:[tenant.username,...(tenant.members||[]).filter(m=>m.active&&['manager','cashier'].includes(m.role)).map(m=>m.username)],
     centerName: cust?.centerName || tenant.centerName,
     city: cust?.city || tenant.city || '',
     logoDataUrl,
@@ -2365,7 +2366,8 @@ export async function handleTenantApi(request, response, pathname) {
         id: ctx.tenantId,
         slug: ctx.slug,
         username: ctx.username, role:ctx.role,
-        pages:['index','console','buffet','Debtors','acounts','invoice','income','tournaments','access'].filter(x=>allowed(ctx.role,x+'.html')),
+        holders:['manager','cashier','owner'].includes(ctx.role)?ctx.holders:[],
+        pages:['register','index','console','buffet','Debtors','acounts','invoice','income','tournaments','access'].filter(x=>allowed(ctx.role,x+'.html')),
         centerName: ctx.centerName,
         city: ctx.city,
         logoDataUrl: ctx.logoDataUrl,
@@ -2626,3 +2628,14 @@ export async function handleTenantApi(request, response, pathname) {
   return sendJson(response, 404, { error: 'مسیر API پنل اختصاصی یافت نشد.' });
 }
 
+
+// Retire expired sessions and idle rate-limit keys even when clients never return.
+setInterval(()=>{
+  const now=Date.now();
+  for (const map of [sessions,tenantSessions,pending]) {
+    for (const [key,value] of map) if ((value.expiresAt ?? value.until)<=now) map.delete(key);
+  }
+  for(const map of [publicRateHits,authRateHits,tenantAuthRateHits,tenantTicketRateHits]){
+    for (const [key,hits] of map) if (!hits.length || hits.at(-1)<now-AUTH_RATE_LIMIT_WINDOW_MS) map.delete(key);
+  }
+},60000).unref();

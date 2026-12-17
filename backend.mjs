@@ -70,6 +70,7 @@ const defaults = {
   'reservations.json': [],
   'clickTime.json': [],
   'finishTime.json': [],
+  'activity.json': [], 'register.json': {shifts:[],events:[]},
   'cashPay.json': [],
   'creditpay.json': [],
   'customerPay.json': [],
@@ -129,7 +130,7 @@ async function recoverWrites() {
 
 async function update(name, change) {
   const data = await readData(name);
-  const result = change(data);
+  const result = await change(data);
   await save(name, result);
 }
 
@@ -177,21 +178,147 @@ const invoiceLedgers = {
   debt: 'debtpay.json',
 };
 
+function money(value,allowZero=false){
+  if (!Number.isSafeInteger(value) || value<(allowZero?0:1) || value>1e12) invalid('مبلغ صحیح به تومان وارد کنید.');
+  return value;
+}
+function currentShift(book,actor){
+  const shift=book.shifts.at(-1);
+  if (!shift || shift.closedAt) invalid('ابتدا صندوق را باز کنید.');
+  if (shift.holder!==actor.username && !['owner','manager'].includes(actor.role)) invalid('صندوق در اختیار شما نیست.');
+  return shift;
+}
+function addEvent(book,actor,kind,values){
+  const shift=currentShift(book,actor);
+  const event={id:randomUUID(),shift:shift.id,at:new Date().toISOString(),actor:actor.username,
+    kind,cash:0,pos:0,credit:0,...values};
+  book.events.push(event);
+  shift.expected+=event.cash;
+  return event;
+}
+async function recordFunds(form,kind,values){
+  const book=await readData('register.json');
+  if(kind==='withdraw' && currentShift(book,form.actor).expected+values.cash<0) invalid('وجه نقد کافی نیست.');
+  addEvent(book,form.actor,kind,values);
+  await save('register.json',book);
+}
+function distribution(method,amount,form){
+  money(amount);
+  const parts={cash:0,pos:0,credit:0};
+  if(method==='mixed'){
+    for(const key of Object.keys(parts)) parts[key]=money(number(form,key),true);
+    if(parts.cash+parts.pos+parts.credit!==amount || Object.values(parts).filter(Boolean).length<2)
+      invalid('مجموع سهم‌های پرداخت باید برابر مبلغ صورت‌حساب باشد.');
+  } else if(method!=='debt') parts[method==='acount'?'credit':method]=amount;
+  return parts;
+}
+async function postSale(entry,rows,parts){
+  let game=entry.gameTotal;
+  const items=structuredClone(rows);
+  for(const [key,amount] of Object.entries(parts)){
+    if(!amount) continue;
+    const method=key==='credit'?'acount':key;
+    const gameTotal=Math.min(game,amount);
+    game-=gameTotal;
+    let left=amount-gameTotal;
+    const Buffet=[];
+    for (const row of items){
+      const take=Math.min(row[1],left);
+      if(take) Buffet.push([row[0],take]);
+      row[1]-=take;
+      left-=take;
+    }
+    if(left) invalid('جمع ردیف‌های فاکتور معتبر نیست.');
+    await update(invoiceLedgers[method],list=>[...list,{...entry,method,originalMethod:entry.method,payable:amount,gameTotal,Buffet}]);
+  }
+}
+async function registerAction(form){
+  const actor=form.actor;
+  const action=field(form,'action');
+  const book=await readData('register.json');
+  const id=field(form,'requestId');
+  if(!/^[a-f0-9-]{32,36}$/i.test(id)) invalid('شناسه عملیات معتبر نیست.');
+  if(book.events.some(e=>e.requestId===id)) return ok;
+  const at=new Date().toISOString();
+  const reason=()=>field(form,'reason').slice(0,240);
+  if(action==='open'){
+    const last=book.shifts.at(-1);
+    if(last && !last.closedAt) invalid('صندوق باز است.');
+    if(last?.next && last.next!==actor.username && !['owner','manager'].includes(actor.role)) invalid('این شیفت به کاربر دیگری تحویل شده است.');
+    const opening=money(number(form,'amount'),true);
+    book.shifts.push({id:randomUUID(),openedAt:at,holder:actor.username,opening,expected:opening,
+      handoverDifference:last?.next ? opening-last.counted : 0});
+    addEvent(book,actor,'open',{requestId:id,amount:opening});
+  } else {
+    const shift=currentShift(book,actor);
+    if(field(form,'shift')!==shift.id) invalid('شیفت تغییر کرده است. صفحه را تازه کنید.');
+    if(action==='close'){
+      const counted=money(number(form,'amount'),true);
+      const next=String(form.get('next')||'').trim().toLowerCase();
+      if(next && !actor.holders?.includes(next)) invalid('نام تحویل‌گیرنده معتبر نیست.');
+      addEvent(book,actor,'close',{requestId:id,amount:counted,reason:next});
+      Object.assign(shift,{closedAt:at,closedBy:actor.username,counted,next,difference:counted-shift.expected});
+    } else if(action==='expense'){
+      const amount=money(number(form,'amount'));
+      if(amount>shift.expected) invalid('موجودی صندوق کافی نیست.');
+      addEvent(book,actor,'expense',{requestId:id,cash:-amount,reason:reason()});
+    } else if(['refund','void'].includes(action)){
+      if(!['manager','owner'].includes(actor.role)) invalid('فقط مدیر یا مالک مجاز است.');
+      const original=book.events.find(e=>e.id===field(form,'source'));
+      if(!original || !['sale','collection','debt'].includes(original.kind) ||
+          book.events.some(e=>e.source===original.id)) invalid('تراکنش قابل بازگشت نیست.');
+      if(original.kind==='debt'){
+        const debts=await readData('debtpay.json');
+        const keep=debts.filter(d=>!Object.values(d).some(x=>x.operationId===original.operationId));
+        if(action!=='void'||keep.length===debts.length) invalid('بدهی وصول شده یا معتبر نیست.');
+        await save('debtpay.json',keep);
+      } else {
+        if (original.cash>shift.expected) invalid('وجه نقد کافی نیست.');
+        for(const ledger of ['cashPay.json','creditpay.json','customerPay.json']){
+          const list=await readData(ledger);
+          const row=list.find(r=>r.operationId===original.operationId);
+          if(!row) continue;
+          await save(ledger,[...list,{...row,operationId:id,reverses:original.operationId,paydate:at,
+            gameTotal:-row.gameTotal,payable:-row.payable,Buffet:row.Buffet.map(([k,n])=>[k,-n])}]);
+        }
+      }
+      if(original.customerId){
+        const customers=await readData('customer_data.json');
+        const c=customers[original.customerId];
+        if(!c) invalid('پرونده مشتری پیدا نشد.');
+        c.accountCharge=Number(c.accountCharge)+original.credit;
+        c.totalPlaySeconds=Math.max(0,c.totalPlaySeconds-(original.played||0));
+        c.usedRewards=Math.max(0,c.usedRewards-(original.reward||0));
+        await save('customer_data.json',customers);
+      }
+      addEvent(book,actor,action,{requestId:id,source:original.id,operationId:original.operationId,
+        cash:-original.cash,pos:-original.pos,credit:-original.credit,reason:reason(),table:original.table});
+    } else invalid('عملیات صندوق معتبر نیست.');
+  }
+  await save('register.json',book);
+  return ok;
+}
+
 async function settleInvoice(form) {
   const tableNumber = field(form, 'tableNumber');
   const operationId = field(form, 'operationId');
   const method = field(form, 'method');
-  if (!Object.hasOwn(invoiceLedgers, method) || !/^[a-f0-9]{32}$/.test(operationId)) {
+  if ((!Object.hasOwn(invoiceLedgers, method) && method!=='mixed') || !/^[a-f0-9]{32}$/.test(operationId)) {
     invalid('شناسه یا روش تسویه معتبر نیست.');
   }
   const ledgers = await Promise.all(Object.values(invoiceLedgers).map(readData));
   const recorded = ledgers.flatMap((list, index) => index === 3 ? list.flatMap(Object.values) : list)
     .find(entry => entry?.operationId === operationId);
   if (recorded) {
-    if (recorded.tableNumber !== tableNumber || (recorded.collectedDebt ? 'debt' : recorded.method) !== method) invalid('شناسهٔ تسویه تکراری است.');
+    const source=(await readData('register.json')).events.find(e=>e.operationId===operationId);
+    if(source && (source.amount!==number(form,'expectedPayable') ||
+        (source.customerId||'')!==normalizeDigits(form.get('customerId')).trim() ||
+        (method==='mixed' && ['cash','pos','credit'].some(k=>source[k]!==number(form,k))))) invalid('اطلاعات رسید تکراری یکسان نیست.');
+    if (recorded.tableNumber !== tableNumber || (recorded.collectedDebt ? 'debt' : recorded.originalMethod || recorded.method) !== method) invalid('شناسهٔ تسویه تکراری است.');
     return ok;
   }
 
+  if ((await readData('register.json')).events.some(e=>e.operationId===operationId)) invalid('شناسه قبلاً استفاده شده است.');
   const [games, buffets, reservations, customers, config] = await Promise.all([
     'game_temporary.json', 'buffet_temporary.json', 'reservations.json',
     'customer_data.json', 'loyalty_config.json',
@@ -214,10 +341,12 @@ async function settleInvoice(form) {
   if (discount.payable <= 0 || discount.payable !== number(form, 'expectedPayable')) {
     throw Object.assign(new Error('مبلغ یا اقلام صورت‌حساب تغییر کرده است. صفحه را دوباره بارگذاری کنید.'), { status: 409 });
   }
-  if (method === 'acount') {
+  const parts=distribution(method,discount.payable,form);
+  if (parts.credit) {
+    if(!customer) invalid('برای پرداخت اعتباری مشتری را انتخاب کنید.');
     const balance = Number(customer.accountCharge);
-    if (!Number.isFinite(balance) || balance < discount.payable) invalid('موجودی حساب کافی نیست.');
-    customer.accountCharge = balance - discount.payable;
+    if (!Number.isFinite(balance) || balance < parts.credit) invalid('موجودی حساب کافی نیست.');
+    customer.accountCharge = balance - parts.credit;
   }
   if (customer) {
     customer.totalPlaySeconds = loyalty.totalPlaySeconds + estimatePlayedSecondsFromGameItems(gameItems);
@@ -240,6 +369,8 @@ async function settleInvoice(form) {
     row[1] -= reduction;
     adjustment -= reduction;
   }
+  await recordFunds(form,method==='debt'?'debt':'sale',{...parts,operationId,table:tableNumber,amount:discount.payable,
+    customerId,played:estimatePlayedSecondsFromGameItems(gameItems),reward:Number(redeem && discount.discountAmount>0)});
   const ledger = invoiceLedgers[method];
   if (method === 'debt') {
     const debtorname = field(form, 'debtorname');
@@ -250,7 +381,7 @@ async function settleInvoice(form) {
       } }];
     });
   } else {
-    await update(ledger, list => [...list, { ...entry, Buffet: buffetRows }]);
+    await postSale(entry,buffetRows,parts);
   }
   delete games[tableNumber];
   delete buffets[tableNumber];
@@ -312,12 +443,20 @@ async function addPayment(name, form) {
 async function changeCredit(form, subtract) {
   const id = field(form, 'customerId');
   const amount = number(form, subtract ? 'totalcost' : 'accountCharge');
+  const requestId=field(form,'requestId');
+  if(!/^[a-f0-9-]{32,36}$/i.test(requestId)) invalid('شناسه عملیات معتبر نیست.');
+  const prior=(await readData('register.json')).events.find(e=>e.requestId===requestId);
+  if(prior){
+    if(prior.customerId!==id || prior.cash!==(subtract?-amount:amount)) invalid('شناسه عملیات تکراری است.');
+    return ok;
+  }
   const customers = await readData('customer_data.json');
   if (!Object.hasOwn(customers, id)) return { error: 'مشتری وجود ندارد.' };
   const customer = customers[id];
   const balance = Number(customer.accountCharge) + (subtract ? -amount : amount);
   if (!Number.isFinite(balance)) invalid('موجودی حساب معتبر نیست.');
   if (balance < 0) return { error: 'حساب را شارژ کنید.' };
+  if (amount) await recordFunds(form,subtract?'withdraw':'deposit',{requestId,customerId:id,cash:(subtract?-1:1)*money(amount)});
   customer.accountCharge = balance;
   await save('customer_data.json', customers);
   return { message: 'عملیات موفقیت‌آمیز', customerName: customer.customerName };
@@ -448,6 +587,7 @@ const knownConsoles = new Set([
 ]);
 
 const routes = {
+  'register.php':registerAction,
   'table_action.php':changeTable,
   'collect_debt.php':async form=>{
     const id=field(form,'debtorId');
@@ -459,7 +599,13 @@ const routes = {
     const debt=debts[index][id];
     if (debt.operationId && debt.operationId!==form.get('operationId')) invalid('بدهی تغییر کرده است.');
     const {BuffetPrice,paydate,...record}=debt;
-    await update(invoiceLedgers[method],list=>[...list,{...record,method,Buffet:BuffetPrice,
+    const amount=debt.payable ?? Number(debt.gameTotal)+Number(debt.totalBuffetPrice);
+    const book=await readData('register.json');
+    const original=book.events.find(e=>e.kind==='debt' && e.operationId===debt.operationId);
+    addEvent(book,form.actor,'collection',{...distribution(method,amount,form),operationId:debt.operationId || randomUUID(),
+      table:debt.tableNumber,source:original?.id,customerId:debt.customerId,played:original?.played,reward:original?.reward});
+    await save('register.json',book);
+    await update(invoiceLedgers[method],list=>[...list,{...record,operationId:book.events.at(-1).operationId,method,Buffet:BuffetPrice,
       incurredAt:paydate,paydate:new Date().toISOString(),collectedDebt:true}]);
     debts.splice(index,1);
     await save('debtpay.json',debts);
@@ -706,8 +852,9 @@ const routes = {
   'costomers.php': async form => {
     const customerName = field(form, 'costomerName');
     const accountCharge = form.get('acountCharge') ? number(form, 'acountCharge') : 0;
-    await update('customer_data.json', customers => {
+    await update('customer_data.json', async customers => {
       const customerId = idFor(new Set(Object.keys(customers)));
+      if(accountCharge) await recordFunds(form,'deposit',{customerId,cash:money(accountCharge)});
       return {
         ...customers,
         [customerId]: {
@@ -1514,12 +1661,20 @@ export function readSnapshot(read) {
   return result;
 }
 
-export function runAction(name, form) {
-  if (databaseEnabled) return workspace(tenantDataDirStorage.getStore(), () => routes[name](form), true);
+export function runAction(name, form, actor) {
+  form.actor=actor;
+  const apply=async()=>{
+    const result=await routes[name](form);
+    if(actor && !result?.error) await update('activity.json',rows=>[
+      {username:actor.username,action:name,at:new Date().toISOString()},...rows.slice(0,249)
+    ]);
+    return result;
+  };
+  if (databaseEnabled) return workspace(tenantDataDirStorage.getStore(), apply, true);
   return readSnapshot(async () => {
     staged = new Map();
     try {
-      const result = await routes[name](form);
+      const result = await apply();
       if (staged.size === 1) {
         const [[filename, value]] = staged;
         await writeData(filename, value);

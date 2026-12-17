@@ -5,7 +5,7 @@ import {
   computeDonutSegmentsGeometry,
   interpolateCountUp,
   computeIncomeReportMetrics,
-} from './dashboard-metrics.mjs?v=20261109-3';
+} from './dashboard-metrics.mjs?v=finance5';
 
 const ACCENT_CHART_SWATCHES = {
   violet: {
