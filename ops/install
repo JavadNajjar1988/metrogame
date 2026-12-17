@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+cd /opt/metro-ops
+install -d -m 700 /var/backups/metrogame/auto
+install -d -m 750 -g www-data /var/lib/metro-export
+install -m 640 -g www-data receiver.htpasswd /etc/nginx/metro-receiver
+chmod 700 backup monitor restore-check domain release
+ip=/etc/nginx/conf.d/metrogame-ip-ssl.conf
+cp -n "$ip" ip.previous
+cp app.conf /etc/nginx/snippets/metro-app.conf
+if [[ ! -f /etc/nginx/snippets/metro-port.conf ]]; then echo 'proxy_pass http://127.0.0.1:3022;' >/etc/nginx/snippets/metro-port.conf;fi
+echo 'log_format metro_safe "$time_iso8601 $request_method $uri $status $request_time";' > /etc/nginx/conf.d/00-metro-log.conf
+cp -n domain-http /etc/nginx/conf.d/metrogames-live.conf
+cp ip.conf "$ip"
+if ! nginx -t;then cp ip.previous "$ip";exit 1;fi
+systemctl reload nginx
+for job in backup monitor restore-check domain;do
+case "$job" in
+ backup) cal='*-*-* 00,06,12,18:10:00';;
+ monitor) cal='*-*-* *:*:00';;
+ restore-check) cal='*-*-* 03:35:00';;
+ domain) cal='*-*-* *:23:00';;
+esac
+cat > /etc/systemd/system/metro-$job.service <<UNIT
+[Unit]
+Description=MetroGame $job
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/metro-ops/$job
+TimeoutStartSec=30min
+Nice=10
+UNIT
+cat > /etc/systemd/system/metro-$job.timer <<UNIT
+[Unit]
+Description=Scheduled MetroGame $job
+[Timer]
+OnCalendar=$cal
+Persistent=true
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
+UNIT
+done
+systemctl daemon-reload
+systemctl start metro-backup.service
+systemctl start metro-restore-check.service
+systemctl start metro-monitor.service
+systemctl start metro-domain.service
+systemctl enable --now metro-{backup,monitor,restore-check,domain}.timer
+systemctl list-timers 'metro-*' --no-pager
+./restore-check sample
+./monitor --test && exit 1 || test "$?" = 1
+cat /var/lib/metro-export/status

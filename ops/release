@@ -1,0 +1,54 @@
+#!/bin/bash
+set -Eeuo pipefail
+cd /opt/metro-ops
+exec 8>/run/metrogame-release.lock
+flock -n 8
+image=$1
+[[ "$image" =~ ^metro-pg:[a-z0-9._-]+$ ]]
+portfile=/etc/nginx/snippets/metro-port.conf
+
+id=$(date +%s)
+new=metro-next-$id
+old=metro-old-$id
+cp "$portfile" "port-$id"
+rollback(){
+  trap - ERR
+  cp "port-$id" "$portfile"
+  nginx -t && systemctl reload nginx
+  if docker inspect "$old" >/dev/null 2>&1;then
+    if docker inspect metrogame >/dev/null 2>&1;then docker rename metrogame "$new";fi
+    docker rename "$old" metrogame
+  fi
+  sleep 2
+  docker stop "$new" || true
+  echo "rolled back $id"
+  exit 1
+}
+docker create --name "$new" --network bridge --memory=320m --memory-swap=320m --pids-limit=128 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m --cap-drop=ALL --security-opt=no-new-privileges --log-opt max-size=10m --log-opt max-file=4 -e NODE_OPTIONS=--max-old-space-size=160 --restart unless-stopped -p "127.0.0.1::3000" --env-file /opt/metro-pg/metro_live.env -e TRUST_PROXY=1 "$image"
+trap rollback ERR
+docker network connect metro-pg-net "$new"
+docker start "$new"
+port=$(docker port "$new" 3000/tcp | cut -d: -f2)
+[[ "$port" =~ ^[0-9]+$ ]]
+check(){
+  curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 6 "$1/api/control-center/auth/status" | grep '"authMode":"claimed"'
+  curl -fsS "$1/login.html" -o /dev/null
+  test "$(curl -s -o /dev/null -w '%{http_code}' "$1/floor.json")" = 401
+}
+sleep 2
+check "http://127.0.0.1:$port"
+
+echo "proxy_pass http://127.0.0.1:$port;" > "$portfile"
+nginx -t
+systemctl reload nginx
+sleep 3
+echo "switched to $port"
+if [[ "${2:-}" == drill ]]; then false; fi
+check 'https://45.11.186.123:3021'
+docker rename metrogame "$old"
+docker rename "$new" metrogame
+sleep 5
+check 'https://45.11.186.123:3021'
+trap - ERR
+docker stop "$old"
+echo "active $image port $port, rollback $old"

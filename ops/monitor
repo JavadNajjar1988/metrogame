@@ -1,0 +1,69 @@
+#!/usr/bin/python3
+import time,os,json,subprocess,shutil,sys,grp
+from pathlib import Path
+os.umask(0o077)
+os.chdir('/opt/metro-ops')
+alerts=[]
+def run(*cmd):
+    return subprocess.check_output(cmd,timeout=10,stderr=subprocess.DEVNULL,text=True).strip()
+def cpu():
+    v=list(map(int,Path('/proc/stat').read_text().splitlines()[0].split()[1:9]))
+    return sum(v),v[3]+v[4]
+a,b=cpu()
+mem={l.split(':')[0]:int(l.split()[1]) for l in Path('/proc/meminfo').read_text().splitlines() if l.startswith(('MemTotal','MemAvailable'))}
+ram=round(100*(1-mem['MemAvailable']/mem['MemTotal']))
+disk=shutil.disk_usage('/')
+used=round(100*disk.used/disk.total)
+now=int(time.time())
+for host in ['45.11.186.123:3021']+(['metrogames.ir'] if Path('domain-active').exists() else []):
+    try:
+        url='https://'+host+'/api/control-center/auth/status'
+        reply=run('curl','-fsS','--max-time','7',url)
+        if json.loads(reply)['authMode']!='claimed': raise ValueError()
+    except Exception: alerts.append('unavailable '+host)
+try:
+    state=run('docker','inspect','--format','{{.State.Health.Status}}','metrogame')
+    if state not in ('healthy','starting'): alerts.append('application unhealthy')
+    if run('docker','exec','metro-db','psql','-U','postgres','-d','metro_live','-Atc','select count(*) from platform')!='1': alerts.append('database state')
+except Exception: alerts.append('container or SQL failure')
+try:
+    name,digest=Path('manifest').read_text().split()
+    if now-Path('manifest').stat().st_mtime>8*3600: alerts.append('backup overdue')
+except Exception:
+    name=digest=''
+    alerts.append('backup missing')
+if not Path('last-restore').exists() or now-Path('last-restore').stat().st_mtime>172800: alerts.append('restore check overdue')
+for cert in ['45.11.186.123']+(['metrogames.ir'] if Path('domain-active').exists() else []):
+    try: run('openssl','x509','-checkend','129600','-noout','-in','/etc/letsencrypt/live/'+cert+'/cert.pem')
+    except Exception: alerts.append('certificate '+cert)
+for unit in ('backup','restore-check','domain'):
+    if subprocess.run(['systemctl','is-failed','--quiet','metro-'+unit+'.service']).returncode==0:
+        alerts.append(unit+' failed')
+log=Path('/var/log/nginx/metrogame-access.log')
+if log.exists():
+    import datetime
+    with log.open('rb') as f:
+        f.seek(max(0,log.stat().st_size-524288))
+        count=0
+        for line in f.read().decode(errors='replace').splitlines():
+            parts=line.split()
+            try:
+                if parts[-2].startswith('5') and now-datetime.datetime.fromisoformat(parts[0]).timestamp()<300:
+                    count+=1
+            except (ValueError,IndexError): pass
+        if count>=3: alerts.append('HTTP 5xx: '+str(count))
+if '--test' in sys.argv: alerts.append('simulated outage')
+time.sleep(1)
+c,d=cpu()
+load=round(100*(1-(d-b)/max(1,c-a)))
+for value,limit,label in [(load,95,'cpu'),(ram,92,'ram'),(used,88,'disk')]:
+    if value>=limit: alerts.append(label+' high')
+report=dict(time=now,cpu=load,ram=ram,disk=used,alerts=alerts,archive=name,digest=digest)
+print(json.dumps(report),flush=True)
+if '--test' not in sys.argv:
+    p=Path('/var/lib/metro-export/status.tmp')
+    p.write_text(json.dumps(report))
+    os.chown(p,0,grp.getgrnam('www-data').gr_gid)
+    p.chmod(0o640)
+    p.replace(p.with_name('status'))
+if alerts: sys.exit(1)

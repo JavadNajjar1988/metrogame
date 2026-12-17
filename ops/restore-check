@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/backups/metrogame/auto
+db=metro_live
+archive=$(ls -1t live-*.dump | sed -n '1p')
+case "${1:-}" in
+ sample) db=metro_floor_v8; archive=$(mktemp); docker exec metro-db pg_dump -U postgres -Fc "$db" > "$archive";;
+ received) archive=$(mktemp); cat > "$archive";;
+ '') sha256sum -c "${archive%.dump}.sha256";;
+ *) exit 2;;
+esac
+target=metro_drill_$(date +%s)_$$
+docker exec metro-db createdb -U postgres -T template0 "$target"
+cleanup(){
+  docker exec metro-db dropdb -U postgres "$target"
+  if [[ "$archive" == /tmp/tmp.* ]]; then rm -f -- "$archive"; fi
+}
+trap cleanup EXIT
+docker exec -i metro-db pg_restore -U postgres -d "$target" --exit-on-error --single-transaction < "$archive"
+sql(){ docker exec metro-db psql -U postgres -d "$1" -XAt -v ON_ERROR_STOP=1 -c "$2"; }
+for tbl in platform venues documents legacy_archive changes; do
+  case $tbl in
+    platform) order=singleton;;
+    venues|changes) order=id;;
+    documents) order=venue_id,name;;
+    legacy_archive) order=name;;
+  esac
+  query="COPY (SELECT * FROM $tbl ORDER BY $order) TO STDOUT"
+  original=$(sql "$db" "$query" |sha256sum)
+  restored=$(sql "$target" "$query" |sha256sum)
+  echo "$tbl $(sql "$target" "select count(*) from $tbl")"
+  if [[ "$original" != "$restored" ]]; then
+    echo "$tbl differs from current source" >&2
+    if [[ "${1:-}" != "" ]]; then exit 1; fi
+  fi
+done
+test "$(sql "$target" "select count(*) from platform where jsonb_typeof(body)='object'")" = 1
+test "$(sql "$target" "select relrowsecurity and relforcerowsecurity from pg_class where relname='documents'")" = t
+test "$(sql "$target" "select count(*) from pg_trigger where tgname in ('documents_audit','platform_audit')")" = 2
+test "$(sql "$target" "set role metro_app;select count(*) from documents" |tail -1)" = 0
+sql "$target" "begin; update platform set body=body;rollback;" >/dev/null
+echo "RESTORE OK $db"
+if [[ -z "${1:-}" ]];then touch /opt/metro-ops/last-restore; fi

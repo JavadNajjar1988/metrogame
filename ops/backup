@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/backups/metrogame/auto
+exec 8>/run/metrogame-backup.lock
+flock -n 8
+name=live-$(date -u +%Y%m%dT%H%M%SZ)
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/data" "$tmp/archive"; rmdir "$tmp"' EXIT
+docker exec metro-db pg_dump -U postgres -Fc metro_live > "$tmp/data"
+docker exec -i metro-db pg_restore -l < "$tmp/data" >/dev/null
+digest=$(sha256sum "$tmp/data" |cut -d' ' -f1)
+python3 /opt/metro-ops/archive.py "$tmp/data" "$tmp/archive" /opt/metro-ops/receiver.pem
+mv "$tmp/data" "$name.dump"
+mv "$tmp/archive" "$name.mg"
+echo "$digest  $name.dump" > "$name.sha256"
+cd /var/lib/metro-export
+install -m 640 -g www-data "/var/backups/metrogame/auto/$name.mg" latest.tmp
+mv latest.tmp latest
+printf '%s %s\n' "$name.mg" "$digest" > /opt/metro-ops/manifest.new
+mv /opt/metro-ops/manifest.new /opt/metro-ops/manifest
+cd /var/backups/metrogame/auto
+find . -maxdepth 1 -type f -name 'live-*.dump' -mtime +7 -delete
+find . -maxdepth 1 -type f \( -name 'live-*.mg' -o -name 'live-*.sha256' \) -mtime +30 -delete
+echo "verified dump directory: $name"
