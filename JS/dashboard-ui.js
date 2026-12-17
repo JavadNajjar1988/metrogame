@@ -187,7 +187,7 @@ const SPA_SECTIONS = {
   buffet: {
     key: 'buffet',
     file: 'buffet.html?v=20261121-3',
-    script: 'JS/buffet.js?v=20261121-3',
+    script: 'JS/buffet.js?v=daily4',
     renderFn: 'renderBuffetPage',
     navMatch: 'buffet.html',
     title: 'مدیریت بوفه و خوراکی‌ها',
@@ -209,7 +209,7 @@ const SPA_SECTIONS = {
   debtors: {
     key: 'debtors',
     file: 'Debtors.html?v=20261121-3',
-    script: 'JS/Debtors.js?v=20261121-3',
+    script: 'JS/Debtors.js?v=daily4',
     renderFn: 'renderDebtorsPage',
     navMatch: 'Debtors.html',
     title: 'مدیریت حساب بدهکاران',
@@ -409,7 +409,7 @@ async function ensureIndexViewsPresent() {
       myGamenetEl.setAttribute('hidden', '');
       mainEl.insertBefore(myGamenetEl, document.getElementById('mgDynamicView'));
     }
-    await ensureSpaScriptLoaded('JS/7878.js?v=20261124-9', 'renderTablesWorkspace');
+    await ensureSpaScriptLoaded('JS/7878.js?v=daily4', 'renderTablesWorkspace');
     if (typeof window.renderTablesWorkspace === 'function') {
       window.renderTablesWorkspace({ forceFresh: true });
     }

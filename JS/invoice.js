@@ -515,14 +515,17 @@ function renderInvoicePageDom() {
     summaryPayableAmount.textContent = `${toFaNum(totals.payable)} تومان`;
   }
 
-  const canSettle = Boolean(invoiceState.tableNumber && totals.rawTotal > 0 && totals.payable > 0);
+  const running=invoiceState.gameItems.some(item=>item.source==='reservation');
+  const canSettle = !running && Boolean(invoiceState.tableNumber && totals.rawTotal > 0 && totals.payable > 0);
   const paymentBtnEl = document.getElementById('paymentButton');
   const printBtnEl = document.getElementById('printInvoiceBtn');
   if (paymentBtnEl) {
     paymentBtnEl.disabled = !canSettle;
+    paymentBtnEl.title=running?'ابتدا بازی را از بخش میزها پایان دهید.':'';
+    if (running && summaryPayMethod) summaryPayMethod.textContent=paymentBtnEl.title;
   }
   if (printBtnEl) {
-    printBtnEl.disabled = !hasActiveTable || totals.rawTotal <= 0;
+    printBtnEl.disabled = running || !hasActiveTable || totals.rawTotal <= 0;
   }
 
   // Keep the print summary sheet synchronized at all times

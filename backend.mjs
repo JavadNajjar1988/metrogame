@@ -44,7 +44,6 @@ import {
 import {
   buildBuffetPaymentPayload,
   computeInvoiceTotals,
-  gameItemFromReservation,
   resolvePrimaryConsoleType,
 } from './JS/invoice-helpers.mjs';
 import { sanitizeLayout } from './JS/gamenet-3d-engine.mjs';
@@ -189,7 +188,7 @@ async function settleInvoice(form) {
   const recorded = ledgers.flatMap((list, index) => index === 3 ? list.flatMap(Object.values) : list)
     .find(entry => entry?.operationId === operationId);
   if (recorded) {
-    if (recorded.tableNumber !== tableNumber || recorded.method !== method) invalid('شناسهٔ تسویه تکراری است.');
+    if (recorded.tableNumber !== tableNumber || (recorded.collectedDebt ? 'debt' : recorded.method) !== method) invalid('شناسهٔ تسویه تکراری است.');
     return ok;
   }
 
@@ -202,8 +201,7 @@ async function settleInvoice(form) {
   const active = reservations.find(item => same(item.tableNumber, tableNumber));
   const settlesActive = !gameItems.length && Boolean(active);
   if (settlesActive) {
-    const { consoles } = await readData('data.json');
-    gameItems = [gameItemFromReservation(active, consoles)];
+    invalid('ابتدا بازی را از بخش میزها پایان دهید.');
   }
   const totals = computeInvoiceTotals(gameItems, buffetItems);
   const customerId = normalizeDigits(form.get('customerId')).trim();
@@ -325,18 +323,67 @@ async function changeCredit(form, subtract) {
   return { message: 'عملیات موفقیت‌آمیز', customerName: customer.customerName };
 }
 
+const nowSeconds=()=>Math.floor(Date.now()/1000);
+function validTable(value) {
+  if (!/^[\p{L}0-9 _-]{1,36}$/u.test(value) || Object.hasOwn(Object.prototype,value)) invalid('شماره میز معتبر نیست.');
+  return value;
+}
+async function tableState(table) {
+  const [reservations,clicks,finishes]=await Promise.all(['reservations.json','clickTime.json','finishTime.json'].map(readData));
+  const match=x=>same(x.tableNumber,table);
+  const reservation=reservations.find(match);
+  if (!reservation) invalid('رزرو میز پیدا نشد.');
+  const prepaid=reservation.prePayment==='pre-payment';
+  const timer=finishes.find(match)||clicks.find(match);
+  const rate=Number(reservation.rate || (await readData('data.json')).consoles.find(c=>c.name===reservation.consoleType)?.[reservation.priceType]) || 60000;
+  return {reservations,reservation,clicks,finishes,prepaid,timer,rate};
+}
 async function startTimer(form, prepaid) {
-  const tableNumber = field(form, 'tableNumber');
-  const name = prepaid ? 'finishTime.json' : 'clickTime.json';
-  const timers = await readData(name);
-  let timer = timers.find(item => same(item.tableNumber, tableNumber));
-  if (!timer) {
-    timer = prepaid
-      ? { tableNumber, startTime: number(form, 'startTime'), finishTime: number(form, 'finishTime') }
-      : { tableNumber, clickTime: number(form, 'clickTime') };
-    await save(name, [...timers, timer]);
+  const tableNumber=field(form,'tableNumber');
+  const state=await tableState(tableNumber);
+  if (prepaid!==state.prepaid) invalid('نوع زمان‌سنج با رزرو مطابقت ندارد.');
+  if (state.timer) return prepaid ? {finishTime:state.timer.finishTime} : ok;
+  const startTime=nowSeconds();
+  if (prepaid) {
+    const duration=Math.round(Number(state.reservation.prePaymentCost)*3600/state.rate);
+    if (!Number.isSafeInteger(duration) || duration<1) invalid('مبلغ برای شروع زمان‌سنج کافی نیست.');
+    const finishTime=startTime+duration;
+    await save('finishTime.json',[...state.finishes,{tableNumber,startTime,finishTime}]);
+    return {finishTime};
   }
-  return prepaid ? { finishTime: timer.finishTime } : redirect('/');
+  await save('clickTime.json',[...state.clicks,{tableNumber,clickTime:startTime}]);
+  return ok;
+}
+async function changeTable(form) {
+  const table=field(form,'tableNumber');
+  const action=field(form,'action');
+  const {reservations,reservation,clicks,finishes,timer}=await tableState(table);
+  const now=nowSeconds();
+  if (action==='move') {
+    const target=validTable(field(form,'target'));
+    if (reservations.some(x=>same(x.tableNumber,target))) invalid('میز مقصد رزرو شده است.');
+    for (const name of ['game_temporary.json','buffet_temporary.json']) {
+      const items=await readData(name);
+      if (items[target]?.length) invalid('میز مقصد صورت‌حساب باز دارد.');
+      if (Object.hasOwn(items,table)) {
+        items[target]=items[table];
+        delete items[table];
+        await save(name,items);
+      }
+    }
+    reservation.tableNumber=target;
+    if (timer) timer.tableNumber=target;
+    await save('reservations.json',reservations);
+  } else if (action==='pause' && timer && !timer.pausedAt && !(timer.finishTime<=now)) {
+    timer.pausedAt=now;
+  } else if (action==='resume' && timer?.pausedAt) {
+    const delay=Math.max(0,now-timer.pausedAt);
+    for (const key of ['clickTime','startTime','finishTime']) if (timer[key]) timer[key]=Number(timer[key])+delay;
+    delete timer.pausedAt;
+  } else invalid('وضعیت زمان‌سنج تغییر کرده است.');
+  await save('clickTime.json',clicks);
+  await save('finishTime.json',finishes);
+  return ok;
 }
 
 async function appendForTable(name, form, entry) {
@@ -357,6 +404,17 @@ async function removeTemporary(name, form) {
   const table = field(form, 'factor_name');
   const rawIndex = form.get('itemIndex');
   const hasIndex = rawIndex !== null && String(rawIndex).trim() !== '';
+  if (name==='buffet_temporary.json') {
+    const rows=(await readData(name))[table] || [];
+    const products=await readData('products.json');
+    for (const row of hasIndex?[rows[Number(normalizeDigits(rawIndex))]]:rows) {
+      if (!row?.tracked) continue;
+      const product=products.find(x=>same(x.productCode,row.productCode));
+      if (!product) invalid('کالای سفارش پیدا نشد.');
+      product.stock+=row.quantity;
+    }
+    await save('products.json',products);
+  }
   await update(name, data => {
     const tables = { ...data };
     if (hasIndex) {
@@ -390,11 +448,38 @@ const knownConsoles = new Set([
 ]);
 
 const routes = {
+  'table_action.php':changeTable,
+  'collect_debt.php':async form=>{
+    const id=field(form,'debtorId');
+    const method=field(form,'method');
+    if (!['cash','pos'].includes(method)) invalid('روش دریافت معتبر نیست.');
+    const debts=await readData('debtpay.json');
+    const index=debts.findIndex(x=>Object.hasOwn(x,id));
+    if (index<0) invalid('بدهی پیدا نشد یا قبلاً تسویه شده است.');
+    const debt=debts[index][id];
+    if (debt.operationId && debt.operationId!==form.get('operationId')) invalid('بدهی تغییر کرده است.');
+    const {BuffetPrice,paydate,...record}=debt;
+    await update(invoiceLedgers[method],list=>[...list,{...record,method,Buffet:BuffetPrice,
+      incurredAt:paydate,paydate:new Date().toISOString(),collectedDebt:true}]);
+    debts.splice(index,1);
+    await save('debtpay.json',debts);
+    return ok;
+  },
+  'inventory.php':async form=>{
+    const products=await readData('products.json');
+    const product=products.find(x=>same(x.productCode,field(form,'productCode')));
+    const count=number(form,'quantity',1);
+    if (!product || !Number.isSafeInteger(count) || !Number.isSafeInteger((product.stock??0)+count)) invalid('تعداد معتبر نیست.');
+    product.stock=(product.stock??0)+count;
+    await save('products.json',products);
+    return ok;
+  },
   'settle_invoice.php': settleInvoice,
   'process.php': async form => {
     const rawTable = form.get('tableNumber') ?? form.get('table-number');
     const tableNumber = typeof rawTable === 'string' ? normalizeDigits(rawTable).trim() : '';
-    if (!tableNumber) invalid('شماره میز وارد نشده است.');
+    validTable(tableNumber);
+    if ((await readData('game_temporary.json'))[tableNumber]?.length) invalid('ابتدا صورت‌حساب قبلی میز را تسویه کنید.');
     const reservations = await readData('reservations.json');
     if (reservations.some(item => same(item.tableNumber, tableNumber))) {
       return { error: 'شماره میز تکراری است.' };
@@ -411,7 +496,7 @@ const routes = {
     const prePaymentCost =
       typeof rawPreCost === 'string' ? normalizeDigits(rawPreCost).replace(/[,٬\s]/g, '').trim() : null;
     const isPre = form.get('pre-payment') === 'pre-payment' || form.get('paymentType') === 'pre-payment';
-    if (isPre && prePaymentCost && (!Number.isFinite(Number(prePaymentCost)) || Number(prePaymentCost) < 0)) {
+    if (isPre && (!Number.isSafeInteger(Number(prePaymentCost)) || Number(prePaymentCost) <= 0)) {
       invalid('مبلغ پیش‌پرداخت معتبر نیست.');
     }
     const rawCustomerId = form.get('customerId');
@@ -425,6 +510,7 @@ const routes = {
     }
     await save('reservations.json', [...reservations, {
       tableNumber,
+      rate:Number(consoles.find(c=>c.name===consoleType)?.[priceType])||60000,
       consoleType,
       priceType,
       paymentType: form.get('paymentType'),
@@ -440,12 +526,17 @@ const routes = {
   'charging.php': async form => {
     const table = field(form, 'tableNumber');
     const seconds = number(form, 'charge_Time', 1);
+    if (!Number.isSafeInteger(seconds) || seconds>86400) invalid('مدت شارژ نامعتبر است.');
+    const state=await tableState(table);
+    if (state.timer?.pausedAt) invalid('ابتدا بازی را ادامه دهید.');
     const nowSec = Math.floor(Date.now() / 1000);
     const timers = await readData('finishTime.json');
     const timer = timers.find(item => same(item.tableNumber, table));
     if (timer) {
       const baseFinish = Math.max(Number(timer.finishTime) || nowSec, nowSec);
       timer.finishTime = baseFinish + seconds;
+      state.reservation.prePaymentCost=String(Math.round((timer.finishTime-timer.startTime)*state.rate/3600));
+      await save('reservations.json',state.reservations);
       await save('finishTime.json', timers);
       return { finishTime: timer.finishTime };
     }
@@ -455,14 +546,7 @@ const routes = {
     const reservation = reservations.find(item => same(item.tableNumber, table));
     if (!reservation) invalid('زمان‌سنج میز پیدا نشد.');
 
-    const { consoles } = await readData('data.json');
-    const foundConsole = Array.isArray(consoles)
-      ? consoles.find(c => c.name === reservation.consoleType)
-      : null;
-    const hourlyPrice =
-      foundConsole && Number(foundConsole[reservation.priceType]) > 0
-        ? Number(foundConsole[reservation.priceType])
-        : 60000;
+    const hourlyPrice=state.rate;
 
     const clickTimes = await readData('clickTime.json');
     const existingClick = clickTimes.find(item => same(item.tableNumber, table));
@@ -499,7 +583,9 @@ const routes = {
     return { finishTime, convertedToPrePayment: !isPre };
   },
   'delete_reservation.php': async form => {
-    await closeReservation(field(form, 'tableNumber'));
+    const table=field(form,'tableNumber');
+    if ((await tableState(table)).timer) invalid('برای میز در حال بازی از پایان بازی استفاده کنید.');
+    await closeReservation(table);
     return redirect('/');
   },
   'finish_session.php': async form => {
@@ -511,6 +597,12 @@ const routes = {
       if (Array.isArray(games[tableNumber]) && games[tableNumber].length) return ok;
       invalid('رزرو فعال میز پیدا نشد.');
     }
+    const {timer,rate,prepaid}=await tableState(tableNumber);
+    if (!timer) invalid('ابتدا زمان‌سنج میز را شروع کنید.');
+    const seconds=prepaid ? timer.finishTime-timer.startTime : Math.max(60,(timer.pausedAt || nowSeconds())-timer.clickTime);
+    if (!Number.isFinite(seconds)||seconds<=0) invalid('زمان بازی معتبر نیست.');
+    form.set('playedSeconds',String(seconds));
+    form.set('gameCost',String(Math.round(rate*seconds/3600)));
     form.set('consoleType', reservation.consoleType);
     form.set('priceType', reservation.priceType);
     form.set('customerId', reservation.customerId || '');
@@ -522,9 +614,14 @@ const routes = {
     const name = field(form, 'optionsRadios');
     const title = field(form, 'optionsRadios_title');
     const data = await readData('data.json');
-    if (!data.consoles.some(console => console.name === name)) {
+    if (data.consoles.some(console=>console.name===name)) invalid('این دستگاه از قبل تعریف شده است.');
+    {
       const entry = { name, title };
-      for (const [key, input] of Object.entries(prices)) entry[key] = form.get(input) ?? '';
+      for (const [key,input] of Object.entries(prices)) {
+        const rate=number(form,input,1);
+        if (!Number.isSafeInteger(rate)) invalid('تعرفه معتبر نیست.');
+        entry[key]=String(rate);
+      }
       data.consoles.push(entry);
       await save('data.json', data);
     }
@@ -542,17 +639,20 @@ const routes = {
     if (!Object.hasOwn(productTypes, productType)) invalid('نوع محصول معتبر نیست.');
     const [prefix, iconName] = productTypes[productType];
     const title = field(form, 'title-tag');
-    const unitPrice = number(form, 'unitPrice');
+    const unitPrice = number(form, 'unitPrice',1);
+    const stock=form.get('stock')?.trim() ? number(form,'stock') : null;
+    if (!Number.isSafeInteger(unitPrice) || (stock!==null&&!Number.isSafeInteger(stock))) invalid('مبلغ یا موجودی معتبر نیست.');
     await update('products.json', products => {
       const codes = new Set(products.map(product => String(product.productCode)));
       const available = Array.from({ length: 100 }, (_, index) => prefix + index).filter(code => !codes.has(code));
       if (!available.length) invalid('شناسهٔ آزاد برای این گروه وجود ندارد.');
-      return [...products, { productCode: available[randomInt(available.length)], productType, title, unitPrice, iconName }];
+      return [...products, { productCode: available[randomInt(available.length)], productType, title, unitPrice, iconName, stock }];
     });
     return redirect('buffet.html');
   },
-  'delete_product.php': form => {
+  'delete_product.php': async form => {
     const id = field(form, 'id');
+    if (Object.values(await readData('buffet_temporary.json')).some(rows=>rows.some(x=>same(x.productCode,id)))) invalid('محصول در صورت‌حساب باز است.');
     return removeFromFile('products.json', item => !same(item.productCode, id), 'buffet.html');
   },
   'buffet_temporary.php': async form => {
@@ -561,9 +661,17 @@ const routes = {
     const product = products.find(item => same(item.productCode, productCode));
     if (!product) invalid('محصول پیدا نشد.');
     const { title, unitPrice, productType } = product;
+    const table=validTable(field(form,'tableNumber'));
+    if (!(await readData('reservations.json')).some(r=>same(r.tableNumber,table))) invalid('میز سفارش فعال نیست.');
     const quantity = number(form, 'quantity', 1);
     if (!Number.isInteger(quantity)) invalid('تعداد محصول باید عدد صحیح باشد.');
-    return appendForTable('buffet_temporary.json', form, { productCode, title, unitPrice, productType, quantity });
+    const tracked=product.stock!=null;
+    if (tracked) {
+      if (quantity>product.stock) invalid('موجودی بوفه کافی نیست.');
+      product.stock-=quantity;
+      await save('products.json',products);
+    }
+    return appendForTable('buffet_temporary.json', form, { productCode, title, unitPrice, productType, quantity,tracked });
   },
   'game_temporary.php': async form => {
     const consoleType = field(form, 'consoleType');

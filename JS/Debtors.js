@@ -19,7 +19,7 @@ function renderDebtorsTable(jsonData) {
 
     const cells = newRow.cells;
     cells[0].innerHTML = rowNumber.toLocaleString('fa-IR');
-    cells[1].innerHTML = debtorData.debtorname;
+    cells[1].textContent = debtorData.debtorname;
 
     const date = new Date(debtorData.paydate);
     const options = {
@@ -35,15 +35,27 @@ function renderDebtorsTable(jsonData) {
       ' تومان';
     cells[5].innerHTML = date.toLocaleDateString('fa-IR', options);
 
-    cells[6].innerHTML = `
-      <button class="btn btn-round btn-warning btn-xs delete-button1" data-checkout-cash-id="${debtorData.debtorId}" data-checkout-cash-game="${debtorData.gameTotal}" data-checkout-cash-buffet="${encodeURIComponent(JSON.stringify(debtorData.BuffetPrice))}" data-checkout-cash-console="${debtorData.consoleType}">
-        <i class="fa fa-wallet"></i> تسویه نقدی
-      </button>
-      <button class="btn btn-round btn-info btn-xs delete-button2" data-checkout-pos-id="${debtorData.debtorId}" data-checkout-pos-console="${debtorData.consoleType}" data-checkout-pos-game="${debtorData.gameTotal}" data-checkout-pos-buffet="${encodeURIComponent(JSON.stringify(debtorData.BuffetPrice))}">
-        <i class="fa fa-fax"></i> تسویه کارتخوان
-      </button>
-    `;
-
+    for (const [method,title] of [['cash','تسویه نقدی'],['pos','تسویه کارتخوان']]) {
+      const button=document.createElement('button');
+      button.className='btn btn-round btn-info btn-xs';
+      button.textContent=title;
+      button.onclick=async()=>{
+        if (!confirm(title+' انجام شود؟')) return;
+        const buttons=cells[6].querySelectorAll('button');
+        buttons.forEach(b=>b.disabled=true);
+        try {
+          const res=await fetch('collect_debt.php',{method:'POST',body:new URLSearchParams({
+            method,debtorId,operationId:debtorData.operationId || ''
+          })});
+          if(!res.ok) throw Error((await res.json()).error);
+          sessionStorage.removeItem('mg_bundle_v1');
+          newRow.remove();
+          window.renderDebtorsPage();
+        } catch(e) {alert(e.message)}
+        finally{buttons.forEach(b=>b.disabled=false)}
+      };
+      cells[6].append(button);
+    }
     rowNumber++;
   });
 }
@@ -70,63 +82,3 @@ window.renderDebtorsPage = function renderDebtorsPage() {
 };
 
 window.renderDebtorsPage();
-
-if (!window.__mgDebtorsEventsBound) {
-  window.__mgDebtorsEventsBound = true;
-
-  document.addEventListener('click', function (event) {
-    const cashBtn = event.target.closest('.delete-button1');
-    if (cashBtn) {
-      const debtorId = cashBtn.getAttribute('data-checkout-cash-id');
-      const gameTotal = cashBtn.getAttribute('data-checkout-cash-game');
-      const consoleType = cashBtn.getAttribute('data-checkout-cash-console');
-      const paydate = new Date().toISOString();
-      const buffetPrices = JSON.parse(
-        decodeURIComponent(cashBtn.getAttribute('data-checkout-cash-buffet') || '{}')
-      );
-
-      if (window.$ && $.ajax) {
-        $.ajax({
-          type: 'POST',
-          url: 'cashPay.php',
-          data: { gameTotal, BuffetPrice: buffetPrices, consoleType, paydate },
-        });
-        $.ajax({
-          type: 'POST',
-          url: 'delete_debtors.php',
-          data: { debtorId },
-        });
-      }
-
-      const rowToRemove = cashBtn.closest('tr');
-      if (rowToRemove) rowToRemove.remove();
-    }
-
-    const posBtn = event.target.closest('.delete-button2');
-    if (posBtn) {
-      const debtorId = posBtn.getAttribute('data-checkout-pos-id');
-      const gameTotal = posBtn.getAttribute('data-checkout-pos-game');
-      const buffetPrices = JSON.parse(
-        decodeURIComponent(posBtn.getAttribute('data-checkout-pos-buffet') || '{}')
-      );
-      const consoleType = posBtn.getAttribute('data-checkout-pos-console');
-      const paydate = new Date().toISOString();
-
-      if (window.$ && $.ajax) {
-        $.ajax({
-          type: 'POST',
-          url: './creditpay.php',
-          data: { gameTotal, BuffetPrice: buffetPrices, consoleType, paydate },
-        });
-        $.ajax({
-          type: 'POST',
-          url: 'delete_debtors.php',
-          data: { debtorId },
-        });
-      }
-
-      const rowToRemove = posBtn.closest('tr');
-      if (rowToRemove) rowToRemove.remove();
-    }
-  });
-}

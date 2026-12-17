@@ -10,11 +10,29 @@ function renderBuffetTable(data) {
     const formattedPrice = parseFloat(data[i].unitPrice).toLocaleString('fa-IR');
     row.innerHTML = `
       <td>${data[i].productCode}</td>
-      <td><i class="fa-light ${data[i].iconName}" style="font-size: 25px;" title="${data[i].title}"></i></td>
-      <td>${data[i].title}</td>
-      <td>${formattedPrice} تومان</td>
+      <td><i class="fa-light ${data[i].iconName}" style="font-size: 25px;"></i></td>
+      <td></td>
+      <td>${formattedPrice} تومان</td><td></td>
       <td><button class="btn btn-danger btn-xs" data-product-id="${productId}" onclick="deleteProduct(this)"><i class="fa fa-trash-o"></i> حذف</button></td>
     `;
+    row.cells[2].textContent=data[i].title;
+    row.cells[4].textContent=data[i].stock==null?'نامحدود ':data[i].stock.toLocaleString('fa-IR')+' ';
+    const add=document.createElement('button');
+    add.textContent='افزایش موجودی';
+    add.className='btn btn-info btn-xs';
+    add.onclick=async()=>{
+      const quantity=prompt('تعداد ورودی به انبار');
+      if(!quantity) return;
+      add.disabled=true;
+      try {
+        const res=await fetch('inventory.php',{method:'POST',body:new URLSearchParams({productCode:productId,quantity})});
+        if(!res.ok) throw Error((await res.json()).error);
+        sessionStorage.removeItem('mg_bundle_v1');
+        loadData();
+      } catch(e){alert(e.message)}
+      finally{add.disabled=false}
+    };
+    row.cells[4].append(add);
     tableBody.appendChild(row);
   }
 }
@@ -51,10 +69,12 @@ window.deleteRow = function deleteRow(button) {
 window.deleteProduct = function deleteProduct(button) {
   const productId = button.dataset.productId;
   const row = button.closest('tr');
-  if (row) row.remove();
   fetch('delete_product.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `id=${encodeURIComponent(productId)}`,
-  }).catch(() => {});
+  }).then(async res=>{
+    if(!res.ok) throw Error((await res.json()).error);
+    if(row) row.remove();
+  }).catch(e=>alert(e.message));
 };

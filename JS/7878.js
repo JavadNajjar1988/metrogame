@@ -399,7 +399,8 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
     fetchSharedJson('./products.json', []),
     fetchSharedJson('./clickTime.json', []),
     fetchSharedJson('./finishTime.json', []),
-    fetchSharedJson('./buffet_temporary.json', []),
+    fetchSharedJson('./buffet_temporary.json', {}),
+    fetchSharedJson('./game_temporary.json', {}),
     fetchSharedJson('./gamenet_layout.json', null),
     fetchSharedJson('./customer_data.json', {}),
     fetchSharedJson('./loyalty_config.json', { milestoneHours: 24, discountPercent: 20 }),
@@ -413,6 +414,7 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
       clickTimesJson,
       finishTimesJson,
       buffetTempJson,
+      gameTempJson,
       layoutJson,
       customersJson,
       loyaltyConfigJson,
@@ -696,6 +698,29 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
       const tableBody = document.getElementById('reservationTableBody');
       if (!tableBody) return;
       tableBody.innerHTML = '';
+      const bills=document.getElementById('pendingBills');
+      if (bills) {
+        bills.replaceChildren();
+        const keys=new Set([...Object.keys(gameTempJson || {}),...Object.keys(buffetTempJson || {})]);
+        for (const key of keys) {
+          if (reservations.some(r=>String(r.tableNumber)===key)) continue;
+          if (!gameTempJson?.[key]?.length && !buffetTempJson?.[key]?.length) continue;
+          const link=document.createElement('a');
+          link.className='btn btn-warning btn-xs';
+          link.textContent='تسویه میز '+convertToPersian(key);
+          link.href='/invoice.html?table='+encodeURIComponent(key);
+          bills.append(link);
+        }
+        const refresh=document.createElement('button');
+        refresh.type='button';
+        refresh.className='btn btn-info btn-xs';
+        refresh.textContent='به‌روزرسانی میزها و صورت‌حساب‌ها';
+        refresh.onclick=()=>window.renderTablesWorkspace({forceFresh:true});
+        bills.append(refresh);
+        const gate=()=>{bills.hidden=window.__MG_ACTIVE_TENANT__?.role==='operator'};
+        gate();
+        if (!window.__MG_ACTIVE_TENANT__) window.addEventListener('mg:tenant-ready',gate,{once:true});
+      }
 
       if (mergedTables.allRows.length === 0) {
         tableBody.innerHTML = `
@@ -836,7 +861,13 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
           }
         }
 
+        const activeTimer=[...clickTimes,...finishTimes].find(t=>String(t.tableNumber)===String(reservation.tableNumber));
         function displayTime(res) {
+          if (activeTimer?.pausedAt) {
+            const seconds=Math.max(0, isPrePayment ? activeTimer.finishTime-activeTimer.pausedAt : activeTimer.pausedAt-activeTimer.clickTime);
+            const clock=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+            return 'توقف · '+convertToPersian(clock);
+          }
           if (isPostPayment) {
             setTimeout(() => loadTimer(res.tableNumber), 0);
             return `<div class="timer" id="timer${res.tableNumber}">۰۰:۰۰:۰۰</div>`;
@@ -924,6 +955,34 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
           });
         }
 
+        const actions=newRow.querySelector('.mg-actions-cell');
+        function tableButton(action,label) {
+          const btn=document.createElement('button');
+          btn.type='button';
+          btn.className='btn btn-info btn-xs';
+          btn.textContent=label;
+          actions.append(btn);
+          btn.onclick=async()=>{
+            const target=action==='move'?prompt('شماره میز آزاد مقصد را وارد کنید. تعرفه فعلی حفظ می‌شود.'):'';
+            if (action==='move' && !target?.trim()) return;
+            btn.disabled=true;
+            try {
+              const res=await postFormUrlEncoded('./table_action.php',{action,tableNumber:reservation.tableNumber,target});
+              if (!res.ok) throw Error((await res.json()).error);
+              invalidateTablesCache();
+              await window.renderTablesWorkspace({forceFresh:true});
+              window.dispatchEvent(new CustomEvent('mg:tables-updated'));
+            } catch(error){showToast(error.message)}
+            finally{btn.disabled=false}
+          };
+        }
+        if (actions) {
+          if (activeTimer) {
+            actions.querySelector('.start-button')?.remove();
+            tableButton(activeTimer.pausedAt?'resume':'pause',activeTimer.pausedAt?'ادامه':'توقف');
+          } else actions.querySelector('.end-button')?.remove();
+          tableButton('move','انتقال');
+        }
         // Start timer handler
         let sessionPostPayment = isPostPayment;
         let sessionPrePayment = isPrePayment;
@@ -981,40 +1040,15 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
             if (endBtn.dataset.closing === '1') return;
             endBtn.dataset.closing = '1';
             try {
-              let gameCost = 0;
-              let playedSeconds = 0;
-              if (isPostPayment) {
-                const elapsedSec = Math.max(60, stopTimer());
-                playedSeconds = elapsedSec;
-                gameCost = Math.round(hourlyPrice * (elapsedSec / 3600));
-              } else if (isPrePayment) {
-                const response = await fetch('./finishTime.json', { cache: 'no-store' });
-                const timers = response.ok ? await response.json() : [];
-                const timer = Array.isArray(timers)
-                  ? timers.find((item) => String(item.tableNumber) === String(reservation.tableNumber))
-                  : null;
-                if (timer && timer.finishTime && timer.startTime) {
-                  playedSeconds = Math.max(60, Math.round(Number(timer.finishTime) - Number(timer.startTime)));
-                  gameCost =
-                    Math.round((((timer.finishTime - timer.startTime) / 3600) * hourlyPrice) / 1000) *
-                    1000;
-                } else {
-                  gameCost = prePaymentCost || Math.round(hourlyPrice);
-                  playedSeconds = hourlyPrice > 0 ? Math.max(60, Math.round((gameCost / hourlyPrice) * 3600)) : 3600;
-                }
-              } else {
-                return;
-              }
-
-              const result = await postFormUrlEncoded('./finish_session.php', {
-                gameCost,
-                tableNumber: reservation.tableNumber,
-                playedSeconds,
-              });
-              if (!result.ok) throw new Error('finish_failed');
-              location.href = 'invoice.html?table=' + encodeURIComponent(reservation.tableNumber);
-            } catch {
-              showToast('پایان بازی ثبت نشد. دوباره تلاش کنید.');
+              const result=await postFormUrlEncoded('./finish_session.php',{tableNumber:reservation.tableNumber});
+              if (!result.ok) throw Error((await result.json()).error);
+              invalidateTablesCache();
+              if (window.__MG_ACTIVE_TENANT__?.role==='operator') {
+                await window.renderTablesWorkspace({forceFresh:true});
+                showToast('بازی پایان یافت. صورت‌حساب برای صندوق آماده است.');
+              } else location.href='invoice.html?table='+encodeURIComponent(reservation.tableNumber);
+            } catch (error) {
+              showToast(error.message || 'پایان بازی ثبت نشد.');
             } finally {
               endBtn.dataset.closing = '0';
             }

@@ -232,8 +232,10 @@
                 <input type="text" class="form-control mg-input" id="title-tag" name="title-tag" placeholder="مثلاً: انرژی‌زا یا اسنک ویژه" required>
               </div>
               <div class="mg-form-group">
+                <label for="stock" class="mg-label">موجودی اولیه</label>
+                <input type="number" min="0" step="1" class="form-control mg-input" name="stock" id="stock" placeholder="خالی برای موجودی نامحدود">
                 <label for="unitPrice" class="mg-label">قیمت واحد (تومان)</label>
-                <input type="number" class="form-control mg-input" id="unitPrice" name="unitPrice" placeholder="مثلاً: ۳۵,۰۰۰" required>
+                <input type="number" class="form-control mg-input" id="unitPrice" min="1" name="unitPrice" placeholder="مثلاً: ۳۵,۰۰۰" required>
               </div>
             </div>
 
@@ -252,7 +254,7 @@
                   <th class="column-title">کد محصول</th>
                   <th class="column-title">نوع</th>
                   <th class="column-title">عنوان</th>
-                  <th class="column-title">قیمت واحد</th>
+                  <th class="column-title">قیمت واحد</th><th>موجودی</th>
                   <th class="column-title">عملیات</th>
                 </tr>
               </thead>
@@ -265,7 +267,7 @@
   </div>
 
   <script src="vendors/Flot/jquery.js"></script>
-  <script src="JS/buffet.js?v=20261110-24"></script>
-  <script type="module" src="JS/dashboard-ui.js?v=billing3"></script>
+  <script src="JS/buffet.js?v=daily4"></script>
+  <script type="module" src="JS/dashboard-ui.js?v=daily4"></script>
 </body>
 </html>

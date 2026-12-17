@@ -15,20 +15,22 @@ export function otp(secret, step) {
 export const recoveryHash = code => createHash('sha256').update(code).digest('hex');
 export const roles = ['manager','operator','cashier','accountant'];
 const common = ['index.html','access.html','bundle.json','data.json','gamenet_layout.json'];
-const floor = ['Calender.json','game_temporary.json','reservations.json','products.json','clickTime.json','finishTime.json','buffet_temporary.json',
+const floor = ['table_action.php','Calender.json','game_temporary.json','reservations.json','products.json','clickTime.json','finishTime.json','buffet_temporary.json',
   'process.php','timing.php','timer.php','charging.php','delete_reservation.php','finish_session.php',
-  'buffet_temporary.php','game_temporary.php','delete_game_temperory.php','delete_buffet_temperory.php','Calender.php'];
+  'buffet_temporary.php','delete_buffet_temperory.php','Calender.php'];
 const reports = ['income.html','Debtors.html','cashPay.json','creditpay.json','customerPay.json','debtpay.json','customer_data.json'];
-const checkout = ['invoice.html','customer_data.json','loyalty_config.json','settle_invoice.php','debtpay.php'];
+const checkout = ['collect_debt.php','game_temporary.json','invoice.html','customer_data.json','loyalty_config.json','settle_invoice.php'];
 const grants = {
   operator: floor,
   cashier: [...floor,...checkout,'Debtors.html','debtpay.json'],
   accountant: reports,
   manager: [...floor,...reports,...checkout,'costomers.php','acounts.html','buffet.html','console.html','tournaments.html',
-    'console_costs.php','delete_console.php','buffet.php','delete_product.php','delete_customer.php',
+    'inventory.php','delete_game_temperory.php','console_costs.php','delete_console.php','buffet.php','delete_product.php','delete_customer.php',
     'costumercharge.php','editCustomerCharge.php','delete_debtors.php','save_layout.php','loyalty_config.php',
     'customer_loyalty.php','tournaments_api.php','tournaments.json','tournament_teams.json','tournament_challenges.json','tournament_direct_challenges.json']
 };
 export function allowed(role,file) {
+  // Legacy split writes cannot safely settle an invoice or collect a debt.
+  if (['cashPay.php','creditpay.php','customerpay.php','debtpay.php','delete_debtors.php','game_temporary.php'].includes(file)) return false;
   return role === 'owner' || (roles.includes(role) && (common.includes(file) || grants[role].includes(file)));
 }

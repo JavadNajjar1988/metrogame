@@ -35,6 +35,7 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     } else if (body) body = new URLSearchParams(body);
     const res = await fetch(origin + path, { method, headers, body, redirect: 'manual' });
     if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+    if (res.status===303 && method==='POST' && path.endsWith('.php')) return {};
     assert.ok(res.ok, path + ' ' + res.status);
     return res.json();
   }
@@ -114,13 +115,15 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     await call('/api/tenant/login', {username:tenant.username, password:initialPassword, slug:tenant.slug});
     assert.equal((await call('/api/tenant/billing')).invoices.length,3);
     assert.equal((await call('/bundle.json'))['cashPay.json'].length, 0);
-    await call('/process.php', {tableNumber:'1',consoleType:'ps50',priceType:'one_player_price'});
+    await call('/process.php', {tableNumber:'1',consoleType:'ps50',priceType:'one_player_price',paymentType:'pre-payment','pre-payment-cost':10000});
+    await call('/timer.php',{tableNumber:'1'});
     await call('/finish_session.php', {tableNumber:'1',playedSeconds:'600',gameCost:'10400'});
     const pay = {tableNumber:'1',operationId:'a'.repeat(32),method:'cash',expectedPayable:'10000'};
     await Promise.all([call('/settle_invoice.php',pay),call('/settle_invoice.php',pay)]);
     const ledger = await call('/cashPay.json');
     assert.equal(ledger.length,1);
     assert.equal(ledger[0].gameTotal,10000);
+    await workingDay(call);
     const owner=cookie;
     const slug=tenant.slug;
     if (previous) await assert.rejects(call('/api/tenant/login',{...previous,slug}),/401/);
@@ -175,3 +178,68 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     assert.equal((await fetch(origin + '/bundle.json')).status,401);
   }
 });
+
+async function workingDay(call) {
+  await call('/console_costs.php',{optionsRadios:'ps4',optionsRadios_title:'PS4',priceForOne:120000,
+    priceForTwo:150000,priceForThree:180000,priceForFour:200000});
+  await call('/buffet.php',{optionsRadios:'snack','title-tag':'Snack',stock:2,unitPrice:5000});
+  const products=()=>call('/products.json');
+  const [{productCode}]=await products();
+  await call('/costomers.php',{costomerName:'Customer',acountCharge:100000});
+  const customers=()=>call('/customer_data.json');
+  const [customerId]=Object.keys(await customers());
+  await call('/editCustomerCharge.php',{customerId,accountCharge:50000});
+  assert.equal((await customers())[customerId].accountCharge,150000);
+  const reservation={tableNumber:'2',consoleType:'ps4',priceType:'one_player_price',customerId};
+  await call('/process.php',reservation);
+  await call('/timing.php',{tableNumber:2,clickTime:1});
+  assert.ok((await call('/clickTime.json'))[0].clickTime>1);
+  const change=(tableNumber,action,target='')=>call('/table_action.php',{tableNumber,action,target});
+  await assert.rejects(call('/game_temporary.php',{}),/403/);
+  await assert.rejects(call('/delete_reservation.php',{tableNumber:2}),/400/);
+  await change(2,'pause');
+  await assert.rejects(change(2,'pause'),/400/);
+  const order=()=>call('/buffet_temporary.php',{productCode,quantity:2,tableNumber:2});
+  const orders=await Promise.allSettled([order(),order()]);
+  assert.equal(orders.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal((await products())[0].stock,0);
+  await call('/delete_buffet_temperory.php',{factor_name:2,itemIndex:0});
+  assert.equal((await products())[0].stock,2);
+  await order();
+  await call('/inventory.php',{productCode,quantity:4});
+  await call('/process.php',{...reservation,tableNumber:4});
+  await assert.rejects(change(2,'move',4),/400/);
+  await change(2,'move',3);
+  assert.equal((await call('/buffet_temporary.json'))['3'][0].quantity,2);
+  assert.ok((await call('/clickTime.json'))[0].pausedAt);
+  await change(3,'resume');
+  await call('/finish_session.php',{tableNumber:3,gameCost:1,playedSeconds:99999});
+  assert.equal((await call('/bundle.json'))['game_temporary.json']['3'][0].gameCost,2000);
+  await call('/settle_invoice.php',{tableNumber:3,operationId:'b'.repeat(32),method:'debt',expectedPayable:12000,debtorname:'Test'});
+  const [debt]=await call('/debtpay.json');
+  const collect=()=>call('/collect_debt.php',{debtorId:Object.keys(debt)[0],method:'pos',operationId:'b'.repeat(32)});
+  const collections=await Promise.allSettled([collect(),collect()]);
+  assert.equal(collections.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal((await call('/debtpay.json')).length,0);
+  const pos=await call('/creditpay.json');
+  assert.equal(pos.length,1);
+  assert.equal(pos[0].payable,12000);
+  assert.equal((await products())[0].stock,4);
+  await call('/delete_reservation.php',{tableNumber:4});
+  await call('/loyalty_config.php',{milestoneHours:1,discountPercent:10});
+  await call('/customer_loyalty.php',{customerId,addHours:1});
+  await call('/process.php',{...reservation,tableNumber:5,paymentType:'pre-payment','pre-payment-cost':30000});
+  await call('/timer.php',{tableNumber:5});
+  await call('/charging.php',{tableNumber:5,charge_Time:900});
+  await call('/finish_session.php',{tableNumber:5});
+  await call('/settle_invoice.php',{tableNumber:5,method:'acount',customerId,redeemReward:1,expectedPayable:54000,operationId:'c'.repeat(32)});
+  assert.equal((await customers())[customerId].accountCharge,96000);
+  assert.equal((await customers())[customerId].usedRewards,1);
+  const layout={floors:[{name:'Ground',items:[{id:'one',type:'ps5-lounge',tableNumber:'1',x:0,z:0,rotation:0}]}]};
+  await call('/save_layout.php',{layout:JSON.stringify(layout)});
+  assert.equal((await call('/gamenet_layout.json')).floors[0].items[0].tableNumber,'1');
+  const {tournament}=await call('/tournaments_api.php',{action:'create',title:'Club Cup',category:'video_games',
+    gameId:'valorant',maxSlots:8,prizeFirst:'Free time',scope:'internal'});
+  await call('/tournaments_api.php',{action:'register_player',tournamentId:tournament.id,playerName:'Test Player',onlineId:'player123'});
+  assert.equal((await call('/tournaments.json'))[0].participants.length,1);
+}
