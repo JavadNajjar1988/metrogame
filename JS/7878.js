@@ -973,7 +973,7 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
           });
         }
 
-        // End session handler -> saves game_temporary.php, deletes reservation, redirects to invoice.html
+        // End the session and open its invoice.
         const endBtn = newRow.querySelector('.end-button');
         if (endBtn) {
           endBtn.addEventListener('click', async function (event) {
@@ -1006,22 +1006,12 @@ window.renderTablesWorkspace = function renderTablesWorkspace() {
                 return;
               }
 
-              if (endBtn.dataset.gameSaved !== '1') {
-                const saveResp = await postFormUrlEncoded('./game_temporary.php', {
-                  gameCost,
-                  consoleType,
-                  priceType,
-                  tableNumber: reservation.tableNumber,
-                  playedSeconds,
-                  customerId: reservation.customerId || '',
-                });
-                if (!saveResp.ok) throw new Error('save_failed');
-                endBtn.dataset.gameSaved = '1';
-              }
-              const delResp = await postFormUrlEncoded('./delete_reservation.php', {
+              const result = await postFormUrlEncoded('./finish_session.php', {
+                gameCost,
                 tableNumber: reservation.tableNumber,
+                playedSeconds,
               });
-              if (!delResp.ok && delResp.status !== 303) throw new Error('delete_failed');
+              if (!result.ok) throw new Error('finish_failed');
               location.href = 'invoice.html?table=' + encodeURIComponent(reservation.tableNumber);
             } catch {
               showToast('پایان بازی ثبت نشد. دوباره تلاش کنید.');

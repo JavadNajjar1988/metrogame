@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { isAction, isDataFile, readData, runAction, runWithDataDir } from './backend.mjs';
+import { isAction, isDataFile, readData, readSnapshot, runAction, runWithDataDir } from './backend.mjs';
 import {
   handleControlCenterApi,
   handleTenantApi,
@@ -70,7 +70,7 @@ function json(response, status, body) {
   }).end(payload);
 }
 
-async function readForm(request) {
+async function readForm(request, maxBytes = 65536) {
   const contentType = request.headers['content-type'] ?? '';
   if (!/^(application\/x-www-form-urlencoded|multipart\/form-data)(?:;|$)/i.test(contentType)) {
     throw Object.assign(new Error('قالب فرم پشتیبانی نمی‌شود.'), { status: 415 });
@@ -79,7 +79,7 @@ async function readForm(request) {
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 64 * 1024) {
+    if (size > maxBytes) {
       request.resume();
       throw Object.assign(new Error('حجم درخواست بیش از حد مجاز است.'), { status: 413 });
     }
@@ -102,6 +102,7 @@ const server = createServer(async (request, response) => {
     const parsedUrl = new URL(request.url, 'http://localhost');
     search = parsedUrl.search || '';
     pathname = decodeURIComponent(parsedUrl.pathname).replace(/^\/+/, '/');
+    if (pathname === '/index.html') return response.writeHead(308, { Location: '/' + search }).end();
     if (pathname === '/') {
       file = 'index.html';
     } else if (pathname === '/landing' || pathname === '/landing/') {
@@ -146,13 +147,21 @@ const server = createServer(async (request, response) => {
       return response.writeHead(404).end();
     }
 
+    const workspacePage = /^[\w-]+\.html$/.test(file) &&
+      !['landing.html', 'control-center.html', 'login.html'].includes(file);
+    const workspaceRequest = workspacePage || isAction(file) || isDataFile(file) || file === 'bundle.json';
+    const tenantCtx = workspaceRequest ? await getActiveTenantContext(request) : null;
+    if (workspaceRequest && !tenantCtx) {
+      if (workspacePage) return response.writeHead(303, { Location: '/login.html', 'Cache-Control': 'no-store' }).end();
+      return json(response, 401, { error: 'برای دسترسی به مجموعه وارد شوید.' });
+    }
+    if (tenantCtx?.suspended) {
+      return json(response, 403, { error: 'اشتراک این مجموعه غیرفعال است.' });
+    }
+
     if (isAction(file)) {
       if (request.method === 'POST') {
         const isHtmlNav = (request.headers.accept || '').includes('text/html');
-        const tenantCtx = await getActiveTenantContext(request);
-        if (tenantCtx?.suspended) {
-          return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
-        }
         if (tenantCtx) {
           if (!verifySameOriginRequest(request)) {
             return json(response, 403, { error: 'درخواست از مبدا غیرمجاز مسدود شد.' });
@@ -166,16 +175,16 @@ const server = createServer(async (request, response) => {
           }
         }
         try {
-          const form = await readForm(request);
-          const result = await runWithDataDir(tenantCtx?.dataDir || null, () => runAction(file, form));
+          const form = await readForm(request, file === 'save_layout.php' ? 768 * 1024 : undefined);
+          const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
-            return response.writeHead(303, { Location: 'index.html#tables' }).end();
+            return response.writeHead(303, { Location: '/#tables' }).end();
           }
           return json(response, 200, result);
         } catch (err) {
           if (isHtmlNav) {
-            return response.writeHead(303, { Location: 'index.html#tables' }).end();
+            return response.writeHead(303, { Location: '/#tables' }).end();
           }
           throw err;
         }
@@ -191,11 +200,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (file === 'bundle.json') {
-      const tenantCtx = await getActiveTenantContext(request);
-      if (tenantCtx?.suspended) {
-        return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
-      }
-      const bundlePayload = await runWithDataDir(tenantCtx?.dataDir || null, async () => {
+      const bundlePayload = await runWithDataDir(tenantCtx.dataDir, () => readSnapshot(async () => {
         const [
           data,
           reservations,
@@ -252,16 +257,12 @@ const server = createServer(async (request, response) => {
           'tournament_challenges.json': tournament_challenges,
           'tournament_direct_challenges.json': tournament_direct_challenges,
         };
-      });
+      }));
       return await sendCompressedJson(request, response, 200, bundlePayload);
     }
 
     if (isDataFile(file)) {
-      const tenantCtx = await getActiveTenantContext(request);
-      if (tenantCtx?.suspended) {
-        return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
-      }
-      const fileData = await runWithDataDir(tenantCtx?.dataDir || null, () => readData(file));
+      const fileData = await runWithDataDir(tenantCtx.dataDir, () => readSnapshot(() => readData(file)));
       return await sendCompressedJson(request, response, 200, fileData);
     }
 

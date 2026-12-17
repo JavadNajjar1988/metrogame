@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 /**
  * Metro Game Control Center — Server-Side Backend & Secure API Router
  * Handles persistence (control-center-data.json), first-run passcode claim / env passcode auth,
@@ -44,9 +45,9 @@ import {
   buildEmptyTenantDataDefaults,
 } from './JS/tenant-provisioning.mjs';
 
-const BASE_DIR = fileURLToPath(new URL('.', import.meta.url));
+const BASE_DIR = process.env.METROGAME_DATA_DIR || fileURLToPath(new URL('.', import.meta.url));
 const TENANTS_ROOT = resolve(BASE_DIR, 'tenants');
-const DATA_URL = new URL('./control-center-data.json', import.meta.url);
+const DATA_URL = pathToFileURL(resolve(BASE_DIR, 'control-center-data.json'));
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const PUBLIC_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const PUBLIC_RATE_LIMIT_MAX = 15;
@@ -723,7 +724,7 @@ async function readStore() {
 }
 
 async function atomicWriteStore(store) {
-  const tempUrl = new URL(`./control-center-data.${process.pid}.${Date.now()}.tmp`, import.meta.url);
+  const tempUrl = new URL(`./control-center-data.${process.pid}.${Date.now()}.tmp`, DATA_URL);
   await writeFile(tempUrl, JSON.stringify(store, null, 2), 'utf8');
   await rename(tempUrl, DATA_URL);
 }

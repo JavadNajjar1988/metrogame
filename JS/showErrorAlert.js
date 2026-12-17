@@ -13,15 +13,15 @@ function showErrorAlert() {
             if (data.error) {
                 // نمایش پیغام خطا به کاربر به صورت آلرت
                 alert(data.error);
-                window.location.href = "index.html";
+                window.location.href = "/";
             } else {
                 // در صورت موفقیت، انتقال به صفحه دیگر یا انجام عملیات مورد نیاز
-                window.location.href = "index.html";
+                window.location.href = "/";
             }
         })
         .catch(error => {
             console.error("خطا در ارتباط با سرور:", error);
-            window.location.href = "index.html";
+            window.location.href = "/";
         });
     }
 }

@@ -1,16 +1,14 @@
 import {
   resolveInvoiceTableSelection,
-  resolvePrimaryConsoleType,
   computeInvoiceTotals,
-  buildBuffetPaymentPayload as buildBuffetPayloadFromItems,
+  gameItemFromReservation,
   validateInvoiceSettlementInput,
-} from './invoice-helpers.mjs?v=20261116-1';
+} from './invoice-helpers.mjs?v=20261126-1';
 import {
   DEFAULT_LOYALTY_CONFIG,
   sanitizeLoyaltyConfig,
   computeCustomerLoyalty,
   applyLoyaltyDiscountToTotal,
-  estimatePlayedSecondsFromGameItems,
 } from './loyalty-engine.mjs?v=20261124-7';
 
 const requestedTable = new URLSearchParams(window.location.search).get('table');
@@ -156,10 +154,6 @@ function computeTotals() {
   };
 }
 
-function buildBuffetPaymentPayload() {
-  return buildBuffetPayloadFromItems(invoiceState.buffetItems);
-}
-
 function invalidateInvoiceSessionCache() {
   try {
     sessionStorage.removeItem('mg_bundle_v1');
@@ -206,30 +200,10 @@ function syncTableDataForSelection(tableKey) {
     const activeRes = invoiceState.reservationsList.find(
       (r) => String(r.tableNumber) === key
     );
-    if (activeRes) {
-      const matchedConsole = invoiceState.consolesCatalog.find(
-        (c) => String(c.name).toLowerCase() === String(activeRes.consoleType).toLowerCase()
-      );
-      const baseRate = matchedConsole
-        ? Number(matchedConsole[activeRes.priceType] || matchedConsole.one_player_price || 0)
-        : 0;
-      const estimatedCost = Number(activeRes.prePaymentCost) || baseRate;
-      invoiceState.gameItems = [
-        {
-          id: 'g-res-0',
-          source: 'reservation',
-          sourceIndex: -1,
-          consoleType: activeRes.consoleType || 'ps50',
-          priceType: activeRes.priceType || 'one_player_price',
-          basePrice: baseRate,
-          gameCost: estimatedCost,
-          playedSeconds: 0,
-          customerId: String(activeRes.customerId || '').trim(),
-        },
-      ];
-    } else {
-      invoiceState.gameItems = [];
-    }
+    const estimated = gameItemFromReservation(activeRes, invoiceState.consolesCatalog);
+    invoiceState.gameItems = estimated
+      ? [{ ...estimated, id: 'g-res-0', source: 'reservation', sourceIndex: -1 }]
+      : [];
   }
 
   // Auto-link registered customer if attached to this table's game item or active reservation
@@ -1087,41 +1061,62 @@ window.closeInvoicePrintSummary = function closeInvoicePrintSummary() {
   }
 };
 
-async function settleInvoiceAndCleanup(factorName) {
-  const cleanFactor = String(factorName || '').trim();
+const pendingSettlements = new Map();
+
+async function submitInvoiceSettlement(method, totals, { customerId, debtorName } = {}) {
+  const tableNumber = invoiceState.tableNumber;
+  if (pendingSettlements.get(tableNumber)?.inFlight) return false;
+  const activeCustomer = customerId || invoiceState.selectedCustomerId || '';
+  const redeem = totals.loyaltyApplied && activeCustomer === invoiceState.selectedCustomerId;
+  const params = new URLSearchParams({
+    tableNumber,
+    method,
+    expectedPayable: String(totals.payable),
+    customerId: activeCustomer,
+    debtorname: debtorName || '',
+    redeemReward: redeem ? '1' : '0',
+  });
+  const fingerprint = params.toString();
+  let pending = pendingSettlements.get(tableNumber);
+  if (!pending || pending.fingerprint !== fingerprint) {
+    const operationId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    pending = { fingerprint, operationId };
+    pendingSettlements.set(tableNumber, pending);
+  }
+  params.set('operationId', pending.operationId);
+  pending.inFlight = true;
+  try {
+    const response = await fetch('./settle_invoice.php', {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: params,
+    });
+    const data = await response.json();
+    if (!response.ok || data.status !== 'ok') {
+      showInvoiceNotice(data.error || 'خطا در تسویهٔ صورت‌حساب.', 'error');
+      return false;
+    }
+    finishInvoiceSettlement();
+    return true;
+  } catch {
+    showInvoiceNotice('پاسخ تسویه دریافت نشد. برای بررسی دوباره، همان پرداخت را تکرار کنید.', 'error');
+    return false;
+  } finally {
+    pending.inFlight = false;
+  }
+}
+
+function finishInvoiceSettlement() {
   invalidateInvoiceSessionCache();
   try {
     sessionStorage.setItem('mg_return_to_tables', '1');
   } catch {
-    // ignore storage errors
+    // Ignore unavailable session storage.
   }
-  if (!cleanFactor) {
-    window.location.href = 'index.html#tables-section';
-    return;
-  }
-
-  await Promise.allSettled([
-    fetch('./delete_game_temperory.php', {
-      method: 'POST',
-      body: `factor_name=${encodeURIComponent(cleanFactor)}`,
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-    }),
-    fetch('./delete_buffet_temperory.php', {
-      method: 'POST',
-      body: `factor_name=${encodeURIComponent(cleanFactor)}`,
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-    }),
-  ]);
-
   showInvoiceNotice('صورت‌حساب با موفقیت ثبت و تسویه شد.', 'success');
   setTimeout(() => {
-    window.location.href = 'index.html#tables-section';
+    window.location.href = '/#tables-section';
   }, 450);
 }
 
@@ -1287,44 +1282,6 @@ function bindInvoiceInteractions() {
     });
   }
 
-  function appendBuffetPayloadToForm(params, buffetPayment) {
-    buffetPayment.forEach(([bType, bAmount], idx) => {
-      params.set(`BuffetPrice[${idx}][0]`, String(bType));
-      params.set(`BuffetPrice[${idx}][1]`, String(bAmount));
-    });
-  }
-
-  async function commitCustomerLoyaltyUpdate(explicitCustomerId, totals) {
-    const cid = String(explicitCustomerId || invoiceState.selectedCustomerId || '').trim();
-    if (!cid || !Object.hasOwn(invoiceState.customersMap || {}, cid)) {
-      return { ok: true };
-    }
-    const playedSeconds = estimatePlayedSecondsFromGameItems(invoiceState.gameItems);
-    const shouldRedeem = Boolean(totals.loyaltyApplied && cid === invoiceState.selectedCustomerId);
-    if (playedSeconds <= 0 && !shouldRedeem) {
-      return { ok: true };
-    }
-
-    const params = new URLSearchParams();
-    params.set('customerId', cid);
-    if (playedSeconds > 0) params.set('addSeconds', String(playedSeconds));
-    if (shouldRedeem) params.set('redeemReward', '1');
-
-    const res = await fetch('./customer_loyalty.php', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Accept: 'application/json',
-      },
-      body: params.toString(),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.error) {
-      return { ok: false, error: data.error || 'خطا در اعمال امتیاز و تخفیف باشگاه مشتریان.' };
-    }
-    return { ok: true, data };
-  }
-
   // Payment settlement button
   const paymentButton = document.getElementById('paymentButton');
   if (paymentButton && !paymentButton.dataset.bound) {
@@ -1342,51 +1299,9 @@ function bindInvoiceInteractions() {
         return;
       }
 
-      const primaryConsole = resolvePrimaryConsoleType({
-        gameItems: invoiceState.gameItems,
-        reservationsList: invoiceState.reservationsList,
-        tableNumber: invoiceState.tableNumber,
-      });
-      const buffetPayment = buildBuffetPaymentPayload();
-      const paydate = new Date().toISOString();
-      const factorName = invoiceState.tableNumber;
-
       if (payWay === 'cash' || payWay === 'pos') {
         paymentButton.disabled = true;
-        const url = payWay === 'cash' ? './cashPay.php' : './creditpay.php';
-        try {
-          const loyaltyResult = await commitCustomerLoyaltyUpdate('', totals);
-          if (!loyaltyResult.ok) {
-            showInvoiceNotice(loyaltyResult.error, 'error');
-            paymentButton.disabled = false;
-            return;
-          }
-
-          const params = new URLSearchParams();
-          params.set('gameTotal', String(totals.netGameTotal));
-          params.set('consoleType', primaryConsole);
-          params.set('paydate', paydate);
-          appendBuffetPayloadToForm(params, buffetPayment);
-
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              Accept: 'application/json',
-            },
-            body: params.toString(),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || data.error) {
-            showInvoiceNotice(data.error || 'خطا در ثبت پرداخت. لطفاً دوباره تلاش کنید.', 'error');
-            paymentButton.disabled = false;
-            return;
-          }
-          await settleInvoiceAndCleanup(factorName);
-        } catch {
-          showInvoiceNotice('خطا در ارتباط با سرور هنگام ثبت پرداخت.', 'error');
-          paymentButton.disabled = false;
-        }
+        if (!await submitInvoiceSettlement(payWay, totals)) paymentButton.disabled = false;
       } else if (payWay === 'acount') {
         const customerModal = document.getElementById('customerModal');
         if (customerModal) {
@@ -1409,7 +1324,7 @@ function bindInvoiceInteractions() {
     });
   }
 
-  // Customer account settlement modal form (deduct balance FIRST, then record revenue ONLY on success)
+  // Customer account settlement modal form
   const customerModal = document.getElementById('customerModal');
   const customerForm = document.getElementById('customerForm');
   if (customerModal && !customerModal.dataset.bound) {
@@ -1440,72 +1355,10 @@ function bindInvoiceInteractions() {
         return;
       }
 
-      const primaryConsole = resolvePrimaryConsoleType({
-        gameItems: invoiceState.gameItems,
-        reservationsList: invoiceState.reservationsList,
-        tableNumber: invoiceState.tableNumber,
-      });
-      const buffetPayment = buildBuffetPaymentPayload();
-      const paydate = new Date().toISOString();
-
       if (submitBtn) submitBtn.disabled = true;
-      try {
-        // Step 1: Validate customer exists & has sufficient balance before recording revenue
-        const chargeParams = new URLSearchParams();
-        chargeParams.set('totalcost', String(totals.payable));
-        chargeParams.set('customerId', validation.customerId);
-
-        const chargeRes = await fetch('./costumercharge.php', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Accept: 'application/json',
-          },
-          body: chargeParams.toString(),
-        });
-        const chargeData = await chargeRes.json().catch(() => ({}));
-        if (!chargeRes.ok || chargeData.error) {
-          showInvoiceNotice(
-            chargeData.error || 'کد اشتراک معتبر نیست یا موجودی کافی نمی‌باشد.',
-            'error'
-          );
-          if (submitBtn) submitBtn.disabled = false;
-          return;
-        }
-
-        // Step 2: Balance deducted successfully — log playtime/reward & record revenue
-        await commitCustomerLoyaltyUpdate(validation.customerId, totals);
-
-        const payParams = new URLSearchParams();
-        payParams.set('gameTotal', String(totals.netGameTotal));
-        payParams.set('consoleType', primaryConsole);
-        payParams.set('paydate', paydate);
-        appendBuffetPayloadToForm(payParams, buffetPayment);
-
-        const payRes = await fetch('./customerpay.php', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Accept: 'application/json',
-          },
-          body: payParams.toString(),
-        });
-        const payData = await payRes.json().catch(() => ({}));
-        if (!payRes.ok || payData.error) {
-          showInvoiceNotice(
-            payData.error || 'مبلغ از حساب کسر شد ولی خطایی در ثبت گزارش مالی رخ داد.',
-            'error'
-          );
-          if (submitBtn) submitBtn.disabled = false;
-          return;
-        }
-
-        if (customerModal) customerModal.style.display = 'none';
-        await settleInvoiceAndCleanup(invoiceState.tableNumber);
-      } catch {
-        showInvoiceNotice('خطا در ارتباط با سرور هنگام کسر از حساب مشتری.', 'error');
-        if (submitBtn) submitBtn.disabled = false;
-      }
+      const settled = await submitInvoiceSettlement('acount', totals, { customerId: validation.customerId });
+      if (settled && customerModal) customerModal.style.display = 'none';
+      if (!settled && submitBtn) submitBtn.disabled = false;
     });
   }
 
@@ -1540,52 +1393,10 @@ function bindInvoiceInteractions() {
         return;
       }
 
-      const primaryConsole = resolvePrimaryConsoleType({
-        gameItems: invoiceState.gameItems,
-        reservationsList: invoiceState.reservationsList,
-        tableNumber: invoiceState.tableNumber,
-      });
-      const buffetPayment = buildBuffetPaymentPayload();
-      const paydate = new Date().toISOString();
-
       if (submitBtn) submitBtn.disabled = true;
-      try {
-        const loyaltyResult = await commitCustomerLoyaltyUpdate('', totals);
-        if (!loyaltyResult.ok) {
-          showInvoiceNotice(loyaltyResult.error, 'error');
-          if (submitBtn) submitBtn.disabled = false;
-          return;
-        }
-
-        const debtParams = new URLSearchParams();
-        debtParams.set('gameTotal', String(totals.netGameTotal));
-        debtParams.set('consoleType', primaryConsole);
-        debtParams.set('totalBuffetPrice', String(totals.buffetTotal));
-        debtParams.set('paydate', paydate);
-        debtParams.set('debtorname', validation.debtorName);
-        appendBuffetPayloadToForm(debtParams, buffetPayment);
-
-        const debtRes = await fetch('./debtpay.php', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Accept: 'application/json',
-          },
-          body: debtParams.toString(),
-        });
-        const debtData = await debtRes.json().catch(() => ({}));
-        if (!debtRes.ok || debtData.error) {
-          showInvoiceNotice(debtData.error || 'خطا در ثبت بدهکار.', 'error');
-          if (submitBtn) submitBtn.disabled = false;
-          return;
-        }
-
-        if (debtModal) debtModal.style.display = 'none';
-        await settleInvoiceAndCleanup(invoiceState.tableNumber);
-      } catch {
-        showInvoiceNotice('خطا در ارتباط با سرور هنگام ثبت بدهکار.', 'error');
-        if (submitBtn) submitBtn.disabled = false;
-      }
+      const settled = await submitInvoiceSettlement('debt', totals, { debtorName: validation.debtorName });
+      if (settled && debtModal) debtModal.style.display = 'none';
+      if (!settled && submitBtn) submitBtn.disabled = false;
     });
   }
 

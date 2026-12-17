@@ -104,6 +104,21 @@ export function computeInvoiceTotals(gameItems = [], buffetItems = []) {
   };
 }
 
+export function gameItemFromReservation(reservation, consoles) {
+  if (!reservation) return null;
+  const console = consoles.find(item =>
+    String(item.name).toLowerCase() === String(reservation.consoleType).toLowerCase());
+  const basePrice = Number(console?.[reservation.priceType] || console?.one_player_price || 0);
+  return {
+    consoleType: reservation.consoleType || 'ps50',
+    priceType: reservation.priceType || 'one_player_price',
+    basePrice,
+    gameCost: Number(reservation.prePaymentCost) || basePrice,
+    playedSeconds: 0,
+    customerId: String(reservation.customerId || '').trim(),
+  };
+}
+
 export function buildBuffetPaymentPayload(buffetItems = []) {
   const safeBuffets = Array.isArray(buffetItems) ? buffetItems : [];
   return safeBuffets.map((item) => [

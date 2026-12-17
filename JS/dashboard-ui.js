@@ -144,7 +144,7 @@ const SPA_SECTIONS = {
     title: 'پیشخوان',
     docTitle: 'مترو گیم | پیشخوان مدیریت میزها و کنسول‌ها',
     tip: 'مانیتورینگ زنده ظرفیت ایستگاه‌ها، نمودارهای دایره‌ای درآمد، وضعیت تایمرها و خلاصه میزهای فعال',
-    url: 'index.html#overview',
+    url: '/#overview',
   },
   tables: {
     key: 'tables',
@@ -152,7 +152,7 @@ const SPA_SECTIONS = {
     title: 'مدیریت میزها',
     docTitle: 'مترو گیم | مدیریت میزها',
     tip: 'ثبت و راه‌اندازی میز جدید، شارژ مجدد سشن‌ها، ثبت سفارش بوفه و مدیریت تایمرها',
-    url: 'index.html#tables-section',
+    url: '/#tables-section',
   },
   'my-gamenet': {
     key: 'my-gamenet',
@@ -160,7 +160,7 @@ const SPA_SECTIONS = {
     title: 'گیم نت من',
     docTitle: 'مترو گیم | طراح سه‌بعدی گیم‌نت من',
     tip: 'طراحی سه‌بعدی محیط سالن، ابعاد و نورپردازی و چیدمان میزها، صندلی‌ها و سیستم‌های بازی',
-    url: 'index.html',
+    url: '/',
   },
   tournaments: {
     key: 'tournaments',

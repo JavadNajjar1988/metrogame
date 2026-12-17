@@ -1,13 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { buildEmptyTenantDataDefaults } from './JS/tenant-provisioning.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildEmptyTenantDataDefaults } from './JS/tenant-provisioning.mjs';
 import {
   DEFAULT_LOYALTY_CONFIG,
   sanitizeLoyaltyConfig,
   computeCustomerLoyalty,
+  applyLoyaltyDiscountToTotal,
+  estimatePlayedSecondsFromGameItems,
 } from './JS/loyalty-engine.mjs';
 import {
   createSeedTournaments,
@@ -38,6 +40,13 @@ import {
   confirmDirectChallengeTerms,
   buildHeadToHeadMatchFromDirectChallenge,
 } from './JS/tournaments-competition.mjs';
+import {
+  buildBuffetPaymentPayload,
+  computeInvoiceTotals,
+  gameItemFromReservation,
+  resolvePrimaryConsoleType,
+} from './JS/invoice-helpers.mjs';
+import { sanitizeLayout } from './JS/gamenet-3d-engine.mjs';
 
 const directory = process.env.METROGAME_DATA_DIR || fileURLToPath(new URL('.', import.meta.url));
 const tenantDataDirStorage = new AsyncLocalStorage();
@@ -75,32 +84,45 @@ const defaults = {
 
 export const isDataFile = name => Object.hasOwn(defaults, name);
 
+const journal = '.pending-write.json';
+let staged;
+
 export async function readData(name) {
-  const activeDir = getActiveDataDir();
+  if (staged?.has(name)) return structuredClone(staged.get(name));
   try {
-    return JSON.parse((await readFile(join(activeDir, name), 'utf8')).replace(/^\uFEFF/, ''));
+    return JSON.parse((await readFile(join(getActiveDataDir(), name), 'utf8')).replace(/^\uFEFF/, ''));
   } catch (error) {
-    if (error.code === 'ENOENT') {
-      if (activeDir !== directory) {
-        const tenantDefaults = buildEmptyTenantDataDefaults();
-        return structuredClone(tenantDefaults[name] ?? defaults[name]);
-      }
-      return structuredClone(defaults[name]);
-    }
+    if (error.code === 'ENOENT') return structuredClone(getActiveDataDir() === directory ? defaults[name] : buildEmptyTenantDataDefaults()[name] ?? defaults[name]);
     throw error;
   }
 }
 
-async function save(name, value) {
-  const activeDir = getActiveDataDir();
-  const target = join(activeDir, name);
+async function writeData(name, value) {
+  const target = join(getActiveDataDir(), name);
   const temporary = target + '.' + randomUUID() + '.tmp';
   try {
-    await writeFile(temporary, JSON.stringify(value), 'utf8');
+    await writeFile(temporary, JSON.stringify(value), { encoding: 'utf8', flush: true });
     await rename(temporary, target);
   } finally {
     await unlink(temporary).catch(() => {});
   }
+}
+
+async function save(name, value) {
+  staged.set(name, structuredClone(value));
+}
+
+async function recoverWrites() {
+  let entries;
+  try {
+    entries = Object.entries(JSON.parse(await readFile(join(getActiveDataDir(), journal), 'utf8')));
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (entries.some(([name]) => !isDataFile(name))) throw new Error('Invalid transaction journal');
+  for (const [name, value] of entries) await writeData(name, value);
+  await unlink(join(getActiveDataDir(), journal));
 }
 
 async function update(name, change) {
@@ -144,6 +166,103 @@ function idFor(used) {
     id = String(randomInt(100000)).padStart(5, '0');
   } while (used.has(id));
   return id;
+}
+
+const invoiceLedgers = {
+  cash: 'cashPay.json',
+  pos: 'creditpay.json',
+  acount: 'customerPay.json',
+  debt: 'debtpay.json',
+};
+
+async function settleInvoice(form) {
+  const tableNumber = field(form, 'tableNumber');
+  const operationId = field(form, 'operationId');
+  const method = field(form, 'method');
+  if (!Object.hasOwn(invoiceLedgers, method) || !/^[a-f0-9]{32}$/.test(operationId)) {
+    invalid('شناسه یا روش تسویه معتبر نیست.');
+  }
+  const ledgers = await Promise.all(Object.values(invoiceLedgers).map(readData));
+  const recorded = ledgers.flatMap((list, index) => index === 3 ? list.flatMap(Object.values) : list)
+    .find(entry => entry?.operationId === operationId);
+  if (recorded) {
+    if (recorded.tableNumber !== tableNumber || recorded.method !== method) invalid('شناسهٔ تسویه تکراری است.');
+    return ok;
+  }
+
+  const [games, buffets, reservations, customers, config] = await Promise.all([
+    'game_temporary.json', 'buffet_temporary.json', 'reservations.json',
+    'customer_data.json', 'loyalty_config.json',
+  ].map(readData));
+  let gameItems = Array.isArray(games[tableNumber]) ? games[tableNumber] : [];
+  const buffetItems = Object.hasOwn(buffets, tableNumber) ? buffets[tableNumber] : [];
+  const active = reservations.find(item => same(item.tableNumber, tableNumber));
+  const settlesActive = !gameItems.length && Boolean(active);
+  if (settlesActive) {
+    const { consoles } = await readData('data.json');
+    gameItems = [gameItemFromReservation(active, consoles)];
+  }
+  const totals = computeInvoiceTotals(gameItems, buffetItems);
+  const customerId = normalizeDigits(form.get('customerId')).trim();
+  const customer = Object.hasOwn(customers, customerId) ? customers[customerId] : null;
+  const redeem = form.get('redeemReward') === '1';
+  if ((customerId || method === 'acount' || redeem) && !customer) invalid('مشتری پیدا نشد.');
+  const loyalty = customer && computeCustomerLoyalty(customer, config);
+  if (redeem && !loyalty.hasRewardReady) invalid('پاداش قابل استفاده نیست.');
+  const discount = applyLoyaltyDiscountToTotal(totals.rawTotal, loyalty?.discountPercent, redeem);
+  if (discount.payable <= 0 || discount.payable !== number(form, 'expectedPayable')) {
+    throw Object.assign(new Error('مبلغ یا اقلام صورت‌حساب تغییر کرده است. صفحه را دوباره بارگذاری کنید.'), { status: 409 });
+  }
+  if (method === 'acount') {
+    const balance = Number(customer.accountCharge);
+    if (!Number.isFinite(balance) || balance < discount.payable) invalid('موجودی حساب کافی نیست.');
+    customer.accountCharge = balance - discount.payable;
+  }
+  if (customer) {
+    customer.totalPlaySeconds = loyalty.totalPlaySeconds + estimatePlayedSecondsFromGameItems(gameItems);
+    customer.usedRewards = loyalty.usedRewards + Number(redeem && discount.discountAmount > 0);
+    await save('customer_data.json', customers);
+  }
+  const entry = {
+    operationId, tableNumber, method, customerId: customerId || null,
+    payable: discount.payable,
+    discountAmount: discount.discountAmount,
+    gameTotal: Math.max(0, discount.payable - totals.buffetTotal),
+    consoleType: resolvePrimaryConsoleType({ gameItems, reservationsList: reservations, tableNumber }),
+    paydate: new Date().toISOString(),
+  };
+  const buffetRows = buildBuffetPaymentPayload(buffetItems);
+  // Allocate any discount beyond game charges across buffet rows.
+  let adjustment = Math.max(0, totals.buffetTotal - discount.payable);
+  for (const row of buffetRows) {
+    const reduction = Math.min(row[1], adjustment);
+    row[1] -= reduction;
+    adjustment -= reduction;
+  }
+  const ledger = invoiceLedgers[method];
+  if (method === 'debt') {
+    const debtorname = field(form, 'debtorname');
+    await update(ledger, list => {
+      const debtorId = idFor(new Set(list.flatMap(Object.keys)));
+      return [...list, { [debtorId]: {
+        ...entry, debtorId, debtorname, totalBuffetPrice: Math.min(totals.buffetTotal, discount.payable), BuffetPrice: buffetRows,
+      } }];
+    });
+  } else {
+    await update(ledger, list => [...list, { ...entry, Buffet: buffetRows }]);
+  }
+  delete games[tableNumber];
+  delete buffets[tableNumber];
+  await save('game_temporary.json', games);
+  await save('buffet_temporary.json', buffets);
+  if (settlesActive) await closeReservation(tableNumber);
+  return ok;
+}
+
+async function closeReservation(tableNumber) {
+  for (const name of ['clickTime.json', 'finishTime.json', 'reservations.json']) {
+    await update(name, list => list.filter(item => !same(item.tableNumber, tableNumber)));
+  }
 }
 
 function buffet(form) {
@@ -214,7 +333,7 @@ async function startTimer(form, prepaid) {
       : { tableNumber, clickTime: number(form, 'clickTime') };
     await save(name, [...timers, timer]);
   }
-  return prepaid ? { finishTime: timer.finishTime } : redirect('index.html');
+  return prepaid ? { finishTime: timer.finishTime } : redirect('/');
 }
 
 async function appendForTable(name, form, entry) {
@@ -254,7 +373,7 @@ async function removeTemporary(name, form) {
     delete tables[table];
     return tables;
   });
-  return hasIndex ? ok : redirect('index.html');
+  return hasIndex ? ok : redirect('/');
 }
 
 const knownConsoles = new Set([
@@ -268,6 +387,7 @@ const knownConsoles = new Set([
 ]);
 
 const routes = {
+  'settle_invoice.php': settleInvoice,
   'process.php': async form => {
     const rawTable = form.get('tableNumber') ?? form.get('table-number');
     const tableNumber = typeof rawTable === 'string' ? normalizeDigits(rawTable).trim() : '';
@@ -288,6 +408,9 @@ const routes = {
     const prePaymentCost =
       typeof rawPreCost === 'string' ? normalizeDigits(rawPreCost).replace(/[,٬\s]/g, '').trim() : null;
     const isPre = form.get('pre-payment') === 'pre-payment' || form.get('paymentType') === 'pre-payment';
+    if (isPre && prePaymentCost && (!Number.isFinite(Number(prePaymentCost)) || Number(prePaymentCost) < 0)) {
+      invalid('مبلغ پیش‌پرداخت معتبر نیست.');
+    }
     const rawCustomerId = form.get('customerId');
     let linkedCustomerId = null;
     if (typeof rawCustomerId === 'string' && rawCustomerId.trim()) {
@@ -373,11 +496,24 @@ const routes = {
     return { finishTime, convertedToPrePayment: !isPre };
   },
   'delete_reservation.php': async form => {
-    const table = field(form, 'tableNumber');
-    for (const name of ['clickTime.json', 'finishTime.json', 'reservations.json']) {
-      await update(name, list => list.filter(item => !same(item.tableNumber, table)));
+    await closeReservation(field(form, 'tableNumber'));
+    return redirect('/');
+  },
+  'finish_session.php': async form => {
+    const tableNumber = field(form, 'tableNumber');
+    const reservations = await readData('reservations.json');
+    const reservation = reservations.find(item => same(item.tableNumber, tableNumber));
+    if (!reservation) {
+      const games = await readData('game_temporary.json');
+      if (Array.isArray(games[tableNumber]) && games[tableNumber].length) return ok;
+      invalid('رزرو فعال میز پیدا نشد.');
     }
-    return redirect('index.html');
+    form.set('consoleType', reservation.consoleType);
+    form.set('priceType', reservation.priceType);
+    form.set('customerId', reservation.customerId || '');
+    await routes['game_temporary.php'](form);
+    await closeReservation(tableNumber);
+    return ok;
   },
   'console_costs.php': async form => {
     const name = field(form, 'optionsRadios');
@@ -524,57 +660,11 @@ const routes = {
       invalid('قالب JSON چیدمان معتبر نیست.');
     }
     const hasFloors = Array.isArray(parsed?.floors) && parsed.floors.length > 0 && parsed.floors.length <= 4;
-    const hasLegacy = parsed && typeof parsed === 'object' && parsed.room && Array.isArray(parsed.items);
-    if (!parsed || typeof parsed !== 'object' || (!hasFloors && !hasLegacy)) {
+    const hasLegacy = parsed?.room && Array.isArray(parsed.items) && parsed.items.length <= 160;
+    if (Array.isArray(parsed?.floors) ? !hasFloors : !hasLegacy) {
       invalid('ساختار چیدمان سه‌بعدی معتبر نیست.');
     }
-
-    if (hasFloors) {
-      const sanitizedFloors = parsed.floors.map((fl, idx) => ({
-        id: String(fl?.id || `floor-${idx}`).slice(0, 48),
-        name: String(fl?.name || `طبقه ${idx + 1}`).slice(0, 32),
-        level: idx,
-        room: fl?.room || parsed.room || {},
-        walls: Array.isArray(fl?.walls) ? fl.walls.slice(0, 80) : [],
-        items: Array.isArray(fl?.items) ? fl.items.slice(0, 160) : [],
-      }));
-      const activeIdx = Math.max(0, Math.min(sanitizedFloors.length - 1, Math.floor(Number(parsed.activeFloorIndex) || 0)));
-      const active = sanitizedFloors[activeIdx];
-      await save('gamenet_layout.json', {
-        version: 2,
-        locked: Boolean(parsed.locked),
-        updatedAt: new Date().toISOString(),
-        activeFloorIndex: activeIdx,
-        floors: sanitizedFloors,
-        room: active.room,
-        walls: active.walls,
-        items: active.items,
-      });
-      return ok;
-    }
-
-    if (parsed.items.length > 160) {
-      invalid('تعداد آیتم‌های چیدمان بیش از حد مجاز است.');
-    }
-    await save('gamenet_layout.json', {
-      version: 2,
-      locked: Boolean(parsed.locked),
-      updatedAt: new Date().toISOString(),
-      activeFloorIndex: 0,
-      floors: [
-        {
-          id: 'floor-0',
-          name: 'طبقه همکف',
-          level: 0,
-          room: parsed.room,
-          walls: Array.isArray(parsed.walls) ? parsed.walls.slice(0, 80) : [],
-          items: parsed.items,
-        },
-      ],
-      room: parsed.room,
-      walls: Array.isArray(parsed.walls) ? parsed.walls.slice(0, 80) : [],
-      items: parsed.items,
-    });
+    await save('gamenet_layout.json', { ...sanitizeLayout(parsed), locked: Boolean(parsed.locked), updatedAt: new Date().toISOString() });
     return ok;
   },
   'loyalty_config.php': async form => {
@@ -1301,13 +1391,32 @@ const routes = {
 
 export const isAction = name => Object.hasOwn(routes, name);
 
-const pendingByDir = new Map();
+let pending = Promise.resolve();
+
+export function readSnapshot(read) {
+  const result = pending.then(async () => {
+    await recoverWrites();
+    return read();
+  });
+  pending = result.catch(() => {});
+  return result;
+}
 
 export function runAction(name, form) {
-  const activeDir = getActiveDataDir();
-  const prev = pendingByDir.get(activeDir) || Promise.resolve();
-  // Serialize read-modify-write operations per isolated workspace directory.
-  const result = prev.then(() => runWithDataDir(activeDir, () => routes[name](form)));
-  pendingByDir.set(activeDir, result.catch(() => {}));
-  return result;
+  return readSnapshot(async () => {
+    staged = new Map();
+    try {
+      const result = await routes[name](form);
+      if (staged.size === 1) {
+        const [[filename, value]] = staged;
+        await writeData(filename, value);
+      } else if (staged.size > 1) {
+        await writeData(journal, Object.fromEntries(staged));
+        await recoverWrites();
+      }
+      return result;
+    } finally {
+      staged = undefined;
+    }
+  });
 }
