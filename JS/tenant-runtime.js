@@ -788,6 +788,11 @@ function applyTenantBranding(tenant) {
     userTag.textContent = `@${tenant.username}`;
 
     metaRow.append(statusWrap, userTag);
+    if (tenant.endsAt) {
+      const expiry=document.createElement('small');
+      expiry.textContent='پایان اشتراک '+new Date(tenant.endsAt).toLocaleDateString('fa-IR',{timeZone:'Asia/Tehran'});
+      box.append(expiry);
+    }
 
     const supportBtn = document.createElement('button');
     supportBtn.type = 'button';
@@ -825,7 +830,7 @@ function applyTenantBranding(tenant) {
     const access=document.createElement('a');
     access.className='mg-tenant-support-btn';
     access.href='/access.html';
-    access.textContent=tenant.role==='owner'?'کارکنان و امنیت':'امنیت حساب';
+    access.textContent=tenant.role==='owner'?'اشتراک و کارکنان':'امنیت حساب';
     box.append(metaRow, access);
     if (['owner','manager'].includes(tenant.role)) box.append(supportBtn);
     box.append(logoutBtn);

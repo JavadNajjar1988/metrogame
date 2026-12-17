@@ -37,7 +37,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=auth2';
+} from './control-center-logic.mjs?v=billing3';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -1745,7 +1745,7 @@ function renderCustomerTabBody(cust, ctx) {
                   <span class="cc-cell-sub">تمدید: ${esc(sub.renewalStatus)}</span>
                 </div>
                 ${
-                  can('manage_subscriptions')
+                  can('verify_payment')
                     ? `<button type="button" class="cc-btn cc-btn-xs" data-edit-sub="${esc(sub.id)}">ویرایش وضعیت</button>`
                     : ''
                 }
@@ -2089,7 +2089,7 @@ function renderSubscriptionsSection() {
                             <div class="cc-row-actions">
                               <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(sub.customerId)}">پرونده</button>
                               ${
-                                can('manage_subscriptions')
+                                can('verify_payment')
                                   ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-edit-sub="${esc(sub.id)}">مدیریت</button>`
                                   : ''
                               }
@@ -2762,41 +2762,9 @@ function openNewRequestModal() {
 }
 
 function openWonConfirmationModal(req) {
-  const canVerify = can('verify_payment');
-  openModal(
-    `تایید نهایی خرید موفق — ${req.centerName}`,
-    'پیش از ثبت خرید تکمیل‌شده، تایید رسمی پرداخت الزامی است؛ پرداخت تاییدنشده به‌عنوان خرید تکمیل‌شده ثبت نمی‌شود.',
-    `
-      <form class="cc-form" id="ccWonConfirmForm" data-req-id="${esc(req.id)}">
-        <div class="cc-kv-list">
-          <div class="cc-kv-row"><span>شماره درخواست</span><strong class="cc-mono">${esc(req.id)}</strong></div>
-          <div class="cc-kv-row"><span>مشتری</span><strong>${esc(req.customerName)}</strong></div>
-          <div class="cc-kv-row"><span>پلن انتخابی</span><strong>پلن ${esc(getPlanMeta(req.planId).label)}</strong></div>
-          <div class="cc-kv-row"><span>وضعیت فعلی پرداخت</span><strong>${req.paymentVerified ? 'پرداخت تاییدشده' : 'هنوز تایید نشده'}</strong></div>
-        </div>
-        ${
-          canVerify
-            ? `
-              <label style="display:flex; align-items:center; gap:9px; font-size:13px; cursor:pointer;">
-                <input type="checkbox" name="paymentVerified" ${req.paymentVerified ? 'checked' : ''} required>
-                <span>تایید می‌کنم که واریز رسمی این اشتراک بررسی و تایید شده است.</span>
-              </label>
-              <p class="cc-form-error" id="ccModalError"></p>
-              <div class="cc-form-actions">
-                <button type="button" class="cc-btn cc-btn-sm" data-close-modal="1">انصراف</button>
-                <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">تایید پرداخت و فعال‌سازی اشتراک</button>
-              </div>`
-            : `
-              <div class="cc-alert-box is-warning">
-                <span>نقش فعلی شما مجوز تایید نهایی پرداخت ندارد. درخواست را در مرحله «در انتظار پرداخت» قرار دهید تا مدیر فروش تایید کند.</span>
-              </div>
-              <div class="cc-form-actions">
-                <button type="button" class="cc-btn cc-btn-sm" data-close-modal="1">بستن</button>
-              </div>`
-        }
-      </form>
-    `
-  );
+  const sub=ui.data.subscriptions.find(s=>s.customerId===req?.customerId);
+  if (!sub || !can('verify_payment')) return showToast('مدیر یا کارشناس مالی باید صورتحساب را بررسی کند.','danger');
+  openEditSubscriptionModal(sub);
 }
 
 function openLostConfirmationModal(req) {
@@ -2890,57 +2858,40 @@ function openRescheduleFollowUpModal(fu) {
 }
 
 function openEditSubscriptionModal(sub) {
-  openModal(
-    `مدیریت اشتراک — ${sub.centerName}`,
-    'ویرایش پلن، وضعیت اشتراک، پرداخت و تاریخ تمدید',
-    `
-      <form class="cc-form" id="ccEditSubForm" data-sub-id="${esc(sub.id)}">
-        <div class="cc-form-grid">
-          <div class="cc-field">
-            <label for="esPlan">پلن اشتراک</label>
-            <select id="esPlan" name="planId" class="cc-select">
-              ${Object.values(SUBSCRIPTION_PLANS)
-                .map((p) => `<option value="${esc(p.id)}" ${sub.planId === p.id ? 'selected' : ''}>پلن ${esc(p.label)}</option>`)
-                .join('')}
-            </select>
-          </div>
-          <div class="cc-field">
-            <label for="esStatus">وضعیت اشتراک</label>
-            <select id="esStatus" name="status" class="cc-select">
-              ${SUBSCRIPTION_STATUSES.map(
-                (s) => `<option value="${esc(s.id)}" ${sub.status === s.id ? 'selected' : ''}>${esc(s.label)}</option>`
-              ).join('')}
-            </select>
-          </div>
-          <div class="cc-field">
-            <label for="esPayment">وضعیت پرداخت</label>
-            <select id="esPayment" name="paymentStatus" class="cc-select">
-              ${PAYMENT_STATUSES.map(
-                (p) => `<option value="${esc(p.id)}" ${sub.paymentStatus === p.id ? 'selected' : ''}>${esc(p.label)}</option>`
-              ).join('')}
-            </select>
-          </div>
-          <div class="cc-field">
-            <label for="esRenewal">وضعیت تمدید</label>
-            <input id="esRenewal" name="renewalStatus" class="cc-input" value="${esc(sub.renewalStatus || '')}">
-          </div>
-          <div class="cc-field">
-            <label for="esStart">تاریخ شروع اشتراک</label>
-            <input id="esStart" name="startDateLabel" class="cc-input" value="${esc(sub.startDateLabel || '')}">
-          </div>
-          <div class="cc-field">
-            <label for="esEnd">تاریخ پایان اشتراک</label>
-            <input id="esEnd" name="expirationDateLabel" class="cc-input" value="${esc(sub.expirationDateLabel || '')}">
-          </div>
-        </div>
-        <p class="cc-form-error" id="ccModalError"></p>
-        <div class="cc-form-actions">
-          <button type="button" class="cc-btn cc-btn-sm" data-close-modal="1">انصراف</button>
-          <button type="submit" class="cc-btn cc-btn-primary cc-btn-sm">ذخیره اشتراک</button>
-        </div>
-      </form>
-    `
-  );
+  const invoices=sub.invoices || [];
+  const open=invoices.find(i=>['pending','paid'].includes(i.state));
+  const manage=can('manage_subscriptions');
+  const states={pending:'در انتظار بررسی',paid:'تأیید شده، در انتظار فعال‌سازی',failed:'رد شده',applied:'اعمال شده'};
+  const btn=(action,title)=>`<button type="submit" class="cc-btn cc-btn-primary cc-btn-sm" value="${action}">${title}</button>`;
+  const money=n=>n.toLocaleString('fa-IR')+' تومان';
+  const date=d=>new Date(d).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'});
+  const amount='<label class="cc-field">مبلغ به تومان<input class="cc-input" name="amount" type="number" min="1" max="1000000000000" required></label>';
+  const form=html=>`<form class="cc-form" data-billing="${esc(sub.id)}" data-revision="${sub.revision || 0}" data-invoice="${esc(open?.id || '')}">${html}</form>`;
+  let controls='';
+  if (sub.isDemo) controls='این پرونده نمایشی است.';
+  else {
+    if (!open && manage) {
+      controls=form(`<div class="cc-form-grid">
+        <label class="cc-field">طرح<select class="cc-select" name="planId">${Object.values(SUBSCRIPTION_PLANS).map(p=>
+          `<option value="${esc(p.id)}" ${p.id===sub.planId?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+        <label class="cc-field">مدت به روز<input class="cc-input" name="days" type="number" min="1" max="3660" value="30" required></label>
+        ${amount}</div>${btn('issue','صدور صورتحساب')}`);
+    } else if (open?.state==='pending') {
+      controls=form(`<p>واریز ${money(open.amount)} را با گردش حساب تطبیق دهید.</p>
+        ${amount}<label class="cc-field">شماره پیگیری بانکی<input class="cc-input" name="reference" minlength="5" maxlength="64" required></label>
+        ${btn('verify','ثبت تأیید واریز')}`)+form(`<input class="cc-input" name="reason" placeholder="علت رد پرداخت" required>${btn('fail','رد پرداخت')}`);
+    } else if (open?.state==='paid' && manage) controls=form(btn('apply','فعال‌سازی یا تمدید اشتراک'));
+    if (manage && ['active','expiring','suspended'].includes(sub.status)) {
+      controls+=form(`<div class="cc-form-actions">${sub.status==='suspended'?btn('resume','رفع تعلیق'):btn('suspend','تعلیق دسترسی')}
+        ${open?'':btn('cancel','لغو اشتراک')}</div>`);
+    }
+  }
+  openModal('اشتراک '+sub.centerName, getSubscriptionStatusMeta(sub.status).label+(sub.endsAt?' · پایان دوره به وقت تهران '+date(sub.endsAt):''),
+    `<p id="ccModalError" role="alert" class="cc-form-error"></p>${controls}
+    <h3>سوابق صورتحساب</h3>${invoices.map(i=>`<article class="cc-card">
+      <strong>${esc(getPlanMeta(i.planId).label)} · ${i.days} روز · ${money(i.amount)}</strong>
+      <p>${date(i.createdAt)} · ${states[i.state]}</p><small dir="ltr">${esc(i.id)}</small>
+      <p>${i.reference?'پیگیری '+esc(i.reference):esc(i.reason || '')} ${i.until?' · پایان دوره '+date(i.until):''}</p></article>`).join('') || 'صورتحساب صادر نشده است.'}`);
 }
 
 function openProvisionedPanelModal(provisioned) {
@@ -3403,17 +3354,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (target.dataset.verifyPayment) {
-    try {
-      const res = await api(`/api/control-center/requests/${encodeURIComponent(target.dataset.verifyPayment)}`, {
-        method: 'PATCH',
-        body: { paymentVerified: true },
-      });
-      ui.data = res.state;
-      renderAll();
-      showToast('پرداخت به صورت رسمی تایید شد.');
-    } catch (err) {
-      showToast(err.message, 'danger');
-    }
+    openWonConfirmationModal(ui.data.requests.find(r=>r.id===target.dataset.verifyPayment));
     return;
   }
   if (target.dataset.ticketQuickStatus) {
@@ -3645,30 +3586,6 @@ document.addEventListener('submit', async (e) => {
     return;
   }
 
-  if (form.id === 'ccWonConfirmForm') {
-    e.preventDefault();
-    const errEl = document.getElementById('ccModalError');
-    const fd = new FormData(form);
-    try {
-      const res = await api(`/api/control-center/requests/${encodeURIComponent(form.dataset.reqId)}`, {
-        method: 'PATCH',
-        body: { pipelineStage: 'won', paymentVerified: fd.get('paymentVerified') === 'on' },
-      });
-      ui.data = res.state;
-      closeModal();
-      renderAll();
-      if (res.provisionedPanel?.initialPassword) {
-        openProvisionedPanelModal(res.provisionedPanel);
-        showToast('پرداخت تایید شد و پنل اختصاصی گیم‌نت به صورت خودکار ساخته شد.');
-      } else {
-        showToast('پرداخت تایید شد و اشتراک مشتری فعال گردید.');
-      }
-    } catch (err) {
-      if (errEl) errEl.textContent = err.message;
-    }
-    return;
-  }
-
   if (form.id === 'ccLostConfirmForm') {
     e.preventDefault();
     const errEl = document.getElementById('ccModalError');
@@ -3736,33 +3653,23 @@ document.addEventListener('submit', async (e) => {
     return;
   }
 
-  if (form.id === 'ccEditSubForm') {
+  if (form.dataset.billing) {
     e.preventDefault();
-    const errEl = document.getElementById('ccModalError');
-    const fd = new FormData(form);
+    const action=e.submitter?.value;
+    if (!action || (action==='cancel' && !confirm('اعتبار باقیمانده لغو شود؟ این کار بازپرداخت بانکی انجام نمی‌دهد.'))) return;
+    const body={action,revision:Number(form.dataset.revision),...Object.fromEntries(new FormData(form))};
+    if (form.dataset.invoice) body.invoiceId=form.dataset.invoice;
+    for (const field of ['days','amount']) if (body[field]) body[field]=Number(body[field]);
+    e.submitter.disabled=true;
     try {
-      const res = await api(`/api/control-center/subscriptions/${encodeURIComponent(form.dataset.subId)}`, {
-        method: 'PATCH',
-        body: {
-          planId: fd.get('planId'),
-          status: fd.get('status'),
-          paymentStatus: fd.get('paymentStatus'),
-          renewalStatus: fd.get('renewalStatus'),
-          startDateLabel: fd.get('startDateLabel'),
-          expirationDateLabel: fd.get('expirationDateLabel'),
-        },
-      });
-      ui.data = res.state;
-      closeModal();
+      const res=await api('/api/control-center/subscriptions/'+encodeURIComponent(form.dataset.billing),{method:'PATCH',body});
+      ui.data=res.state;
       renderAll();
-      if (res.provisionedPanel?.initialPassword) {
-        openProvisionedPanelModal(res.provisionedPanel);
-        showToast('اشتراک فعال شد و پنل اختصاصی گیم‌نت ساخته شد.');
-      } else {
-        showToast('اطلاعات اشتراک و وضعیت پنل اختصاصی به‌روزرسانی شد.');
-      }
-    } catch (err) {
-      if (errEl) errEl.textContent = err.message;
+      if (res.provisionedPanel?.initialPassword) openProvisionedPanelModal(res.provisionedPanel);
+      else openEditSubscriptionModal(ui.data.subscriptions.find(s=>s.id===form.dataset.billing));
+    } catch (error) {
+      document.getElementById('ccModalError').textContent=error.message;
+      e.submitter.disabled=false;
     }
     return;
   }

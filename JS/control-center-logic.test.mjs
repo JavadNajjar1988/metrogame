@@ -48,7 +48,7 @@ test('Control Center defines all 8 required navigation sections, 9 distinct sale
   assert.equal(SUBSCRIPTION_PLANS.silver.label, 'نقره‌ای');
   assert.equal(SUBSCRIPTION_PLANS.gold.label, 'طلایی');
   assert.equal(SUBSCRIPTION_PLANS.ultimate.label, 'ویژه');
-  assert.equal(SUBSCRIPTION_STATUSES.length, 6);
+  assert.equal(SUBSCRIPTION_STATUSES.length, 7);
 
   assert.equal(SUPPORT_STATUSES.length, 6);
   const salesIds = new Set(SALES_STATUSES.map((s) => s.id));

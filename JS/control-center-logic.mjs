@@ -176,6 +176,7 @@ export const SUBSCRIPTION_STATUSES = Object.freeze([
   { id: 'active', label: 'اشتراک فعال', enLabel: 'Active Subscription', tone: 'success' },
   { id: 'expiring', label: 'نزدیک به انقضا', enLabel: 'Expiring Subscription', tone: 'warning' },
   { id: 'expired', label: 'منقضی‌شده', enLabel: 'Expired Subscription', tone: 'danger' },
+  { id:'suspended', label:'معلق', tone:'warning' },
   { id: 'cancelled', label: 'لغوشده', enLabel: 'Cancelled Subscription', tone: 'danger' },
 ]);
 

@@ -1,3 +1,4 @@
+import {bill, effective, view} from './billing.mjs';
 import {roles, otp, newSecret, recoveryHash, allowed} from './access.mjs';
 import { databaseEnabled, readControl, saveControl, transaction } from './database.mjs';
 import { pathToFileURL } from 'node:url';
@@ -1036,8 +1037,8 @@ function sanitizeStoreForClient(store, session) {
     requests: session.role !== 'support_rep' ? store.requests : [],
     calls: session.role !== 'finance' ? store.calls : [],
     followUps: session.role !== 'finance' ? store.followUps : [],
-    subscriptions: store.subscriptions,
-    tenants: hasRolePermission(session.role,'manage_subscriptions') ? (store.tenants || []).map(sanitizeTenantForClient) : [],
+    subscriptions: store.subscriptions.map(sub=>view(sub,hasRolePermission(session.role,'verify_payment'))),
+    tenants: hasRolePermission(session.role,'manage_subscriptions') ? (store.tenants || []).map(t=>sanitizeTenantForClient({...t,status:effective(store.subscriptions.find(s=>s.id===t.subscriptionId))})) : [],
     tickets: hasRolePermission(session.role,'manage_tickets') ? store.tickets : [],
     activities: ['admin','manager'].includes(session.role) ? store.activities : [],
   };
@@ -1484,8 +1485,9 @@ export async function handleControlCenterApi(request, response, pathname) {
   if (reqMatch && method === 'PATCH') {
     const requestId = reqMatch[1];
     const body = await readJsonBody(request);
-    if (!hasRolePermission(session.role,'manage_requests') &&
-        !(session.role==='finance' && typeof body.paymentVerified==='boolean' && Object.keys(body).length===1)) deny();
+    if (!hasRolePermission(session.role,'manage_requests')) deny();
+    if (body.paymentVerified!==undefined || body.pipelineStage==='won' || body.salesStatus==='won')
+      deny('پرداخت را از بخش صورتحساب اشتراک ثبت کنید.',409);
 
     const updatedState = await mutateStore(async (store) => {
       const reqItem = store.requests.find((r) => r.id === requestId);
@@ -1520,29 +1522,6 @@ export async function handleControlCenterApi(request, response, pathname) {
         });
       }
 
-      // Payment verification flag (requires verify_payment permission)
-      if (body.paymentVerified !== undefined && Boolean(body.paymentVerified) !== Boolean(reqItem.paymentVerified)) {
-        if (!hasRolePermission(session.role, 'verify_payment')) {
-          throw Object.assign(new Error('تایید پرداخت فقط توسط مدیر فروش یا مدیر پلتفرم انجام می‌شود.'), { status: 403 });
-        }
-        reqItem.paymentVerified = Boolean(body.paymentVerified);
-        const sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
-        if (sub) {
-          sub.paymentStatus = reqItem.paymentVerified ? 'verified' : 'pending_verification';
-          sub.updatedAt = nowIso;
-        }
-        store.activities.unshift({
-          id: uid('act'),
-          customerId: reqItem.customerId,
-          kind: 'subscription',
-          title: reqItem.paymentVerified ? 'تایید رسمی پرداخت ثبت شد' : 'وضعیت تایید پرداخت لغو شد',
-          detail: `توسط ${session.name} برای درخواست ${reqItem.id}`,
-          actorId: session.staffId,
-          createdAt: nowIso,
-          tone: reqItem.paymentVerified ? 'success' : 'warning',
-        });
-      }
-
       // Pipeline stage transition or explicit sales status transition
       const requestedStage = body.pipelineStage;
       const requestedStatus = body.salesStatus;
@@ -1557,8 +1536,7 @@ export async function handleControlCenterApi(request, response, pathname) {
           throw Object.assign(new Error('مرحله فروش معتبر نیست.'), { status: 400 });
         }
 
-        const effectivePaymentVerified =
-          body.paymentVerified !== undefined ? Boolean(body.paymentVerified) : Boolean(reqItem.paymentVerified);
+        const effectivePaymentVerified = Boolean(reqItem.paymentVerified);
         const lossReason = body.lossReason !== undefined ? String(body.lossReason).trim().slice(0, 400) : reqItem.lossReason;
 
         const transition = validatePipelineStageTransition({
@@ -1578,37 +1556,8 @@ export async function handleControlCenterApi(request, response, pathname) {
           reqItem.lossReason = lossReason;
           reqItem.closedAt = nowIso;
         }
-        let provisionedPanel = null;
-        if (targetStage === 'won') {
-          reqItem.paymentVerified = true;
-          reqItem.closedAt = nowIso;
-          let sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
-          if (!sub) {
-            sub = {
-              id: `SUB-${205 + store.subscriptions.length}`,
-              customerId: reqItem.customerId,
-              centerName: reqItem.centerName,
-              planId: reqItem.planId,
-              status: 'active',
-              paymentStatus: 'verified',
-              startDateLabel: 'شروع از تاریخ فعال‌سازی',
-              expirationDateLabel: 'یک‌ماهه (طبق قرارداد)',
-              renewalStatus: 'فعال',
-              notes: 'فعال‌سازی خودکار پس از تایید رسمی پرداخت و تکمیل خرید.',
-              createdAt: nowIso,
-              updatedAt: nowIso,
-              isDemo: false,
-            };
-            store.subscriptions.unshift(sub);
-          } else {
-            sub.planId = reqItem.planId;
-            sub.status = 'active';
-            sub.paymentStatus = 'verified';
-            sub.startDateLabel = 'شروع از تاریخ فعال‌سازی';
-            sub.updatedAt = nowIso;
-          }
-          provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, session.name, session.staffId);
-        } else if (targetStage === 'awaiting_payment') {
+        if (targetStage==='won' || targetStatus==='won') deny('از بخش اشتراک اقدام کنید.',409);
+        if (targetStage === 'awaiting_payment') {
           const sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
           if (sub && sub.status === 'inquiry') {
             sub.status = 'awaiting_payment';
@@ -1628,7 +1577,6 @@ export async function handleControlCenterApi(request, response, pathname) {
           createdAt: nowIso,
           tone: getSalesStatusMeta(targetStatus).tone,
         });
-        reqItem._lastProvisionedPanel = provisionedPanel;
       }
 
       if (body.planId && SUBSCRIPTION_PLANS[body.planId]) {
@@ -1642,9 +1590,7 @@ export async function handleControlCenterApi(request, response, pathname) {
       }
 
       reqItem.updatedAt = nowIso;
-      const provisionedPanel = reqItem._lastProvisionedPanel || null;
-      delete reqItem._lastProvisionedPanel;
-      return { state: sanitizeStoreForClient(store, session), provisionedPanel };
+      return { state: sanitizeStoreForClient(store, session) };
     });
 
     return sendJson(response, 200, updatedState);
@@ -1845,42 +1791,23 @@ export async function handleControlCenterApi(request, response, pathname) {
   // 14. Update Subscription
   const subMatch = pathname.match(/^\/api\/control-center\/subscriptions\/([\w-]+)$/);
   if (subMatch && method === 'PATCH') {
-    if (!hasRolePermission(session.role, 'manage_subscriptions')) {
-      return sendJson(response, 403, { error: 'ویرایش اشتراک‌ها فقط برای مدیر فروش یا مدیر پلتفرم مجاز است.' });
-    }
-    const subId = subMatch[1];
-    const body = await readJsonBody(request);
-    const updatedState = await mutateStore(async (store) => {
-      const sub = store.subscriptions.find((s) => s.id === subId);
-      if (!sub) throw Object.assign(new Error('اشتراک یافت نشد.'), { status: 404 });
-
-      const nextPaymentStatus =
-        body.paymentStatus && PAYMENT_STATUSES.some((p) => p.id === body.paymentStatus)
-          ? body.paymentStatus
-          : sub.paymentStatus;
-      const nextStatus =
-        body.status && SUBSCRIPTION_STATUSES.some((s) => s.id === body.status) ? body.status : sub.status;
-
-      if (nextStatus === 'active' && nextPaymentStatus !== 'verified') {
-        throw Object.assign(new Error('برای فعال‌سازی اشتراک، ابتدا باید وضعیت پرداخت «تاییدشده» باشد.'), { status: 400 });
-      }
-
-      if (body.planId && SUBSCRIPTION_PLANS[body.planId]) sub.planId = body.planId;
-      sub.paymentStatus = nextPaymentStatus;
-      sub.status = nextStatus;
-      if (body.startDateLabel !== undefined) sub.startDateLabel = String(body.startDateLabel).trim().slice(0, 120);
-      if (body.expirationDateLabel !== undefined) sub.expirationDateLabel = String(body.expirationDateLabel).trim().slice(0, 120);
-      if (body.renewalStatus !== undefined) sub.renewalStatus = String(body.renewalStatus).trim().slice(0, 120);
-      if (body.notes !== undefined) sub.notes = String(body.notes).trim().slice(0, 800);
-      sub.updatedAt = new Date().toISOString();
-
-      const provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, session.name, session.staffId);
-
+    const body=await readJsonBody(request);
+    const permission=['verify','fail'].includes(body.action)?'verify_payment':'manage_subscriptions';
+    if (!hasRolePermission(session.role,permission)) deny();
+    const updatedState=await mutateStore(async store=>{
+      const sub=store.subscriptions.find(s=>s.id===subMatch[1]);
+      if (!sub) deny('اشتراک پیدا نشد.',404);
+      if (sub.status==='suspended' && body.action==='apply' && Date.parse(sub.endsAt)>Date.now())
+        deny('ابتدا تعلیق را بردارید.',409);
+      bill(store,sub,body,session.staffId);
+      const provisionedPanel=['apply','suspend','resume','cancel'].includes(body.action)
+        ? await provisionOrSyncTenantForSubscription(store,sub,session.name,session.staffId) : null;
       store.activities.unshift({
         id: uid('act'),
         customerId: sub.customerId,
         kind: 'subscription',
-        title: `به‌روزرسانی اشتراک ${getPlanMeta(sub.planId).label}`,
+        title: ({issue:'صدور صورتحساب',verify:'تأیید واریز',fail:'رد پرداخت',apply:'فعال‌سازی دوره',suspend:'تعلیق',resume:'رفع تعلیق',cancel:'لغو اشتراک'})[body.action],
+        invoiceId:body.invoiceId || sub.invoices[0]?.id,
         detail: `وضعیت اشتراک: ${SUBSCRIPTION_STATUSES.find((s) => s.id === sub.status)?.label} · پرداخت: ${PAYMENT_STATUSES.find((p) => p.id === sub.paymentStatus)?.label}`,
         actorId: session.staffId,
         createdAt: sub.updatedAt,
@@ -2328,8 +2255,8 @@ export async function getActiveTenantContext(request) {
     return null;
   }
 
-  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
-  const effectiveStatus = sub?.status || tenant.status || 'active';
+  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId && s.customerId === tenant.customerId);
+  const effectiveStatus = effective(sub);
   const effectivePlanId = normalizeTenantPlanId(sub?.planId || tenant.planId);
   const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
   const logoDataUrl =
@@ -2361,7 +2288,7 @@ export async function getActiveTenantContext(request) {
     planId: effectivePlanId,
     planLabel: entitlements.label,
     entitlements: entitlements.features,
-    status: effectiveStatus,
+    status: effectiveStatus, endsAt:sub.endsAt,
     panelUrl: `/p/${tenant.slug}`,
     dataDir,
   };
@@ -2373,10 +2300,10 @@ export async function getPublicTenantBySlug(slug) {
   const store = await readStore();
   const tenant = (store.tenants || []).find((t) => t.slug === clean);
   if (!tenant) return null;
-  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId && s.customerId === tenant.customerId);
   const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
   const planId = normalizeTenantPlanId(sub?.planId || tenant.planId);
-  const status = sub?.status || tenant.status || 'active';
+  const status = effective(sub);
   return {
     slug: tenant.slug,
     centerName: cust?.centerName || tenant.centerName,
@@ -2404,6 +2331,15 @@ export async function handleTenantApi(request, response, pathname) {
     return sendJson(response, 200, { tenant: info });
   }
 
+  if (pathname==='/api/tenant/billing' && method==='GET') {
+    const ctx=await getActiveTenantContext(request);
+    if (!ctx || ctx.suspended || ctx.role!=='owner') deny();
+    const store=await readStore();
+    const t=store.tenants.find(x=>x.id===ctx.tenantId);
+    const sub=store.subscriptions.find(x=>x.id===t.subscriptionId && x.customerId===t.customerId);
+    return sendJson(response,200,{endsAt:sub.endsAt,invoices:(sub.invoices||[]).map(
+      ({id,amount,days,planId,state,createdAt,reference,until})=>({id,amount,days,planId,state,createdAt,reference,until}))});
+  }
   if (pathname === '/api/tenant/access') return accountApi(request,response,method);
   if (pathname.startsWith('/api/tenant/tickets')) {
     const ctx=await getActiveTenantContext(request);
@@ -2436,7 +2372,7 @@ export async function handleTenantApi(request, response, pathname) {
         planId: ctx.planId,
         planLabel: ctx.planLabel,
         entitlements: ctx.entitlements,
-        status: ctx.status,
+        status: ctx.status, endsAt:ctx.endsAt,
         panelUrl: ctx.panelUrl,
       },
     });
@@ -2487,8 +2423,8 @@ export async function handleTenantApi(request, response, pathname) {
       return sendJson(response, 403, { error: 'این نام کاربری مربوط به پنل اختصاصی انتخاب‌شده نیست.' });
     }
 
-    const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
-    const effectiveStatus = sub?.status || tenant.status || 'active';
+    const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId && s.customerId === tenant.customerId);
+    const effectiveStatus = effective(sub);
     if (!isTenantSubscriptionActive(effectiveStatus)) {
       return sendJson(response, 403, {
         error: 'اشتراک این گیم‌نت در حال حاضر غیرفعال یا معلق است. برای فعال‌سازی مجدد با تیم پشتیبانی تماس بگیرید.',

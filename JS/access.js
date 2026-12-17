@@ -31,6 +31,20 @@ async function render(){
     save({action:'password',...Object.fromEntries(new FormData(e.target))},true);
   };
   if(data.role==='owner'){
+    const billing=await fetch('/api/tenant/billing',{cache:'no-store'});
+    if (billing.ok) {
+      const account=await billing.json();
+      const section=add(document.body,'section');
+      el('team').before(section);
+      add(section,'h2','اشتراک و پرداخت‌ها');
+      add(section,'p','پایان دوره به وقت تهران '+new Date(account.endsAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'}));
+      const states={pending:'در انتظار بررسی',paid:'تأیید شده، در انتظار فعال‌سازی',failed:'رد شده',applied:'اعمال شده'};
+      for (const invoice of account.invoices) {
+        const row=add(section,'article');
+        for (const item of [date(invoice.createdAt),invoice.days+' روز',invoice.amount.toLocaleString('fa-IR')+' تومان',
+          states[invoice.state],invoice.reference || invoice.id]) add(row,'span',item);
+      }
+    }
     el('team').hidden=false;
     el('link').textContent='نشانی ورود کارکنان '+location.origin+login;
     for(const member of [null,...data.members]){

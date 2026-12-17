@@ -65,6 +65,8 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     assert.equal(login.state.currentUser.role,role);
     assert.ok(!JSON.stringify(login.state).includes('passwordHash'));
     await assert.rejects(call(admin+'team',{}),/403/);
+    if(role!=='manager') await assert.rejects(call(admin+'subscriptions/none',{action:'apply'},'PATCH'),/403/);
+    await assert.rejects(call(admin+'subscriptions/none',{action:'verify'},'PATCH'),['manager','finance'].includes(role)?/404/:/403/);
     if(role!=='manager') await assert.rejects(call(admin+'subscriptions/none',{status:'active'},'PATCH'),/403/);
     token=adminToken;
     await call(admin+'team/'+id,{active:false},'PATCH');
@@ -78,9 +80,39 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     const q = await call(admin + 'public/inquiries', {
       customerName:'Test Owner', centerName:'Club ' + id, phone:'0912000000' + id, city:'Test', planId:'gold',
     });
-    const result = await call(admin + 'requests/' + q.requestId, {pipelineStage:'won',paymentVerified:true}, 'PATCH');
+    const reqPath=admin+'requests/'+q.requestId;
+    await assert.rejects(call(reqPath,{pipelineStage:'won',paymentVerified:true},'PATCH'),/409/);
+    const state=await call(admin+'state');
+    const customerId=state.requests.find(r=>r.id===q.requestId).customerId;
+    const sub=state.subscriptions.find(s=>s.customerId===customerId);
+    const update=body=>call(admin+'subscriptions/'+sub.id,body,'PATCH');
+    const latest=res=>res.state.subscriptions.find(s=>s.id===sub.id);
+    await assert.rejects(update({status:'active',paymentStatus:'verified'}),/409/);
+    const issue={action:'issue',amount:250000,planId:'gold',days:30};
+    const failed=latest(await update(issue)).invoices[0];
+    await assert.rejects(update(issue),/409/);
+    await assert.rejects(update({action:'apply',invoiceId:failed.id}),/409/);
+    await assert.rejects(update({action:'fail',invoiceId:failed.id,reason:'stale',revision:0}),/409/);
+    const rejected=await update({action:'fail',invoiceId:failed.id,reason:'test'});
+    assert.equal(latest(rejected).paymentStatus,'overdue');
+    assert.equal(rejected.provisionedPanel,null);
+    const invoiceId=latest(await update(issue)).invoices[0].id;
+    const verify={action:'verify',invoiceId,amount:issue.amount,reference:'BANK00'+id};
+    await assert.rejects(update({...verify,amount:1}),/400/);
+    if(id===2) await assert.rejects(update({...verify,reference:'bank۰۰۱'}),/409/);
+    const checks=await Promise.allSettled([update(verify),update(verify)]);
+    assert.equal(checks.filter(c=>c.status==='fulfilled').length,1);
+    const result=await update({action:'apply',invoiceId});
+    await assert.rejects(update({action:'apply',invoiceId}),/409/);
+    const before=Date.parse(latest(result).endsAt);
+    const renew=latest(await update(issue)).invoices[0].id;
+    await update({...verify,invoiceId:renew,reference:'RENEW00'+id});
+    const renewal=await update({action:'apply',invoiceId:renew});
+    assert.equal(Date.parse(latest(renewal).endsAt)-before,30*86400000);
+    assert.equal(renewal.provisionedPanel.initialPassword,null);
     const {tenant, initialPassword} = result.provisionedPanel;
     await call('/api/tenant/login', {username:tenant.username, password:initialPassword, slug:tenant.slug});
+    assert.equal((await call('/api/tenant/billing')).invoices.length,3);
     assert.equal((await call('/bundle.json'))['cashPay.json'].length, 0);
     await call('/process.php', {tableNumber:'1',consoleType:'ps50',priceType:'one_player_price'});
     await call('/finish_session.php', {tableNumber:'1',playedSeconds:'600',gameCost:'10400'});
@@ -98,6 +130,7 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
       const member=(await call(access)).members.find(m=>m.role===role);
       await call('/api/tenant/login',login);
       if(role==='operator') previous=login;
+      await assert.rejects(call('/api/tenant/billing'),/403/);
       assert.equal((await call(access)).role,role);
       assert.equal((await call(access)).members.length,0);
       await assert.rejects(call(access,{action:'edit',id:member.id,role:'manager'}),/403/);
@@ -131,7 +164,11 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
       await assert.rejects(call('/bundle.json'),/401/);
     }
     if(id===2) {
-      await call(admin+'subscriptions/'+tenant.subscriptionId,{status:'expired'},'PATCH');
+      await update({action:'suspend'});
+      await assert.rejects(call('/bundle.json'),/401/);
+      await update({action:'resume'});
+      await update({action:'cancel'});
+      await assert.rejects(update({action:'resume'}),/409/);
       await assert.rejects(call('/bundle.json'),/401/);
     }
     await call('/api/tenant/logout', {});
