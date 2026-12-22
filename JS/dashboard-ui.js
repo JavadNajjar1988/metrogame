@@ -8,7 +8,7 @@ import {
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=finance5';
 import { renderModernOverview } from './overview-ui.js?v=finance5';
-import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=floor8';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=routes10';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -144,7 +144,7 @@ const SPA_SECTIONS = {
     title: 'پیشخوان',
     docTitle: 'مترو گیم | پیشخوان مدیریت میزها و کنسول‌ها',
     tip: 'مانیتورینگ زنده ظرفیت ایستگاه‌ها، نمودارهای دایره‌ای درآمد، وضعیت تایمرها و خلاصه میزهای فعال',
-    url: '/#overview',
+    url: '/dashboard#overview',
   },
   tables: {
     key: 'tables',
@@ -152,7 +152,7 @@ const SPA_SECTIONS = {
     title: 'مدیریت میزها',
     docTitle: 'مترو گیم | مدیریت میزها',
     tip: 'ثبت و راه‌اندازی میز جدید، شارژ مجدد سشن‌ها، ثبت سفارش بوفه و مدیریت تایمرها',
-    url: '/#tables-section',
+    url: '/dashboard#tables-section',
   },
   'my-gamenet': {
     key: 'my-gamenet',
@@ -387,7 +387,7 @@ async function ensureIndexViewsPresent() {
   const mainEl = document.querySelector('main.mg-content');
   if (!mainEl) return false;
   try {
-    const res = await fetch('index.html?v=20261124-7', { cache: 'no-store' });
+    const res = await fetch('/dashboard', { cache: 'no-store' });
     if (!res.ok) return false;
     const html = await res.text();
     const doc = new DOMParser().parseFromString(html, 'text/html');

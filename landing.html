@@ -43,7 +43,7 @@
        ===================================================================== -->
   <header class="gd-header" id="gdHeader">
     <div class="gd-container gd-header-inner">
-      <a href="/landing" class="gd-brand" aria-label="مترو گیم">
+      <a href="/" class="gd-brand" aria-label="مترو گیم">
         <img src="assets/images/landing/metrogame-emblem.jpg" alt="لوگوی مترو گیم" class="gd-brand-mark" width="30" height="30" decoding="async" referrerPolicy="no-referrer">
         <span>مترو گیم</span>
       </a>
@@ -74,7 +74,8 @@
           </svg>
         </button>
 
-        <a href="/" class="gd-btn gd-btn-primary gd-header-cta-desktop">ورود به پنل</a>
+        <a href="/login" class="gd-btn gd-btn-secondary gd-header-cta-desktop">ورود مشتریان</a>
+        <a href="/control-center" class="gd-btn gd-btn-primary gd-header-cta-desktop">ورود مدیران</a>
 
         <button
           type="button"
@@ -110,8 +111,9 @@
     </nav>
     <div class="gd-mobile-actions">
       <a href="#pricing" class="gd-btn gd-btn-primary" data-mobile-link>مشاهده پلن‌ها</a>
-      <a href="/login.html" class="gd-btn gd-btn-secondary">ورود مشتریان</a>
-      <a href="/" class="gd-btn gd-btn-secondary">مشاهده دمو</a>
+      <a href="/control-center" class="gd-btn gd-btn-primary">ورود مدیران</a>
+      <a href="/login" class="gd-btn gd-btn-secondary">ورود مشتریان</a>
+      <a href="#product-explorer" class="gd-btn gd-btn-secondary">مشاهده دمو</a>
     </div>
   </div>
 
@@ -169,7 +171,7 @@
               </div>
 
               <div class="gd-chrome-meta">
-                <span class="gd-chrome-url gd-ltr" id="gdHeroRoute">app.metrogame.ir / dashboard</span>
+                <span class="gd-chrome-url gd-ltr" id="gdHeroRoute">metrogamenet.ir / dashboard</span>
                 <div class="gd-chrome-dots" aria-hidden="true">
                   <span></span><span></span><span></span>
                 </div>
@@ -193,7 +195,7 @@
 
             <div class="gd-stage-footer">
               <span id="gdHeroCaption">نمای یکپارچه وضعیت سالن، میزهای فعال و شاخص‌های روزانه</span>
-              <a href="/" class="gd-stage-footer-link">
+              <a href="#product-explorer" class="gd-stage-footer-link">
                 <span>ورود مستقیم به پنل زنده</span>
                 <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
@@ -402,7 +404,7 @@
                         </svg>
                         <span>بزرگ‌نمایی</span>
                       </button>
-                      <span class="gd-chrome-url gd-ltr" id="gdExRoute">app.metrogame.ir / consoles</span>
+                      <span class="gd-chrome-url gd-ltr" id="gdExRoute">metrogamenet.ir / consoles</span>
                       <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
                     </div>
                   </div>
@@ -446,11 +448,11 @@
         <div class="gd-inline-cta gd-reveal">
           <div>
             <strong>تست زنده پنل</strong>
-            <span>نسخه دمو همین حالا آماده است.</span>
+            <span>پیش‌نمایش بخش‌های نرم‌افزار را ببینید.</span>
           </div>
           <div class="gd-inline-cta-actions">
-            <a href="/" class="gd-btn gd-btn-primary">
-              <span>ورود به دمو</span>
+            <a href="#product-explorer" class="gd-btn gd-btn-primary">
+              <span>مشاهده پیش‌نمایش</span>
               <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
               </svg>
@@ -501,7 +503,7 @@
 
           <div class="gd-marquee-visual gd-tilt-card" id="gdMarqueeVisual">
             <div class="gd-marquee-chrome">
-              <span class="gd-chrome-url gd-ltr">app.metrogame.ir / gamenet-3d</span>
+              <span class="gd-chrome-url gd-ltr">metrogamenet.ir / gamenet-3d</span>
               <div class="gd-chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
             </div>
             <div class="gd-marquee-img-wrap">
@@ -739,7 +741,7 @@
           <div class="gd-arena-panel" id="gdLeaderboardPanel">
             <div class="gd-panel-head">
               <h3 class="gd-panel-title">جدول رتبه‌بندی گیم‌نت‌ها (نمونه)</h3>
-              <a href="/tournaments.html" class="gd-panel-link">مشاهده بخش تورنومنت در پنل ←</a>
+              <a href="/login" class="gd-panel-link">مشاهده بخش تورنومنت در پنل ←</a>
             </div>
 
             <table class="gd-lb-table">
@@ -888,8 +890,8 @@
             </div>
             <div class="gd-evidence-item">
               <span class="gd-evidence-num gd-tabular">۰۲</span>
-              <h3>دموی زنده قابل بررسی</h3>
-              <p>تمامی تصاویر از پنل واقعی مترو گیم است و پیش از سفارش می‌توانید دمو را مستقیم امتحان کنید.</p>
+              <h3>پیش‌نمایش نرم‌افزار</h3>
+              <p>تمامی تصاویر از پنل واقعی مترو گیم است و پیش از سفارش می‌توانید پیش‌نمایش بخش‌ها را بررسی کنید.</p>
             </div>
             <div class="gd-evidence-item">
               <span class="gd-evidence-num gd-tabular">۰۳</span>
@@ -994,7 +996,7 @@
           <span class="gd-eyebrow">گام بعدی</span>
           <h2>آماده‌اید مدیریت گیم‌نت را حرفه‌ای‌تر کنید؟</h2>
           <p>
-            دموی زنده را ببینید یا با چند کلیک و آپلود لوگوی مجموعه، سفارش پنل اختصاصی خود را ثبت کنید.
+            پیش‌نمایش نرم‌افزار را ببینید یا با چند کلیک و آپلود لوگوی مجموعه، سفارش پنل اختصاصی خود را ثبت کنید.
           </p>
           <div class="gd-hero-cta">
             <button type="button" class="gd-btn gd-btn-primary gd-btn-lg gd-magnetic" data-open-inquiry="ultimate">
@@ -1003,7 +1005,7 @@
                 <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
               </svg>
             </button>
-            <a href="/" class="gd-btn gd-btn-secondary gd-btn-lg">مشاهده دموی زنده</a>
+            <a href="#product-explorer" class="gd-btn gd-btn-secondary gd-btn-lg">مشاهده پیش‌نمایش</a>
           </div>
         </div>
       </div>
@@ -1015,7 +1017,7 @@
        ===================================================================== -->
   <footer class="gd-footer">
     <div class="gd-container gd-footer-inner">
-      <a href="/landing" class="gd-brand" aria-label="مترو گیم">
+      <a href="/" class="gd-brand" aria-label="مترو گیم">
         <img src="assets/images/landing/metrogame-emblem.jpg" alt="لوگوی مترو گیم" class="gd-brand-mark" width="28" height="28" loading="lazy" decoding="async" referrerPolicy="no-referrer">
         <span>مترو گیم</span>
       </a>
@@ -1027,8 +1029,8 @@
         <a href="#tournament-network">شبکه تورنومنت</a>
         <a href="#pricing">پلن‌ها</a>
         <a href="#faq">سوالات متداول</a>
-        <a href="/login.html">ورود مشتریان</a>
-        <a href="/">نسخه دمو</a>
+        <a href="/login">ورود مشتریان</a>
+        <a href="#product-explorer">پیش‌نمایش نرم‌افزار</a>
       </nav>
 
       <span class="gd-footer-copy">© ۱۴۰۵ مترو گیم — پلتفرم مدیریت گیم‌نت</span>
@@ -1257,7 +1259,7 @@
         <div class="gd-lightbox-title-wrap">
           <span class="gd-explorer-step-num gd-tabular" id="gdLightboxNum">۰۱</span>
           <h3 id="gdLightboxTitle">ایستگاه‌ها و کنسول‌ها</h3>
-          <span class="gd-chrome-url gd-ltr" id="gdLightboxRoute">app.metrogame.ir / consoles</span>
+          <span class="gd-chrome-url gd-ltr" id="gdLightboxRoute">metrogamenet.ir / consoles</span>
         </div>
 
         <div class="gd-lightbox-controls">
@@ -1292,6 +1294,6 @@
     </div>
   </div>
 
-  <script type="module" src="JS/landing.js?v=20261212-3"></script>
+  <script type="module" src="JS/landing.js?v=routes10"></script>
 </body>
 </html>

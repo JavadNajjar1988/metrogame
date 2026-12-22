@@ -7,5 +7,5 @@ window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
 });
 window.addEventListener('storage', event => {
-  if (event.key === 'metroAccountChange') location.replace('/');
+  if (event.key === 'metroAccountChange') location.replace('/dashboard');
 });

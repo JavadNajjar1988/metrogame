@@ -573,7 +573,7 @@ async function removeTemporary(name, form) {
     delete tables[table];
     return tables;
   });
-  return hasIndex ? ok : redirect('/');
+  return hasIndex ? ok : redirect('/dashboard');
 }
 
 const knownConsoles = new Set([
@@ -806,7 +806,7 @@ const routes = {
     const table=field(form,'tableNumber');
     if ((await tableState(table)).timer) invalid('برای میز در حال بازی از پایان بازی استفاده کنید.');
     await closeReservation(table);
-    return redirect('/');
+    return redirect('/dashboard');
   },
   'finish_session.php': async form => {
     const tableNumber = field(form, 'tableNumber');

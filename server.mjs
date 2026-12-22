@@ -112,12 +112,23 @@ const server = createServer(async (request, response) => {
     const parsedUrl = new URL(request.url, 'http://localhost');
     search = parsedUrl.search || '';
     pathname = decodeURIComponent(parsedUrl.pathname).replace(/^\/+/, '/');
-    if (pathname === '/index.html') return response.writeHead(308, { Location: '/' + search }).end();
+    const canonical = new Map([
+      ['/landing', '/'], ['/landing/', '/'], ['/landing.html', '/'],
+      ['/login.html', '/login'], ['/login/', '/login'],
+      ['/control-center.html', '/control-center'], ['/control-center/', '/control-center'],
+      ['/admin', '/control-center'], ['/admin/', '/control-center'],
+      ['/index.html', '/dashboard'], ['/dashboard/', '/dashboard'],
+    ]);
+    if (canonical.has(pathname) && ['GET', 'HEAD'].includes(request.method)) {
+      return response.writeHead(308, { Location: canonical.get(pathname) + search }).end();
+    }
     if (pathname === '/') {
-      file = 'index.html';
-    } else if (pathname === '/landing' || pathname === '/landing/') {
       file = 'landing.html';
-    } else if (pathname === '/control-center' || pathname === '/control-center/') {
+    } else if (pathname === '/dashboard') {
+      file = 'index.html';
+    } else if (pathname === '/login') {
+      file = 'login.html';
+    } else if (pathname === '/control-center') {
       file = 'control-center.html';
     } else {
       file = pathname.slice(1);
@@ -148,9 +159,9 @@ const server = createServer(async (request, response) => {
       }
       const activeCtx = await getActiveTenantContext(request);
       if (activeCtx && !activeCtx.suspended && activeCtx.slug === slug) {
-        return response.writeHead(302, { Location: '/' }).end();
+        return response.writeHead(302, { Location: activeCtx.role === 'accountant' ? '/income.html' : '/dashboard', 'Cache-Control': 'no-store' }).end();
       }
-      return response.writeHead(302, { Location: `/login.html?tenant=${encodeURIComponent(slug)}` }).end();
+      return response.writeHead(302, { Location: `/login?tenant=${encodeURIComponent(slug)}` }).end();
     }
 
     if (file === 'control-center-data.json' || file.startsWith('tenants/') || pathname.startsWith('/tenants/')) {
@@ -162,7 +173,7 @@ const server = createServer(async (request, response) => {
     const workspaceRequest = file==='floor.json' || workspacePage || isAction(file) || isDataFile(file) || file === 'bundle.json';
     const tenantCtx = workspaceRequest ? await getActiveTenantContext(request) : null;
     if (workspaceRequest && !tenantCtx) {
-      if (workspacePage) return response.writeHead(303, { Location: '/login.html', 'Cache-Control': 'no-store' }).end();
+      if (workspacePage) return response.writeHead(303, { Location: '/login', 'Cache-Control': 'no-store' }).end();
       return json(response, 401, { error: 'برای دسترسی به مجموعه وارد شوید.' });
     }
     if (tenantCtx?.suspended) {
@@ -198,12 +209,12 @@ const server = createServer(async (request, response) => {
           const result = await runWithDataDir(tenantCtx.dataDir, () => runAction(file, form, {syncKey:tenantCtx.syncKey,username:tenantCtx.username,role:tenantCtx.role,holders:tenantCtx.holders}));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {
-            return response.writeHead(303, { Location: '/#tables' }).end();
+            return response.writeHead(303, { Location: '/dashboard#tables-section' }).end();
           }
           return json(response, 200, result);
         } catch (err) {
           if (isHtmlNav) {
-            return response.writeHead(303, { Location: '/#tables' }).end();
+            return response.writeHead(303, { Location: '/dashboard#tables-section' }).end();
           }
           throw err;
         }

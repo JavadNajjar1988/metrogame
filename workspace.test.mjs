@@ -46,6 +46,18 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
     }
     return res.json();
   }
+  const publicHome=await fetch(origin+'/');
+  assert.equal(publicHome.status,200);
+  assert.match(await publicHome.text(),/href="\/control-center"[^>]*>ورود مدیران/);
+  for(const [path,status,location] of [
+    ['/landing',308,'/'],['/login.html?tenant=example',308,'/login?tenant=example'],
+    ['/admin',308,'/control-center'],['/index.html',308,'/dashboard'],['/dashboard',303,'/login'],
+  ]){
+    const res=await fetch(origin+path,{redirect:'manual'});
+    assert.equal(res.status,status,path);
+    assert.equal(res.headers.get('location'),location,path);
+  }
+  for(const path of ['/login','/control-center']) assert.equal((await fetch(origin+path)).status,200);
   for (const path of ['/bundle.json', '/customer_data.json']) {
     assert.equal((await fetch(origin + path)).status, 401);
   }

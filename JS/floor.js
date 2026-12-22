@@ -133,7 +133,7 @@ async function refresh(){
   if(!res.ok){
     if([401,403].includes(res.status)){
       sessionStorage.removeItem('floor8');
-      if(snap) location.replace('/');
+      if(snap) location.replace('/login');
     }
     throw Error();
   }

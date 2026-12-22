@@ -11,7 +11,7 @@ function add(parent,type,text=''){
 }
 async function request(body){
   const res=await fetch(endpoint,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
-  if(res.status===401) location.replace('/login.html');
+  if(res.status===401) location.replace('/login');
   const data=await res.json();
   if(!res.ok) throw Error(data.error);
   return data;

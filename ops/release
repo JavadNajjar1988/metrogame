@@ -32,7 +32,7 @@ port=$(docker port "$new" 3000/tcp | cut -d: -f2)
 [[ "$port" =~ ^[0-9]+$ ]]
 check(){
   curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 6 "$1/api/control-center/auth/status" | grep '"authMode":"claimed"'
-  curl -fsS "$1/login.html" -o /dev/null
+  curl -fsS "$1/login" -o /dev/null
   test "$(curl -s -o /dev/null -w '%{http_code}' "$1/floor.json")" = 401
 }
 sleep 2

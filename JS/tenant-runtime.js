@@ -137,12 +137,12 @@ function showDemoSupportModal() {
   actions.className = 'mg-plan-upgrade-actions';
 
   const loginLink = document.createElement('a');
-  loginLink.href = '/login.html';
+  loginLink.href = '/login';
   loginLink.className = 'mg-btn mg-btn-primary';
   loginLink.textContent = 'ورود به پنل اختصاصی';
 
   const orderLink = document.createElement('a');
-  orderLink.href = '/landing#pricing';
+  orderLink.href = '/#pricing';
   orderLink.className = 'mg-btn mg-btn-secondary';
   orderLink.textContent = 'سفارش اشتراک';
 
@@ -702,8 +702,8 @@ function showPlanUpgradeModal(featureLabel, requiredPlanLabel, currentPlanLabel)
   closeBtn.addEventListener('click', () => {
     backdrop.remove();
     const page = getCurrentPageFilename();
-    if (page !== '' && page !== 'index.html') {
-      window.location.href = '/#overview';
+    if (page !== '' && page !== 'index.html' && page !== 'dashboard') {
+      window.location.href = '/dashboard#overview';
     } else if (window.location.hash === '#my-gamenet') {
       window.location.hash = '#overview';
     }
@@ -749,12 +749,12 @@ function showSuspendedOverlay(message) {
   actions.className = 'mg-plan-upgrade-actions';
 
   const loginLink = document.createElement('a');
-  loginLink.href = '/login.html';
+  loginLink.href = '/login';
   loginLink.className = 'mg-btn mg-btn-primary';
   loginLink.textContent = 'صفحه ورود پنل';
 
   const siteLink = document.createElement('a');
-  siteLink.href = '/landing';
+  siteLink.href = '/';
   siteLink.className = 'mg-btn mg-btn-secondary';
   siteLink.textContent = 'سایت اصلی';
 
@@ -879,7 +879,7 @@ function applyTenantBranding(tenant) {
         // Ignore network errors on logout
       }
       try { sessionStorage.removeItem('floor8'); localStorage.setItem('metroAccountChange',String(Date.now())); } catch {}
-      window.location.href = `/login.html?tenant=${encodeURIComponent(tenant.slug)}`;
+      window.location.href = `/login?tenant=${encodeURIComponent(tenant.slug)}`;
     });
 
     const access=document.createElement('a');
@@ -993,7 +993,7 @@ export async function initTenantWorkspaceRuntime() {
     }
     window.__MG_ACTIVE_TENANT__ = data.tenant;
     supportState.tenant = data.tenant;
-    if(data.tenant.role!=='accountant') import('./floor.js?v=8').catch(()=>{});
+    if(data.tenant.role!=='accountant') import('./floor.js?v=9').catch(()=>{});
     applyTenantBranding(data.tenant);
     applyTenantPlanGating(data.tenant);
 

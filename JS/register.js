@@ -95,5 +95,5 @@ async function init(){
   date.onchange=render;period.onchange();
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-window.addEventListener('storage',e=>{if(e.key==='metroAccountChange')location.replace('/')});
+window.addEventListener('storage',e=>{if(e.key==='metroAccountChange')location.replace('/dashboard')});
 init().catch(error);

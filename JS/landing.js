@@ -32,7 +32,7 @@ import {
   clamp01,
   lerp,
   smoothstep,
-} from './landing-logic.mjs?v=20261211-2';
+} from './landing-logic.mjs?v=routes10';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');

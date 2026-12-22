@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="/JS/session-boundary.js"></script>
+  <script src="/JS/session-boundary.js?v=routes10"></script>
 <title>صدور صورت‌حساب و تسویه | پنل مدیریت گیم‌نت مترو گیم</title>
   <link rel="icon" href="src/assets/images/metrogame_emblem_1794207267121.jpg" type="image/jpeg">
   <script>(function(){try{var t=localStorage.getItem('mg_theme_v1');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');var a=localStorage.getItem('mg_accent_palette_v1');document.documentElement.setAttribute('data-accent',a||'violet');}catch(e){}})();</script>
@@ -26,9 +26,9 @@
       </div>
       <div class="mg-sidebar-section-label">بخش‌های مدیریتی</div>
       <ul class="mg-nav-list">
-        <li class="mg-nav-item"><a href="/"><span>خانه (پیشخوان)</span></a></li>
-        <li id="navItemMyGamenet" class="mg-nav-item"><a href="/#my-gamenet" data-nav-view="my-gamenet"><span>گیم نت من</span></a></li>
-        <li class="mg-nav-item"><a href="/#tables-section"><span>میزها</span><span id="navTablesBadge" class="mg-nav-badge">۰</span></a></li>
+        <li class="mg-nav-item"><a href="/dashboard"><span>خانه (پیشخوان)</span></a></li>
+        <li id="navItemMyGamenet" class="mg-nav-item"><a href="/dashboard#my-gamenet" data-nav-view="my-gamenet"><span>گیم نت من</span></a></li>
+        <li class="mg-nav-item"><a href="/dashboard#tables-section"><span>میزها</span><span id="navTablesBadge" class="mg-nav-badge">۰</span></a></li>
         <li class="mg-nav-item"><a href="console.html"><span>مدیریت کنسول‌ها</span><span id="navConsolesBadge" class="mg-nav-badge">۰</span></a></li>
         <li class="mg-nav-item"><a href="buffet.html"><span>مدیریت بوفه</span></a></li>
         <li id="navItemTournaments" class="mg-nav-item"><a href="tournaments.html"><span>تورنومنت</span><span id="navTournamentsBadge" class="mg-nav-badge">۰</span></a></li>
@@ -67,7 +67,7 @@
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           </button>
-          <a href="/" class="mg-btn mg-btn-primary">بازگشت به مدیریت میزها</a>
+          <a href="/dashboard" class="mg-btn mg-btn-primary">بازگشت به مدیریت میزها</a>
         </div>
       </header>
 
@@ -332,6 +332,6 @@
 
   <script src="vendors/Flot/jquery.js"></script>
   <script type="module" src="JS/invoice.js?v=finance5"></script>
-  <script type="module" src="JS/dashboard-ui.js?v=floor8"></script>
+  <script type="module" src="JS/dashboard-ui.js?v=routes10"></script>
 </body>
 </html>
