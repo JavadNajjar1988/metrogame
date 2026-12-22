@@ -2,6 +2,15 @@
 set -euo pipefail
 cd /opt/metro-ops
 if [[ -f domain-active ]]; then exit 0; fi
+status_path=/api/control-center/auth/status
+domain=metrogamenet.ir
+# An upstream proxy may serve the public DNS record while this host terminates origin TLS.
+if [[ -s /etc/letsencrypt/live/metrogamenet.ir/fullchain.pem ]] &&
+   curl -fsS --max-time 10 --resolve "$domain:443:45.11.186.123" "https://$domain$status_path" | grep -q '"authMode":"claimed"' &&
+   curl -fsS --max-time 10 "https://$domain$status_path" | grep -q '"authMode":"claimed"'; then
+  touch domain-active
+  exit 0
+fi
 for ns in 1.1.1.1 8.8.8.8; do
   if [[ "$(dig @"$ns" +short metrogamenet.ir A)" != 45.11.186.123 ]];then echo "waiting for DNS metrogamenet.ir";exit 0;fi
   if [[ -n "$(dig @"$ns" +short metrogamenet.ir AAAA)" ]];then echo "check IPv6";exit 0;fi
