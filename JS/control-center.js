@@ -37,7 +37,7 @@ import {
   computeDashboardKpis,
   formatPersianDateTime,
   formatPersianDate,
-} from './control-center-logic.mjs?v=20261213-1';
+} from './control-center-logic.mjs?v=20261222-7';
 import {
   runThemeRippleTransition,
   syncElasticPill,
@@ -1195,6 +1195,13 @@ function renderRequestsTable(rows) {
                   <td class="cc-tabular">${esc(formatPersianDateTime(req.createdAt))}</td>
                   <td>
                     <div class="cc-row-actions">
+                      ${
+                        req.salesStatus === 'won' && req.tenantSlug
+                          ? `<a href="/p/${esc(req.tenantSlug)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-xs cc-btn-success">ورود به پنل</a>`
+                          : can('verify_payment') && req.salesStatus !== 'lost'
+                            ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-activate-request="${esc(req.id)}">فعال‌سازی</button>`
+                            : ''
+                      }
                       <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">مشاهده پرونده</button>
                       <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-open-customer="${esc(req.customerId)}" data-open-call="1">تماس</button>
                     </div>
@@ -1256,6 +1263,13 @@ function renderPipelineKanban(rows) {
                                         ).join('')}
                                       </select>`
                                     : `<span class="cc-cell-sub">فقط مشاهده</span>`
+                                }
+                                ${
+                                  req.salesStatus === 'won' && req.tenantSlug
+                                    ? `<a href="/p/${esc(req.tenantSlug)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-xs cc-btn-success">ورود به پنل</a>`
+                                    : can('verify_payment') && req.salesStatus !== 'lost'
+                                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-activate-request="${esc(req.id)}">فعال‌سازی</button>`
+                                      : ''
                                 }
                                 <button type="button" class="cc-btn cc-btn-xs" data-open-customer="${esc(req.customerId)}">پرونده</button>
                               </div>
@@ -1695,8 +1709,15 @@ function renderCustomerTabBody(cust, ctx) {
                 </div>
                 <div class="cc-row-actions">
                   ${
+                    req.salesStatus === 'won' && req.tenantSlug
+                      ? `<a href="/p/${esc(req.tenantSlug)}" target="_blank" rel="noopener noreferrer" class="cc-btn cc-btn-xs cc-btn-success">ورود به پنل</a>`
+                      : can('verify_payment') && req.salesStatus !== 'lost'
+                        ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-activate-request="${esc(req.id)}">فعال‌سازی پنل</button>`
+                        : ''
+                  }
+                  ${
                     can('verify_payment') && !req.paymentVerified && req.salesStatus !== 'lost'
-                      ? `<button type="button" class="cc-btn cc-btn-xs cc-btn-success" data-verify-payment="${esc(req.id)}">تایید رسمی پرداخت</button>`
+                      ? `<button type="button" class="cc-btn cc-btn-xs" data-verify-payment="${esc(req.id)}">تایید رسمی پرداخت</button>`
                       : ''
                   }
                   ${
@@ -3407,6 +3428,30 @@ document.addEventListener('click', async (e) => {
       renderAll();
       showToast('پرداخت به صورت رسمی تایید شد.');
     } catch (err) {
+      showToast(err.message, 'danger');
+    }
+    return;
+  }
+  if (target.dataset.activateRequest) {
+    const reqId = target.dataset.activateRequest;
+    target.disabled = true;
+    const prevText = target.textContent;
+    target.textContent = 'در حال فعال‌سازی...';
+    try {
+      const res = await api(`/api/control-center/requests/${encodeURIComponent(reqId)}/activate`, {
+        method: 'POST',
+        body: {},
+      });
+      ui.data = res.state;
+      renderAll();
+      const planLbl = res.provisionedPanel?.tenant?.planLabel || 'انتخابی';
+      showToast(`پنل اختصاصی با امکانات دقیق ${planLbl} فعال شد.`);
+      if (res.provisionedPanel) {
+        openProvisionedPanelModal(res.provisionedPanel);
+      }
+    } catch (err) {
+      target.disabled = false;
+      target.textContent = prevText;
       showToast(err.message, 'danger');
     }
     return;

@@ -5,9 +5,20 @@
 import {
   validateCustomerProfile,
   sanitizeReturnUrl,
-  toPersianDigits,
 } from './auth-commerce.mjs';
-import { fetchCustomerSession, hydrateCartFromSession } from './cart-store.js';
+
+async function fetchCustomerSession() {
+  try {
+    const res = await fetch('/api/customer/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { authenticated: false, profileComplete: false, customer: null };
+    return await res.json();
+  } catch {
+    return { authenticated: false, profileComplete: false, customer: null };
+  }
+}
 
 const THEME_KEY = 'mg_theme_v1';
 const params = new URLSearchParams(window.location.search);
@@ -21,7 +32,6 @@ const dom = {
   heading: document.getElementById('profileHeading'),
   loading: document.getElementById('profileLoading'),
   main: document.getElementById('profileMain'),
-  cartBtn: document.getElementById('profileCartBtn'),
   logoutBtn: document.getElementById('customerLogoutBtn'),
   dashBtn: document.getElementById('openDashboardBtn'),
 
@@ -92,7 +102,7 @@ function renderLists(customer) {
     const empty = document.createElement('div');
     empty.className = 'gdac-notice';
     empty.style.marginBottom = '0';
-    empty.textContent = 'هنوز اشتراکی ثبت نشده است. از بخش پلن‌ها می‌توانید اشتراک جدید به سبد خرید اضافه کنید.';
+    empty.textContent = 'هنوز اشتراکی ثبت نشده است. از بخش پلن‌ها می‌توانید پلن مورد نظر خود را مستقیم خریداری کنید.';
     dom.subsList.appendChild(empty);
   } else {
     for (const s of subs) {
@@ -140,8 +150,13 @@ function renderLists(customer) {
       items.className = 'gdac-hint';
       items.textContent = (o.items || []).map((i) => `${i.title} (${i.termLabel})`).join('، ');
       const stateText = document.createElement('span');
-      stateText.className = 'gdac-status-text is-warning';
-      stateText.textContent = 'پرداخت آزمایشی ثبت‌شده (در انتظار اتصال درگاه واقعی)';
+      stateText.className = `gdac-status-text${o.status === 'active' ? '' : ' is-warning'}`;
+      stateText.textContent =
+        o.status === 'active'
+          ? 'فعال شده — پنل اختصاصی آماده ورود است'
+          : o.status === 'awaiting_support'
+            ? 'ثبت‌شده — پشتیبانی به زودی با شما تماس خواهد گرفت'
+            : 'ثبت‌شده (در انتظار بررسی پشتیبانی)';
       card.append(top, items, stateText);
       dom.ordersList.appendChild(card);
     }
@@ -152,7 +167,15 @@ function populate(customer) {
   dom.heading.textContent = customer.centerName
     ? `${customer.centerName}`
     : customer.fullName || 'حساب کاربری من';
-  dom.dashBtn.href = customer.dashboardUrl || '/';
+  if (customer.hasActiveTenant) {
+    dom.dashBtn.href = customer.panelEnterUrl || '/api/customer/enter-panel';
+    dom.dashBtn.textContent = `ورود به پنل (${customer.tenantPlanLabel || 'فعال'})`;
+    dom.dashBtn.classList.remove('is-disabled');
+    dom.dashBtn.removeAttribute('aria-disabled');
+    dom.dashBtn.hidden = false;
+  } else {
+    dom.dashBtn.hidden = true;
+  }
   dom.firstName.value = customer.firstName || '';
   dom.lastName.value = customer.lastName || '';
   dom.centerName.value = customer.centerName || '';
@@ -193,12 +216,6 @@ async function init() {
   if (!session?.authenticated || !session.customer) {
     window.location.href = '/login.html?tab=customer&return=%2Fprofile.html';
     return;
-  }
-
-  const cartSummary = hydrateCartFromSession(session);
-  if (cartSummary.itemCount > 0) {
-    dom.cartBtn.hidden = false;
-    dom.cartBtn.textContent = `سبد خرید (${toPersianDigits(cartSummary.itemCount)})`;
   }
 
   dom.loading.hidden = true;

@@ -598,7 +598,7 @@ async function openTenantSupportModal(prefill = null) {
   renderModalContent(prefill);
 }
 
-function showPlanUpgradeModal(featureLabel, requiredPlanLabel, currentPlanLabel) {
+function showPlanUpgradeModal(featureLabel, requiredPlanLabel, currentPlanLabel, { lockedPage = false } = {}) {
   let backdrop = document.getElementById('mgPlanUpgradeBackdrop');
   if (backdrop) backdrop.remove();
 
@@ -658,9 +658,11 @@ function showPlanUpgradeModal(featureLabel, requiredPlanLabel, currentPlanLabel)
   card.append(kicker, title, body, actions);
   backdrop.appendChild(card);
 
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) closeBtn.click();
-  });
+  if (!lockedPage) {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeBtn.click();
+    });
+  }
 
   document.body.appendChild(backdrop);
 }
@@ -849,6 +851,29 @@ function lockNavAnchor(anchor, featureId, featureLabel, tenant) {
   );
 }
 
+function lockInteractiveElement(el, featureId, featureLabel, tenant) {
+  if (!el) return;
+  el.classList.add('is-plan-locked');
+  el.setAttribute('aria-disabled', 'true');
+
+  if (!el.querySelector('.mg-plan-lock-badge')) {
+    const badge = document.createElement('span');
+    badge.className = 'mg-plan-lock-badge';
+    badge.textContent = 'ارتقا';
+    el.appendChild(badge);
+  }
+
+  el.addEventListener(
+    'click',
+    (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      showPlanUpgradeModal(featureLabel, getRequiredPlanLabelForFeature(featureId), tenant.planLabel);
+    },
+    true
+  );
+}
+
 function applyTenantPlanGating(tenant) {
   if (!tenant) return;
   const planId = tenant.planId || 'basic';
@@ -863,7 +888,7 @@ function applyTenantPlanGating(tenant) {
     },
     {
       featureId: 'tournaments',
-      label: 'تورنومنت و شبکه رقابت',
+      label: 'تورنومنت‌های داخلی',
       selectors: ['a[href="tournaments.html"]'],
       blockedHash: '',
       blockedPage: 'tournaments.html',
@@ -893,7 +918,54 @@ function applyTenantPlanGating(tenant) {
       (sec.blockedPage && currentPage === sec.blockedPage) ||
       (sec.blockedHash && currentHash === sec.blockedHash)
     ) {
-      showPlanUpgradeModal(sec.label, getRequiredPlanLabelForFeature(sec.featureId), tenant.planLabel);
+      showPlanUpgradeModal(sec.label, getRequiredPlanLabelForFeature(sec.featureId), tenant.planLabel, {
+        lockedPage: true,
+      });
+    }
+  }
+
+  // Sub-feature lock: Silver unlocks internal tournaments, while inter-center network stays locked until Gold/Ultimate
+  if (
+    currentPage === 'tournaments.html' &&
+    canPlanAccessFeature(planId, 'tournaments') &&
+    !canPlanAccessFeature(planId, 'interCenterNetwork')
+  ) {
+    const netLabel = 'شبکه رقابت بین گیم‌نت‌ها و چالش مستقیم';
+    const lockedTabs = [
+      '[data-trn-tab="challenges"]',
+      '[data-trn-tab="direct"]',
+      '[data-trn-tab="leaderboard"]',
+    ];
+    for (const sel of lockedTabs) {
+      document.querySelectorAll(sel).forEach((btn) => {
+        lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
+      });
+    }
+
+    const lockedActions = [
+      '#trnHeroDirectChallengeBtn',
+      '#trnHeroPublishChallengeBtn',
+      '[data-trn-action="open-direct-challenge"]',
+      '[data-trn-action="open-challenge"]',
+    ];
+    for (const sel of lockedActions) {
+      document.querySelectorAll(sel).forEach((btn) => {
+        lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
+      });
+    }
+
+    // Lock inter-center option inside tournament creation scope selector and default to internal
+    const scopeSelect = document.getElementById('trnInputScope');
+    if (scopeSelect) {
+      Array.from(scopeSelect.options).forEach((opt) => {
+        if (opt.value && opt.value !== 'internal' && opt.value !== 'local') {
+          opt.disabled = true;
+          if (!opt.textContent.includes('قفل')) {
+            opt.textContent = `${opt.textContent} (نیازمند پلن طلایی یا ویژه)`;
+          }
+        }
+      });
+      scopeSelect.value = 'internal';
     }
   }
 }

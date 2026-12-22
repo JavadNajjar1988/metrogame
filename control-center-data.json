@@ -652,5 +652,6 @@
   ],
   "customerAccounts": [],
   "orders": [],
-  "tenants": []
+  "tenants": [],
+  "auditLogs": []
 }

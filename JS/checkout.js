@@ -1,44 +1,49 @@
 /**
- * Checkout Page Controller (/checkout.html)
- * Auth-gated: preserves cart through login/registration/profile completion,
- * displays saved customer details read-only, and completes checkout without re-asking fields.
+ * Direct Plan Payment & Support Callback Page (/checkout.html?plan=<tierId>)
+ * Auth + profile gated. Automatically logs an idempotent purchase request
+ * so the support team sees it in /control-center, while prominently displaying
+ * "پشتیبانی به زودی با شما تماس خواهد گرفت".
  */
 
-import {
-  readLocalCart,
-  clearLocalCart,
-  fetchCustomerSession,
-  hydrateCartFromSession,
-  setPlanQuantity,
-  removePlan,
-  calculateCartSummary,
-} from './cart-store.js';
+import { getPlanById, formatToman } from './auth-commerce.mjs';
 
 const THEME_KEY = 'mg_theme_v1';
 const CHANNEL_LABELS = { phone: 'تماس تلفنی', whatsapp: 'واتساپ', telegram: 'تلگرام' };
+
+const params = new URLSearchParams(window.location.search);
+const planId = String(params.get('plan') || '').trim().toLowerCase();
+const selectedPlan = getPlanById(planId);
+const currentCheckoutUrl = selectedPlan
+  ? `/checkout.html?plan=${encodeURIComponent(selectedPlan.id)}`
+  : '/checkout.html';
 
 const dom = {
   themeBtn: document.getElementById('themeToggleBtn'),
   sunIcon: document.getElementById('themeSunIcon'),
   moonIcon: document.getElementById('themeMoonIcon'),
   loading: document.getElementById('checkoutLoading'),
-  empty: document.getElementById('checkoutEmpty'),
+  noPlan: document.getElementById('checkoutNoPlan'),
   main: document.getElementById('checkoutMain'),
-  success: document.getElementById('checkoutSuccess'),
-  orderItems: document.getElementById('checkoutOrderItems'),
+  supportTitle: document.getElementById('supportBannerTitle'),
+  supportSub: document.getElementById('supportBannerSub'),
+  supportMetaRow: document.getElementById('supportMetaRow'),
+  supportRequestId: document.getElementById('supportRequestId'),
+  supportOrderId: document.getElementById('supportOrderId'),
+  enterPanelWrap: document.getElementById('enterPanelWrap'),
+  enterPanelBtn: document.getElementById('enterPanelBtn'),
+  error: document.getElementById('checkoutError'),
+  retryWrap: document.getElementById('checkoutRetryWrap'),
+  retryBtn: document.getElementById('checkoutRetryBtn'),
+  planTitle: document.getElementById('planSummaryTitle'),
+  planSub: document.getElementById('planSummarySub'),
+  planDetailsKv: document.getElementById('planDetailsKv'),
   totalAmount: document.getElementById('checkoutTotalAmount'),
+  editProfileLink: document.getElementById('editProfileLink'),
   logoRow: document.getElementById('checkoutLogoRow'),
   logoImg: document.getElementById('checkoutLogoImg'),
   centerBadge: document.getElementById('checkoutCenterNameBadge'),
   customerKv: document.getElementById('checkoutCustomerKv'),
-  payBtn: document.getElementById('payNowBtn'),
-  error: document.getElementById('checkoutError'),
-  receiptMessage: document.getElementById('receiptMessage'),
-  receiptDetails: document.getElementById('receiptDetails'),
-  receiptDashLink: document.getElementById('receiptDashboardLink'),
 };
-
-let currentSummary = calculateCartSummary([]);
 
 function applyTheme(theme) {
   const next = theme === 'light' ? 'light' : 'dark';
@@ -50,6 +55,49 @@ function applyTheme(theme) {
   if (dom.moonIcon) dom.moonIcon.hidden = next !== 'light';
 }
 
+async function fetchCustomerSession() {
+  try {
+    const res = await fetch('/api/customer/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { authenticated: false, profileComplete: false, customer: null };
+    return await res.json();
+  } catch {
+    return { authenticated: false, profileComplete: false, customer: null };
+  }
+}
+
+function renderKvList(container, entries) {
+  if (!container) return;
+  container.innerHTML = '';
+  for (const entry of entries) {
+    const [label, value, opts = {}] = entry;
+    const box = document.createElement('div');
+    box.className = `gdac-kv-box${opts.full ? ' is-full' : ''}`;
+    const sp = document.createElement('span');
+    sp.textContent = label;
+    const st = document.createElement('strong');
+    if (opts.ltr) st.className = 'is-ltr';
+    st.textContent = value;
+    box.append(sp, st);
+    container.appendChild(box);
+  }
+}
+
+function renderPlanSummary(plan) {
+  if (dom.planTitle) dom.planTitle.textContent = plan.title;
+  if (dom.planSub) dom.planSub.textContent = plan.subtitle || 'اشتراک ماهانه مدیریت گیم‌نت';
+  if (dom.totalAmount) dom.totalAmount.textContent = formatToman(plan.monthlyPrice);
+
+  renderKvList(dom.planDetailsKv, [
+    ['نام پلن', plan.title],
+    ['دوره پایه', plan.termLabel || '۱ ماهه'],
+    ['وضعیت درخواست', 'در انتظار تماس پشتیبانی'],
+    ['روش هماهنگی پرداخت', 'تماس مستقیم تیم پشتیبانی'],
+  ]);
+}
+
 function renderCustomerSummary(customer) {
   if (customer.logoDataUrl) {
     dom.logoImg.src = customer.logoDataUrl;
@@ -59,151 +107,87 @@ function renderCustomerSummary(customer) {
     dom.logoRow.hidden = true;
   }
 
-  const fields = [
+  renderKvList(dom.customerKv, [
     ['نام مدیر', customer.fullName || '—'],
     ['نام گیم‌نت', customer.centerName || '—'],
-    ['شماره موبایل', customer.phone || '—'],
-    ['ایمیل', customer.email || 'ثبت نشده'],
+    ['شماره موبایل', customer.phone || '—', { ltr: true }],
     ['شهر', customer.city || '—'],
-    ['روش ارتباط ترجیحی', CHANNEL_LABELS[customer.preferredContact] || 'تماس تلفنی'],
-  ];
-  dom.customerKv.innerHTML = '';
-  for (const [label, value] of fields) {
-    const box = document.createElement('div');
-    box.className = 'gdac-kv-box';
-    const sp = document.createElement('span');
-    sp.textContent = label;
-    const st = document.createElement('strong');
-    st.textContent = value;
-    box.append(sp, st);
-    dom.customerKv.appendChild(box);
-  }
+    ['ایمیل', customer.email || 'ثبت نشده', { full: true, ltr: Boolean(customer.email) }],
+    ['روش ارتباط ترجیحی', CHANNEL_LABELS[customer.preferredContact] || 'تماس تلفنی', { full: true }],
+  ]);
 }
 
-function renderOrderSummary(summary) {
-  currentSummary = summary;
-  if (summary.items.length === 0) {
-    dom.main.hidden = true;
-    dom.empty.hidden = false;
-    return;
-  }
-  dom.empty.hidden = true;
-  dom.main.hidden = false;
-  dom.totalAmount.textContent = summary.totalFormatted;
-
-  dom.orderItems.innerHTML = '';
-  for (const item of summary.items) {
-    const row = document.createElement('div');
-    row.className = 'gdac-order-item';
-
-    const left = document.createElement('div');
-    const title = document.createElement('strong');
-    title.style.display = 'block';
-    title.textContent = item.title;
-    const sub = document.createElement('span');
-    sub.className = 'gdac-hint';
-    sub.textContent = `${item.subtitle} · ${item.unitPriceFormatted} در ماه`;
-    left.append(title, sub);
-
-    const right = document.createElement('div');
-    right.style.display = 'flex';
-    right.style.alignItems = 'center';
-    right.style.gap = '10px';
-
-    const qty = document.createElement('div');
-    qty.className = 'gd-cart-qty';
-    const dec = document.createElement('button');
-    dec.type = 'button';
-    dec.textContent = '−';
-    dec.setAttribute('aria-label', 'کاهش ماه');
-    dec.addEventListener('click', async () => {
-      const next = await setPlanQuantity(item.planId, item.quantity - 1, true);
-      renderOrderSummary(next);
-    });
-    const span = document.createElement('span');
-    span.textContent = item.termLabel;
-    const inc = document.createElement('button');
-    inc.type = 'button';
-    inc.textContent = '+';
-    inc.setAttribute('aria-label', 'افزایش ماه');
-    inc.addEventListener('click', async () => {
-      const next = await setPlanQuantity(item.planId, item.quantity + 1, true);
-      renderOrderSummary(next);
-    });
-    qty.append(dec, span, inc);
-
-    const price = document.createElement('strong');
-    price.style.whiteSpace = 'nowrap';
-    price.textContent = item.lineTotalFormatted;
-
-    const rm = document.createElement('button');
-    rm.type = 'button';
-    rm.className = 'gd-cart-remove';
-    rm.textContent = 'حذف';
-    rm.addEventListener('click', async () => {
-      const next = await removePlan(item.planId, true);
-      renderOrderSummary(next);
-    });
-
-    right.append(qty, price, rm);
-    row.append(left, right);
-    dom.orderItems.appendChild(row);
-  }
-}
-
-async function handleCheckout() {
+async function submitDirectPurchaseRequest() {
+  if (!selectedPlan) return;
   dom.error.textContent = '';
-  dom.payBtn.disabled = true;
-  dom.payBtn.textContent = 'در حال ثبت سفارش...';
+  dom.retryWrap.hidden = true;
+
   try {
     const res = await fetch('/api/customer/checkout', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: readLocalCart(),
-      }),
+      body: JSON.stringify({ planId: selectedPlan.id }),
     });
     const data = await res.json();
     if (!res.ok) {
       if (data.code === 'PROFILE_INCOMPLETE') {
-        window.location.href = '/login.html?tab=customer&step=profile&return=%2Fcheckout.html';
+        window.location.href = `/login.html?step=profile&plan=${encodeURIComponent(selectedPlan.id)}&return=${encodeURIComponent(currentCheckoutUrl)}`;
         return;
       }
-      dom.error.textContent = data.error || 'خطا در ثبت سفارش.';
+      dom.error.textContent = data.error || 'ثبت درخواست با خطا مواجه شد.';
+      dom.retryWrap.hidden = false;
       return;
     }
 
-    clearLocalCart();
-    dom.main.hidden = true;
-    dom.success.hidden = false;
-    dom.receiptMessage.textContent =
-      data.message || 'سفارش شما ثبت شد و در لیست اشتراک‌های حساب کاربریتان قرار گرفت.';
-    dom.receiptDashLink.href = data.customer?.dashboardUrl || '/';
-
-    const rows = [
-      ['شماره سفارش', data.order.id],
-      ['مبلغ کل', data.order.totalFormatted],
-      ['پلن‌های ثبت‌شده', data.order.items.map((i) => `${i.title} (${i.termLabel})`).join('، ')],
-      ['وضعیت پرداخت', 'آزمایشی (در انتظار اتصال درگاه)'],
-    ];
-    dom.receiptDetails.innerHTML = '';
-    for (const [k, v] of rows) {
-      const box = document.createElement('div');
-      box.className = 'gdac-kv-box';
-      const sp = document.createElement('span');
-      sp.textContent = k;
-      const st = document.createElement('strong');
-      st.textContent = v;
-      box.append(sp, st);
-      dom.receiptDetails.appendChild(box);
-    }
+    dom.supportTitle.textContent = 'پشتیبانی به زودی با شما تماس خواهد گرفت';
+    if (dom.supportRequestId) dom.supportRequestId.textContent = data.requestId || '—';
+    if (dom.supportOrderId) dom.supportOrderId.textContent = data.order?.id || '—';
+    if (dom.supportMetaRow) dom.supportMetaRow.hidden = !(data.requestId || data.order?.id);
+    if (data.customer) renderCustomerSummary(data.customer);
   } catch {
-    dom.error.textContent = 'ارتباط با سرور برقرار نشد.';
-  } finally {
-    dom.payBtn.disabled = false;
-    dom.payBtn.textContent = 'تایید سفارش و پرداخت مستقیم';
+    dom.error.textContent = 'ارتباط با سرور برقرار نشد. برای ثبت درخواست دوباره تلاش کنید.';
+    dom.retryWrap.hidden = false;
   }
+}
+
+let activationPollTimer = null;
+let redirectedToPanel = false;
+
+function handlePanelActivated(customer) {
+  if (!customer?.hasActiveTenant || redirectedToPanel) return;
+  redirectedToPanel = true;
+  if (activationPollTimer) {
+    clearInterval(activationPollTimer);
+    activationPollTimer = null;
+  }
+  const activePlanLabel = customer.tenantPlanLabel || selectedPlan?.title || 'انتخابی';
+  dom.supportTitle.textContent = 'پنل اختصاصی شما فعال شد!';
+  dom.supportSub.textContent = `${activePlanLabel} با موفقیت برای گیم‌نت شما فعال شد. در حال انتقال خودکار به پنل مدیریت...`;
+  if (dom.enterPanelWrap) dom.enterPanelWrap.hidden = false;
+  if (dom.enterPanelBtn) dom.enterPanelBtn.href = customer.panelEnterUrl || '/api/customer/enter-panel';
+  if (selectedPlan) {
+    renderKvList(dom.planDetailsKv, [
+      ['نام پلن', activePlanLabel],
+      ['دوره پایه', selectedPlan.termLabel || '۱ ماهه'],
+      ['وضعیت درخواست', 'فعال شده و آماده استفاده'],
+      ['نشانی پنل اختصاصی', customer.panelUrl || '—'],
+    ]);
+  }
+  setTimeout(() => {
+    window.location.href = customer.panelEnterUrl || '/api/customer/enter-panel';
+  }, 1500);
+}
+
+function startActivationPolling() {
+  if (activationPollTimer || redirectedToPanel) return;
+  activationPollTimer = setInterval(async () => {
+    if (document.hidden || redirectedToPanel) return;
+    const latest = await fetchCustomerSession();
+    if (latest?.customer?.hasActiveTenant) {
+      handlePanelActivated(latest.customer);
+    }
+  }, 4000);
 }
 
 async function init() {
@@ -212,22 +196,40 @@ async function init() {
     const cur = document.documentElement.getAttribute('data-theme');
     applyTheme(cur === 'light' ? 'dark' : 'light');
   });
-  dom.payBtn?.addEventListener('click', handleCheckout);
+  dom.retryBtn?.addEventListener('click', submitDirectPurchaseRequest);
 
   const session = await fetchCustomerSession();
   if (!session?.authenticated || !session.customer) {
-    window.location.href = '/login.html?tab=customer&return=%2Fcheckout.html';
+    const planQuery = selectedPlan ? `&plan=${encodeURIComponent(selectedPlan.id)}` : '';
+    window.location.href = `/login.html?mode=register${planQuery}&return=${encodeURIComponent(currentCheckoutUrl)}`;
     return;
   }
   if (!session.profileComplete) {
-    window.location.href = '/login.html?tab=customer&step=profile&return=%2Fcheckout.html';
+    const planQuery = selectedPlan ? `&plan=${encodeURIComponent(selectedPlan.id)}` : '';
+    window.location.href = `/login.html?step=profile${planQuery}&return=${encodeURIComponent(currentCheckoutUrl)}`;
     return;
   }
 
-  const merged = hydrateCartFromSession(session);
   dom.loading.hidden = true;
+  if (!selectedPlan) {
+    dom.noPlan.hidden = false;
+    return;
+  }
+
+  if (dom.editProfileLink) {
+    dom.editProfileLink.href = `/profile.html?return=${encodeURIComponent(currentCheckoutUrl)}`;
+  }
+  renderPlanSummary(selectedPlan);
   renderCustomerSummary(session.customer);
-  renderOrderSummary(merged);
+  dom.main.hidden = false;
+
+  if (session.customer.hasActiveTenant) {
+    handlePanelActivated(session.customer);
+    return;
+  }
+
+  await submitDirectPurchaseRequest();
+  startActivationPolling();
 }
 
 init();

@@ -32,17 +32,8 @@ import {
   clamp01,
   lerp,
   smoothstep,
-} from './landing-logic.mjs?v=20261222-1';
-import { getPlanById, formatToman, toPersianDigits } from './auth-commerce.mjs';
-import {
-  readLocalCart,
-  fetchCustomerSession,
-  hydrateCartFromSession,
-  addPlan,
-  setPlanQuantity,
-  removePlan,
-  calculateCartSummary,
-} from './cart-store.js';
+} from './landing-logic.mjs?v=20261222-4';
+import { getPlanById, formatToman } from './auth-commerce.mjs';
 
 const THEME_STORAGE_KEY = 'mg_theme_v1';
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -942,8 +933,8 @@ function renderPricingCards() {
         <button
           type="button"
           class="gd-btn ${isUltimate ? 'gd-btn-primary' : 'gd-btn-secondary'} gd-tier-cta"
-          data-add-to-cart="${escapeHtml(tier.id)}"
-        >افزودن به سبد خرید</button>
+          data-buy-plan="${escapeHtml(tier.id)}"
+        >${escapeHtml(tier.ctaLabel || `خرید پلن ${tier.persianName}`)}</button>
         <div class="gd-glass-glint" aria-hidden="true"></div>
       </article>
     `;
@@ -1920,17 +1911,19 @@ function bindEvents() {
     selectTier('ultimate');
   });
 
-  // Pricing Cards & Comparison Inspector — Add directly to Shopping Cart (no personal info form)
+  // Pricing Cards — Direct Buy Plan (no shopping cart)
   dom.pricingGrid?.addEventListener('click', async (e) => {
-    const cartBtn = e.target.closest('[data-add-to-cart]');
-    if (cartBtn) {
+    const buyBtn = e.target.closest('[data-buy-plan]');
+    if (buyBtn) {
       e.stopPropagation();
-      const planId = cartBtn.dataset.addToCart;
-      const summary = await addPlan(planId, 1, Boolean(cartState.customerSession?.authenticated));
-      renderCartDrawer(summary);
-      openCartDrawer();
-      const plan = getPlanById(planId);
-      showCartToast(`${plan ? plan.title : 'پلن انتخابی'} به سبد خرید اضافه شد.`);
+      const planId = buyBtn.dataset.buyPlan;
+      if (!planId) return;
+      buyBtn.disabled = true;
+      try {
+        await navigateToPlanPurchase(planId);
+      } finally {
+        buyBtn.disabled = false;
+      }
       return;
     }
     const card = e.target.closest('[data-tier-card]');
@@ -2207,186 +2200,64 @@ function init() {
 }
 
 /* ==========================================================================
-   10.5 SHOPPING CART DRAWER & CUSTOMER SESSION INTEGRATION
+   10.5 CUSTOMER SESSION & DIRECT PLAN PURCHASE ROUTING
    ========================================================================== */
-const cartState = {
-  open: false,
-  customerSession: { authenticated: false, customer: null },
-  summary: calculateCartSummary([]),
-  toastTimer: null,
+const accountState = {
+  loaded: false,
+  customerSession: { authenticated: false, profileComplete: false, customer: null },
+  pendingPromise: null,
 };
+const headerAccountLink = document.getElementById('gdHeaderAccountLink');
 
-const cartDom = {
-  toggleBtn: document.getElementById('gdCartToggleBtn'),
-  badge: document.getElementById('gdCartBadge'),
-  accountLink: document.getElementById('gdHeaderAccountLink'),
-  backdrop: document.getElementById('gdCartBackdrop'),
-  closeBtn: document.getElementById('gdCartCloseBtn'),
-  items: document.getElementById('gdCartItems'),
-  footer: document.getElementById('gdCartFooter'),
-  totalMonths: document.getElementById('gdCartTotalMonths'),
-  totalAmount: document.getElementById('gdCartTotalAmount'),
-  checkoutBtn: document.getElementById('gdCartCheckoutBtn'),
-  toast: document.getElementById('gdCartToast'),
-};
-
-function showCartToast(message) {
-  if (!cartDom.toast) return;
-  cartDom.toast.textContent = message;
-  cartDom.toast.classList.add('is-visible');
-  clearTimeout(cartState.toastTimer);
-  cartState.toastTimer = setTimeout(() => {
-    cartDom.toast.classList.remove('is-visible');
-  }, 2600);
+async function fetchCustomerSessionFresh() {
+  try {
+    const res = await fetch('/api/customer/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { authenticated: false, profileComplete: false, customer: null };
+    return await res.json();
+  } catch {
+    return { authenticated: false, profileComplete: false, customer: null };
+  }
 }
 
-function openCartDrawer() {
-  if (!cartDom.backdrop) return;
-  cartState.open = true;
-  cartDom.backdrop.classList.add('is-open');
-  cartDom.backdrop.setAttribute('aria-hidden', 'false');
+async function ensureCustomerSession() {
+  if (accountState.loaded) return accountState.customerSession;
+  if (!accountState.pendingPromise) {
+    accountState.pendingPromise = fetchCustomerSessionFresh().then((session) => {
+      accountState.customerSession = session;
+      accountState.loaded = true;
+      return session;
+    });
+  }
+  return accountState.pendingPromise;
 }
 
-function closeCartDrawer() {
-  if (!cartDom.backdrop) return;
-  cartState.open = false;
-  cartDom.backdrop.classList.remove('is-open');
-  cartDom.backdrop.setAttribute('aria-hidden', 'true');
-}
+async function navigateToPlanPurchase(planId) {
+  const safePlanId = String(planId || '').trim().toLowerCase();
+  const checkoutUrl = `/checkout.html?plan=${encodeURIComponent(safePlanId)}`;
+  const session = await ensureCustomerSession();
 
-function renderCartDrawer(summary) {
-  cartState.summary = summary || calculateCartSummary(readLocalCart());
-  const { items, itemCount, totalMonths, totalFormatted } = cartState.summary;
-
-  if (cartDom.badge) {
-    cartDom.badge.hidden = itemCount === 0;
-    cartDom.badge.textContent = toPersianDigits(itemCount);
-  }
-  if (cartDom.totalMonths) {
-    cartDom.totalMonths.textContent = `${toPersianDigits(totalMonths)} ماه`;
-  }
-  if (cartDom.totalAmount) {
-    cartDom.totalAmount.textContent = totalFormatted;
-  }
-  if (cartDom.checkoutBtn) {
-    cartDom.checkoutBtn.disabled = itemCount === 0;
-  }
-  if (!cartDom.items) return;
-
-  if (items.length === 0) {
-    cartDom.items.innerHTML = '';
-    const empty = document.createElement('div');
-    empty.className = 'gd-cart-empty';
-    const title = document.createElement('strong');
-    title.textContent = 'سبد خرید شما خالی است';
-    const desc = document.createElement('span');
-    desc.textContent = 'از بخش پلن‌ها، اشتراک مناسب گیم‌نت خود را اضافه کنید.';
-    empty.append(title, desc);
-    cartDom.items.appendChild(empty);
+  if (!session?.authenticated) {
+    window.location.href = `/login.html?mode=register&plan=${encodeURIComponent(safePlanId)}&return=${encodeURIComponent(checkoutUrl)}`;
     return;
   }
-
-  cartDom.items.innerHTML = '';
-  for (const item of items) {
-    const row = document.createElement('div');
-    row.className = 'gd-cart-item';
-
-    const top = document.createElement('div');
-    top.className = 'gd-cart-item-top';
-    const info = document.createElement('div');
-    const h = document.createElement('h4');
-    h.className = 'gd-cart-item-title';
-    h.textContent = item.title;
-    const sub = document.createElement('p');
-    sub.className = 'gd-cart-item-sub';
-    sub.textContent = `${item.subtitle} · ${item.unitPriceFormatted} در ماه`;
-    info.append(h, sub);
-
-    const rmBtn = document.createElement('button');
-    rmBtn.type = 'button';
-    rmBtn.className = 'gd-cart-remove';
-    rmBtn.textContent = 'حذف';
-    rmBtn.addEventListener('click', async () => {
-      const next = await removePlan(item.planId, Boolean(cartState.customerSession?.authenticated));
-      renderCartDrawer(next);
-    });
-    top.append(info, rmBtn);
-
-    const bottom = document.createElement('div');
-    bottom.className = 'gd-cart-item-bottom';
-
-    const qty = document.createElement('div');
-    qty.className = 'gd-cart-qty';
-    const dec = document.createElement('button');
-    dec.type = 'button';
-    dec.setAttribute('aria-label', 'کاهش مدت اشتراک');
-    dec.textContent = '−';
-    dec.addEventListener('click', async () => {
-      const next = await setPlanQuantity(item.planId, item.quantity - 1, Boolean(cartState.customerSession?.authenticated));
-      renderCartDrawer(next);
-    });
-    const label = document.createElement('span');
-    label.textContent = item.termLabel;
-    const inc = document.createElement('button');
-    inc.type = 'button';
-    inc.setAttribute('aria-label', 'افزایش مدت اشتراک');
-    inc.textContent = '+';
-    inc.addEventListener('click', async () => {
-      const next = await setPlanQuantity(item.planId, item.quantity + 1, Boolean(cartState.customerSession?.authenticated));
-      renderCartDrawer(next);
-    });
-    qty.append(dec, label, inc);
-
-    const price = document.createElement('strong');
-    price.className = 'gd-cart-price';
-    price.textContent = item.lineTotalFormatted;
-
-    bottom.append(qty, price);
-    row.append(top, bottom);
-    cartDom.items.appendChild(row);
+  if (!session.profileComplete) {
+    window.location.href = `/login.html?step=profile&plan=${encodeURIComponent(safePlanId)}&return=${encodeURIComponent(checkoutUrl)}`;
+    return;
   }
+  window.location.href = checkoutUrl;
 }
 
-async function initCartAndAccount() {
-  renderCartDrawer(calculateCartSummary(readLocalCart()));
-
-  cartDom.toggleBtn?.addEventListener('click', () => {
-    renderCartDrawer(calculateCartSummary(readLocalCart()));
-    openCartDrawer();
-  });
-  cartDom.closeBtn?.addEventListener('click', closeCartDrawer);
-  cartDom.backdrop?.addEventListener('click', (e) => {
-    if (e.target === cartDom.backdrop) closeCartDrawer();
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && cartState.open) closeCartDrawer();
-  });
-
-  cartDom.checkoutBtn?.addEventListener('click', async () => {
-    if (cartState.summary.itemCount === 0) return;
-    const session = cartState.customerSession;
-    if (session?.authenticated && session.profileComplete) {
-      window.location.href = '/checkout.html';
-      return;
-    }
-    if (session?.authenticated && !session.profileComplete) {
-      window.location.href = '/login.html?tab=customer&step=profile&return=%2Fcheckout.html';
-      return;
-    }
-    window.location.href = '/login.html?tab=customer&return=%2Fcheckout.html';
-  });
-
-  const session = await fetchCustomerSession();
-  cartState.customerSession = session;
-  const merged = hydrateCartFromSession(session);
-  renderCartDrawer(merged);
-
-  if (cartDom.accountLink && session?.authenticated && session.customer) {
+async function initAccountLink() {
+  const session = await ensureCustomerSession();
+  if (headerAccountLink && session?.authenticated && session.customer) {
     const label = session.customer.centerName || session.customer.fullName || 'حساب کاربری';
-    cartDom.accountLink.textContent = label;
-    cartDom.accountLink.href = '/profile.html';
+    headerAccountLink.textContent = label;
+    headerAccountLink.href = '/profile.html';
   }
 }
 
-initCartAndAccount();
+initAccountLink();
 init();

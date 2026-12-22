@@ -16,7 +16,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-3">
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-4">
 </head>
 <body class="gdac-body">
   <header class="gdac-topbar">
@@ -49,9 +49,7 @@
       </p>
     </div>
 
-    <div class="gdac-notice is-accent" id="cartPreservedBanner" hidden style="max-width: 560px; margin: 0 auto 20px;">
-      سبد خرید شما ذخیره شده است. پس از ورود یا ثبت‌نام، به‌صورت خودکار به صفحه تسویه‌حساب بازگردانده می‌شوید.
-    </div>
+    <div class="gdac-notice is-accent" id="selectedPlanBanner" hidden style="max-width: 560px; margin: 0 auto 20px;"></div>
 
     <div class="gdac-single-shell" id="authShell">
       <!-- UNIFIED LOGIN CARD (Modeled after Option B) -->
@@ -212,7 +210,7 @@
         <!-- Step 3: Profile Completion + optional password for future direct logins -->
         <form id="profileCompleteForm" class="gdac-form" hidden novalidate>
           <div class="gdac-notice is-accent">
-            اطلاعات پروفایل فقط یک‌بار ثبت می‌شود و پس از آن مستقیماً به بخش انتخاب و خرید پلن هدایت می‌شوید.
+            اطلاعات پروفایل فقط یک‌بار ثبت می‌شود و پس از آن مستقیماً به صفحه پرداخت هدایت می‌شوید.
           </div>
 
           <div class="gdac-logo-row">
@@ -289,7 +287,7 @@
 
           <p class="gdac-error" id="profileCompleteError" role="alert"></p>
           <button type="submit" id="profileCompleteBtn" class="gdac-btn gdac-btn-primary gdac-btn-block">
-            تکمیل ثبت‌نام و ادامه به خرید پلن
+            تکمیل اطلاعات و ادامه به صفحه پرداخت
           </button>
         </form>
 
@@ -301,6 +299,6 @@
     </div>
   </main>
 
-  <script type="module" src="JS/tenant-login.js?v=20261222-3"></script>
+  <script type="module" src="JS/tenant-login.js?v=20261222-4"></script>
 </body>
 </html>

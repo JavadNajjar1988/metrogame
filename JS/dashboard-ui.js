@@ -8,7 +8,7 @@ import {
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=20261109-3';
 import { renderModernOverview } from './overview-ui.js?v=20261207-6';
-import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=20261213-1';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=20261222-6';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&

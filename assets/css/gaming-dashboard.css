@@ -18046,8 +18046,13 @@ html[data-theme="light"] .ov-station-buffet {
 }
 
 /* Plan Lock Badge & Upgrade Overlay */
-.mg-nav-item.is-plan-locked > a {
+.mg-nav-item.is-plan-locked > a,
+button.is-plan-locked,
+.trn-tab-btn.is-plan-locked {
   opacity: 0.68;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .mg-plan-lock-badge {
@@ -18062,8 +18067,30 @@ html[data-theme="light"] .ov-station-buffet {
   flex-shrink: 0;
 }
 
+button.is-plan-locked .mg-plan-lock-badge,
+.trn-tab-btn.is-plan-locked .mg-plan-lock-badge {
+  margin-right: 4px;
+}
+
+button.trn-btn-primary.is-plan-locked,
+button.mg-btn-primary.is-plan-locked {
+  opacity: 0.86;
+}
+
+button.trn-btn-primary.is-plan-locked .mg-plan-lock-badge,
+button.mg-btn-primary.is-plan-locked .mg-plan-lock-badge {
+  background: rgba(15, 10, 4, 0.72);
+  border-color: rgba(251, 191, 36, 0.62);
+  color: #fde68a;
+}
+
 [data-theme="light"] .mg-plan-lock-badge {
   color: #b45309;
+}
+
+[data-theme="light"] button.trn-btn-primary.is-plan-locked .mg-plan-lock-badge,
+[data-theme="light"] button.mg-btn-primary.is-plan-locked .mg-plan-lock-badge {
+  color: #fde68a;
 }
 
 .mg-plan-upgrade-overlay {

@@ -137,10 +137,48 @@ export function getRequiredPlanLabelForFeature(featureId) {
   return 'پلن عادی';
 }
 
-export function getFeatureForAction(actionName) {
+export const INTER_CENTER_TOURNAMENT_ACTIONS = Object.freeze([
+  'create_challenge',
+  'accept_challenge',
+  'propose_prize',
+  'confirm_prize',
+  'form_tournament',
+  'delete_challenge',
+  'create_direct_challenge',
+  'accept_direct_challenge',
+  'reject_direct_challenge',
+  'propose_direct_changes',
+  'confirm_direct_terms',
+  'delete_direct_challenge',
+]);
+
+function readFormField(form, key) {
+  if (!form) return '';
+  if (typeof form.get === 'function') return String(form.get(key) ?? '').trim();
+  if (typeof form === 'object' && form[key] !== undefined && form[key] !== null) {
+    return String(form[key]).trim();
+  }
+  return '';
+}
+
+export function getFeatureForAction(actionName, form = null) {
   const name = String(actionName || '').trim();
   if (name === 'save_layout.php' || name === 'gamenet_layout.php') return 'studio3d';
-  if (name === 'tournaments_api.php' || name === 'tournaments.php') return 'tournaments';
+  if (name === 'tournaments_api.php' || name === 'tournaments.php') {
+    const subAction = readFormField(form, 'action');
+    if (subAction) {
+      if (INTER_CENTER_TOURNAMENT_ACTIONS.includes(subAction)) {
+        return 'interCenterNetwork';
+      }
+      if (subAction === 'create') {
+        const scope = readFormField(form, 'scope').toLowerCase();
+        if (scope && scope !== 'internal' && scope !== 'local') {
+          return 'interCenterNetwork';
+        }
+      }
+    }
+    return 'tournaments';
+  }
   if (
     name === 'costomers.php' ||
     name === 'costumercharge.php' ||
@@ -154,8 +192,8 @@ export function getFeatureForAction(actionName) {
   return 'core';
 }
 
-export function isActionAllowedForPlan(planId, actionName) {
-  const feature = getFeatureForAction(actionName);
+export function isActionAllowedForPlan(planId, actionName, form = null) {
+  const feature = getFeatureForAction(actionName, form);
   return canPlanAccessFeature(planId, feature);
 }
 

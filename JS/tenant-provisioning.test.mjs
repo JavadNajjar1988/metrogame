@@ -52,10 +52,18 @@ test('isActionAllowedForPlan enforces backend action gating by subscription tier
   assert.equal(isActionAllowedForPlan('silver', 'costomers.php'), true);
   assert.equal(isActionAllowedForPlan('silver', 'customer_loyalty.php'), true);
   assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php'), true);
+  assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create', scope: 'internal' }), true);
+  assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create', scope: 'inter_center' }), false);
+  assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create_challenge' }), false);
+  assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create_direct_challenge' }), false);
+  assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create_team' }), true);
   assert.equal(isActionAllowedForPlan('silver', 'save_layout.php'), false);
 
   assert.equal(isActionAllowedForPlan('gold', 'save_layout.php'), true);
+  assert.equal(isActionAllowedForPlan('gold', 'tournaments_api.php', { action: 'create', scope: 'inter_center' }), true);
+  assert.equal(isActionAllowedForPlan('gold', 'tournaments_api.php', { action: 'create_direct_challenge' }), true);
   assert.equal(isActionAllowedForPlan('ultimate', 'save_layout.php'), true);
+  assert.equal(isActionAllowedForPlan('ultimate', 'tournaments_api.php', { action: 'create_challenge' }), true);
 });
 
 test('isTenantSubscriptionActive allows active/expiring and blocks suspended/expired/inquiry', () => {

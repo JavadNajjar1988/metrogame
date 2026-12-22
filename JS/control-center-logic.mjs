@@ -207,6 +207,7 @@ export const SUPPORT_CATEGORIES = Object.freeze([
 ]);
 
 export const REQUEST_SOURCES = Object.freeze([
+  { id: 'checkout_direct', label: 'خرید مستقیم از سایت' },
   { id: 'landing_page', label: 'فرم سایت' },
   { id: 'inbound_call', label: 'تماس تلفنی مستقیم' },
   { id: 'referral', label: 'معرفی گیم‌نت دیگر' },

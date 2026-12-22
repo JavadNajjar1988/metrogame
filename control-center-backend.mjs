@@ -45,6 +45,7 @@ import {
 } from './JS/tenant-provisioning.mjs';
 import {
   PLAN_CATALOG,
+  getPlanById,
   parseIdentifier,
   maskIdentifier,
   normalizePhone,
@@ -1042,6 +1043,155 @@ async function provisionOrSyncTenantForSubscription(store, sub, actorName, actor
   };
 }
 
+/**
+ * Shared idempotent activation pipeline for both:
+ * 1) Manual support/sales activation button in /control-center ("فعال‌سازی")
+ * 2) Future automatic payment gateway webhook callback (autoActivatePaidOrder)
+ */
+async function activateRequestAndProvisionPanel(store, reqItem, { actorName = 'سیستم پرداخت خودکار', actorId = 'system', sourceLabel = 'تایید دستی پشتیبانی' } = {}) {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const planId = normalizeTenantPlanId(reqItem.planId);
+  const ccPlanId = toControlCenterPlanId(planId);
+
+  reqItem.paymentVerified = true;
+  reqItem.pipelineStage = 'won';
+  reqItem.salesStatus = 'won';
+  reqItem.closedAt = reqItem.closedAt || nowIso;
+  reqItem.updatedAt = nowIso;
+
+  store.subscriptions ||= [];
+  store.orders ||= [];
+  store.customerAccounts ||= [];
+  store.activities ||= [];
+
+  let sub =
+    store.subscriptions.find((s) => s.customerId === reqItem.customerId && s.planId === ccPlanId) ||
+    store.subscriptions.find((s) => s.customerId === reqItem.customerId) ||
+    null;
+
+  const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs));
+  const endLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs + 30 * 24 * 3600 * 1000));
+
+  if (!sub) {
+    sub = {
+      id: `SUB-${205 + store.subscriptions.length}`,
+      customerId: reqItem.customerId,
+      centerName: reqItem.centerName,
+      planId: ccPlanId,
+      status: 'active',
+      paymentStatus: 'verified',
+      startDateLabel: startLabel,
+      expirationDateLabel: endLabel,
+      renewalStatus: 'فعال',
+      notes: `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}.`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      isDemo: false,
+    };
+    store.subscriptions.unshift(sub);
+  } else {
+    sub.planId = ccPlanId;
+    sub.status = 'active';
+    sub.paymentStatus = 'verified';
+    sub.startDateLabel = startLabel;
+    sub.expirationDateLabel = endLabel;
+    sub.renewalStatus = 'فعال';
+    sub.notes = `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}.`;
+    sub.updatedAt = nowIso;
+  }
+
+  const provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, actorName, actorId);
+
+  if (provisionedPanel?.tenant) {
+    const t = provisionedPanel.tenant;
+    reqItem.tenantId = t.id;
+    reqItem.tenantSlug = t.slug;
+    reqItem.panelUrl = t.panelUrl;
+
+    for (const order of store.orders) {
+      if (order.requestId === reqItem.id || (order.customerId === reqItem.customerId && order.status === 'awaiting_support')) {
+        order.status = 'active';
+        order.tenantId = t.id;
+        order.tenantSlug = t.slug;
+        order.panelUrl = t.panelUrl;
+        order.activatedAt = nowIso;
+      }
+    }
+
+    const account = store.customerAccounts.find((a) => a.customerId === reqItem.customerId);
+    if (account) {
+      account.tenantId = t.id;
+      account.tenantSlug = t.slug;
+      account.activePlanId = planId;
+      account.updatedAt = nowIso;
+    }
+  }
+
+  store.activities.unshift({
+    id: uid('act'),
+    customerId: reqItem.customerId,
+    kind: 'subscription',
+    title: `فعال‌سازی ${getPlanEntitlements(planId).label} (${sourceLabel})`,
+    detail: provisionedPanel?.tenant
+      ? `پنل اختصاصی در نشانی ${provisionedPanel.tenant.panelUrl} با امکانات دقیق ${getPlanEntitlements(planId).label} فعال شد (توسط ${actorName}).`
+      : `اشتراک برای ${reqItem.centerName} فعال شد.`,
+    actorId: actorId || 'system',
+    createdAt: nowIso,
+    tone: 'success',
+  });
+
+  return { provisionedPanel, subscription: sub, request: reqItem };
+}
+
+/**
+ * Ready-to-connect hook for future online payment gateway webhooks (e.g. ZarinPal/bank callback).
+ * Call once payment is cryptographically verified by the gateway to auto-activate the exact purchased plan.
+ */
+export async function autoActivatePaidOrder(orderId, paymentRef = '') {
+  return mutateStore(async (store) => {
+    const order = (store.orders || []).find((o) => o.id === orderId);
+    if (!order) {
+      throw Object.assign(new Error('سفارش مورد نظر یافت نشد.'), { status: 404 });
+    }
+    const reqItem =
+      (store.requests || []).find((r) => r.id === order.requestId) ||
+      (store.requests || []).find((r) => r.customerId === order.customerId);
+    if (!reqItem) {
+      throw Object.assign(new Error('درخواست متناظر با سفارش یافت نشد.'), { status: 404 });
+    }
+    order.paymentRef = String(paymentRef || '').trim().slice(0, 120);
+    return activateRequestAndProvisionPanel(store, reqItem, {
+      actorName: 'درگاه پرداخت آنلاین',
+      actorId: 'payment-gateway',
+      sourceLabel: order.paymentRef ? `پرداخت خودکار (${order.paymentRef})` : 'پرداخت خودکار',
+    });
+  });
+}
+
+function issueTenantSessionToken(tenant) {
+  const token = randomBytes(32).toString('hex');
+  tenantSessions.set(token, {
+    token,
+    tenantId: tenant.id,
+    slug: tenant.slug,
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  });
+  return token;
+}
+
+function findActiveTenantForCustomer(store, customerId) {
+  if (!customerId) return null;
+  const tenant = (store.tenants || []).find((t) => t.customerId === customerId);
+  if (!tenant) return null;
+  const sub = (store.subscriptions || []).find(
+    (s) => s.id === tenant.subscriptionId || s.customerId === customerId
+  );
+  const effectiveStatus = sub?.status || tenant.status || 'active';
+  if (!isTenantSubscriptionActive(effectiveStatus)) return null;
+  return { tenant, sub, effectiveStatus };
+}
+
 function sanitizeStoreForClient(store, session) {
   const currentStaff =
     store.team.find((m) => m.id === session.staffId) ||
@@ -1640,34 +1790,12 @@ export async function handleControlCenterApi(request, response, pathname) {
         }
         let provisionedPanel = null;
         if (targetStage === 'won') {
-          reqItem.paymentVerified = true;
-          reqItem.closedAt = nowIso;
-          let sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
-          if (!sub) {
-            sub = {
-              id: `SUB-${205 + store.subscriptions.length}`,
-              customerId: reqItem.customerId,
-              centerName: reqItem.centerName,
-              planId: reqItem.planId,
-              status: 'active',
-              paymentStatus: 'verified',
-              startDateLabel: 'شروع از تاریخ فعال‌سازی',
-              expirationDateLabel: 'یک‌ماهه (طبق قرارداد)',
-              renewalStatus: 'فعال',
-              notes: 'فعال‌سازی خودکار پس از تایید رسمی پرداخت و تکمیل خرید.',
-              createdAt: nowIso,
-              updatedAt: nowIso,
-              isDemo: false,
-            };
-            store.subscriptions.unshift(sub);
-          } else {
-            sub.planId = reqItem.planId;
-            sub.status = 'active';
-            sub.paymentStatus = 'verified';
-            sub.startDateLabel = 'شروع از تاریخ فعال‌سازی';
-            sub.updatedAt = nowIso;
-          }
-          provisionedPanel = await provisionOrSyncTenantForSubscription(store, sub, session.name, session.staffId);
+          const activated = await activateRequestAndProvisionPanel(store, reqItem, {
+            actorName: session.name,
+            actorId: session.staffId,
+            sourceLabel: 'تایید و فعال‌سازی پشتیبانی',
+          });
+          provisionedPanel = activated.provisionedPanel;
         } else if (targetStage === 'awaiting_payment') {
           const sub = store.subscriptions.find((s) => s.customerId === reqItem.customerId);
           if (sub && sub.status === 'inquiry') {
@@ -1708,6 +1836,35 @@ export async function handleControlCenterApi(request, response, pathname) {
     });
 
     return sendJson(response, 200, updatedState);
+  }
+
+  // 9b. One-click Activate Request & Provision Exact Purchased Plan Panel
+  const reqActivateMatch = pathname.match(/^\/api\/control-center\/requests\/([\w-]+)\/activate$/);
+  if (reqActivateMatch && method === 'POST') {
+    if (!hasRolePermission(session.role, 'verify_payment')) {
+      return sendJson(response, 403, { error: 'فعال‌سازی پنل فقط توسط مدیر فروش یا مدیر پلتفرم انجام می‌شود.' });
+    }
+    const requestId = reqActivateMatch[1];
+    const result = await mutateStore(async (store) => {
+      const reqItem = (store.requests || []).find((r) => r.id === requestId);
+      if (!reqItem) {
+        throw Object.assign(new Error('درخواست خرید یافت نشد.'), { status: 404 });
+      }
+      if (reqItem.salesStatus === 'lost') {
+        throw Object.assign(new Error('درخواست‌های بسته شده (از دست رفته) قابل فعال‌سازی نیستند.'), { status: 400 });
+      }
+      const activated = await activateRequestAndProvisionPanel(store, reqItem, {
+        actorName: session.name,
+        actorId: session.staffId,
+        sourceLabel: 'فعال‌سازی توسط پشتیبانی',
+      });
+      return {
+        ok: true,
+        state: sanitizeStoreForClient(store, session),
+        provisionedPanel: activated.provisionedPanel,
+      };
+    });
+    return sendJson(response, 200, result);
   }
 
   // 10. Log Call Result (and optional auto follow-up + status update)
@@ -2711,6 +2868,13 @@ function sanitizeCustomerAccount(account, store) {
   const tenant = (store.tenants || []).find(
     (t) => account.customerId && t.customerId === account.customerId
   );
+  const tenantSub = tenant
+    ? (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === account.customerId)
+    : null;
+  const tenantStatus = tenant ? tenantSub?.status || tenant.status || 'active' : '';
+  const hasActiveTenant = Boolean(tenant && isTenantSubscriptionActive(tenantStatus));
+  const tenantPlanId = tenant ? normalizeTenantPlanId(tenantSub?.planId || tenant.planId) : '';
+  const tenantPlanLabel = tenantPlanId ? getPlanEntitlements(tenantPlanId).label : '';
 
   return {
     id: account.id,
@@ -2730,8 +2894,15 @@ function sanitizeCustomerAccount(account, store) {
     cart: calculateCartSummary(account.cartItems || []),
     subscriptions: subs,
     orders,
-    dashboardUrl: tenant ? `/p/${tenant.slug}` : '/',
+    dashboardUrl: hasActiveTenant ? '/api/customer/enter-panel' : '/profile.html',
+    panelUrl: tenant ? `/p/${tenant.slug}` : '',
+    panelEnterUrl: hasActiveTenant ? '/api/customer/enter-panel' : '',
     hasDedicatedTenant: Boolean(tenant),
+    hasActiveTenant,
+    tenantSlug: tenant?.slug || '',
+    tenantPlanId,
+    tenantPlanLabel,
+    tenantStatus,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
   };
@@ -2947,9 +3118,18 @@ export async function handleCustomerApi(request, response, pathname) {
       expiresAt: Date.now() + SESSION_TTL_MS,
     });
 
+    const storeForTenant = await readStore();
+    const activeTenantInfo = findActiveTenantForCustomer(storeForTenant, outcome.customer?.customerId);
+    const cookies = [buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false)];
+    if (activeTenantInfo) {
+      await initializeTenantWorkspaceFiles(activeTenantInfo.tenant.slug);
+      const tToken = issueTenantSessionToken(activeTenantInfo.tenant);
+      cookies.push(buildTenantSessionCookie(tToken, request, false));
+    }
+
     const nextRedirect = !outcome.profileComplete
       ? ''
-      : safeReturn || outcome.customer.dashboardUrl || '/profile.html';
+      : safeReturn || (activeTenantInfo ? '/' : '/landing#pricing');
 
     return sendJson(
       response,
@@ -2963,9 +3143,36 @@ export async function handleCustomerApi(request, response, pathname) {
         redirectTo: nextRedirect,
       },
       {
-        'Set-Cookie': buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false),
+        'Set-Cookie': cookies,
       }
     );
+  }
+
+  // 3b. Direct SSO entry into customer's activated dedicated panel (no second password login)
+  if (pathname === '/api/customer/enter-panel' && method === 'GET') {
+    const sess = getCustomerSessionFromRequest(request);
+    if (!sess) {
+      return response.writeHead(302, { Location: '/login.html?return=%2Fapi%2Fcustomer%2Fenter-panel' }).end();
+    }
+    const store = await readStore();
+    const account = (store.customerAccounts || []).find((a) => a.id === sess.accountId);
+    const activeTenantInfo = account ? findActiveTenantForCustomer(store, account.customerId) : null;
+    if (!activeTenantInfo) {
+      return response.writeHead(302, { Location: '/profile.html' }).end();
+    }
+    await initializeTenantWorkspaceFiles(activeTenantInfo.tenant.slug);
+    await mutateStore((liveStore) => {
+      const target = (liveStore.tenants || []).find((t) => t.id === activeTenantInfo.tenant.id);
+      if (target) target.lastLoginAt = new Date().toISOString();
+    });
+    const tToken = issueTenantSessionToken(activeTenantInfo.tenant);
+    return response
+      .writeHead(302, {
+        Location: '/',
+        'Set-Cookie': buildTenantSessionCookie(tToken, request, false),
+        'Cache-Control': 'no-store',
+      })
+      .end();
   }
 
   // ---- AUTH BARRIER FOR PROTECTED CUSTOMER ENDPOINTS ----
@@ -3039,12 +3246,9 @@ export async function handleCustomerApi(request, response, pathname) {
       return sanitizeCustomerAccount(account, store);
     });
 
-    const fallbackDest =
-      updated.cart?.itemCount > 0
-        ? '/checkout.html'
-        : updated.hasDedicatedTenant
-          ? updated.dashboardUrl
-          : '/landing#pricing';
+    const fallbackDest = updated.hasDedicatedTenant
+      ? updated.dashboardUrl
+      : '/landing#pricing';
 
     return sendJson(response, 200, {
       ok: true,
@@ -3075,47 +3279,91 @@ export async function handleCustomerApi(request, response, pathname) {
     return sendJson(response, 200, { ok: true, cart });
   }
 
-  // 7. Frictionless Checkout — reuses stored profile, computes prices server-side
+  // 7. Direct Plan Purchase / Support Callback Request (idempotent per customer + plan)
   if (pathname === '/api/customer/checkout' && method === 'POST') {
     const body = await readJsonBody(request);
+    const requestedPlanId = String(body.planId || '').trim().toLowerCase();
     const result = await mutateStore((store) => {
       const account = (store.customerAccounts || []).find((a) => a.id === session.accountId);
       if (!account) {
         throw Object.assign(new Error('حساب کاربری یافت نشد.'), { status: 404 });
       }
       if (!isProfileComplete(account)) {
-        throw Object.assign(new Error('لطفاً پیش از پرداخت، اطلاعات پروفایل خود را تکمیل کنید.'), {
+        throw Object.assign(new Error('لطفاً پیش از ادامه، اطلاعات پروفایل خود را تکمیل کنید.'), {
           status: 400,
           code: 'PROFILE_INCOMPLETE',
         });
       }
 
-      const incomingItems = Array.isArray(body.items) && body.items.length > 0
-        ? normalizeCartItems(body.items)
-        : normalizeCartItems(account.cartItems || []);
-      const summary = calculateCartSummary(incomingItems);
-      if (summary.items.length === 0) {
-        throw Object.assign(new Error('سبد خرید شما خالی است. ابتدا یک پلن اشتراک انتخاب کنید.'), {
-          status: 400,
-        });
+      let incomingItems = [];
+      let sourceKind = 'checkout_direct';
+      if (requestedPlanId) {
+        const directPlan = getPlanById(requestedPlanId);
+        if (!directPlan) {
+          throw Object.assign(new Error('پلن انتخاب‌شده معتبر نیست.'), { status: 400 });
+        }
+        incomingItems = [{ planId: directPlan.id, quantity: 1 }];
+      } else if (Array.isArray(body.items) && body.items.length > 0) {
+        incomingItems = normalizeCartItems(body.items);
+        sourceKind = 'checkout_cart';
+      } else if (Array.isArray(account.cartItems) && account.cartItems.length > 0) {
+        incomingItems = normalizeCartItems(account.cartItems);
+        sourceKind = 'checkout_cart';
       }
 
-      const nowIso = new Date().toISOString();
+      const summary = calculateCartSummary(incomingItems);
+      if (summary.items.length === 0) {
+        throw Object.assign(new Error('ابتدا یک پلن اشتراک انتخاب کنید.'), { status: 400 });
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const customer = syncCustomerRecordFromAccount(store, account, nowIso);
-      const orderNum = 5001 + (store.orders?.length || 0);
-      const orderId = `ORD-${orderNum}`;
 
       store.orders ||= [];
       store.subscriptions ||= [];
       store.requests ||= [];
       store.activities ||= [];
 
+      // Idempotency guard: avoid duplicating direct purchase requests on page refresh (30 min window)
+      if (sourceKind === 'checkout_direct' && summary.items.length === 1) {
+        const targetItem = summary.items[0];
+        const targetCcPlanId = toControlCenterPlanId(targetItem.planId);
+        const dedupeWindowMs = 30 * 60 * 1000;
+        const existingOrder = store.orders.find((o) => {
+          if (o.customerAccountId !== account.id) return false;
+          if (o.paymentMethod !== 'support_callback') return false;
+          const age = nowMs - Date.parse(o.createdAt || '');
+          if (!Number.isFinite(age) || age > dedupeWindowMs) return false;
+          return Array.isArray(o.items) && o.items.length === 1 && o.items[0].planId === targetItem.planId;
+        });
+        if (existingOrder) {
+          const existingReq = store.requests.find(
+            (r) =>
+              r.id === existingOrder.requestId ||
+              (r.customerId === customer.id &&
+                r.planId === targetCcPlanId &&
+                r.salesStatus === 'awaiting_payment')
+          );
+          return {
+            duplicate: true,
+            order: existingOrder,
+            requestId: existingOrder.requestId || existingReq?.id || '',
+            customer: sanitizeCustomerAccount(account, store),
+          };
+        }
+      }
+
+      const orderNum = 5001 + store.orders.length;
+      const orderId = `ORD-${orderNum}`;
       const subscriptionIds = [];
+      let firstRequestId = '';
+
       for (const item of summary.items) {
         const ccPlanId = toControlCenterPlanId(item.planId);
         const subId = `SUB-${205 + store.subscriptions.length}`;
-        const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date());
-        const endDate = new Date(Date.now() + item.quantity * 30 * 24 * 3600 * 1000);
+        const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs));
+        const endDate = new Date(nowMs + item.quantity * 30 * 24 * 3600 * 1000);
         const endLabel = new Intl.DateTimeFormat('fa-IR').format(endDate);
 
         store.subscriptions.unshift({
@@ -3123,12 +3371,12 @@ export async function handleCustomerApi(request, response, pathname) {
           customerId: customer.id,
           centerName: customer.centerName,
           planId: ccPlanId,
-          status: 'active',
+          status: 'pending',
           paymentStatus: 'pending_verification',
           startDateLabel: startLabel,
           expirationDateLabel: endLabel,
-          renewalStatus: `${item.termLabel} · پرداخت آزمایشی`,
-          notes: `ثبت‌شده از سبد خرید (${orderId}) — در انتظار تایید درگاه پرداخت واقعی / تیم فروش.`,
+          renewalStatus: `${item.termLabel} · در انتظار تماس پشتیبانی`,
+          notes: `ثبت‌شده از خرید مستقیم پلن (${orderId}) — پشتیبانی به زودی با شما تماس خواهد گرفت.`,
           createdAt: nowIso,
           updatedAt: nowIso,
           isDemo: false,
@@ -3136,8 +3384,10 @@ export async function handleCustomerApi(request, response, pathname) {
         subscriptionIds.push(subId);
 
         const nextReqNum = 1042 + store.requests.length;
+        const reqId = `REQ-${nextReqNum}`;
+        if (!firstRequestId) firstRequestId = reqId;
         store.requests.unshift({
-          id: `REQ-${nextReqNum}`,
+          id: reqId,
           customerId: customer.id,
           customerName: customer.name,
           centerName: customer.centerName,
@@ -3145,7 +3395,7 @@ export async function handleCustomerApi(request, response, pathname) {
           phone: customer.phone,
           email: customer.email || '',
           planId: ccPlanId,
-          source: 'checkout_cart',
+          source: sourceKind,
           stationCount: customer.stationCount || '',
           contactChannel: customer.contactChannel || 'phone',
           requestedFeatures: [],
@@ -3155,10 +3405,10 @@ export async function handleCustomerApi(request, response, pathname) {
           assignedTo: '',
           createdAt: nowIso,
           updatedAt: nowIso,
-          nextFollowUpAt: shiftHours(Date.now(), 2),
+          nextFollowUpAt: shiftHours(nowMs, 2),
           contactAttempts: 0,
           lastContactOutcome: '',
-          internalNotes: `سفارش سبد خرید ${orderId} · ${item.title} (${item.termLabel}) · مبلغ: ${item.lineTotalFormatted} (پرداخت شبیه‌سازی‌شده)`,
+          internalNotes: `درخواست خرید مستقیم پلن ${item.title} (${orderId}) · مبلغ ماهانه: ${item.lineTotalFormatted} — در انتظار تماس پشتیبانی`,
           paymentVerified: false,
           lossReason: '',
           isDemo: false,
@@ -3167,6 +3417,7 @@ export async function handleCustomerApi(request, response, pathname) {
 
       const order = {
         id: orderId,
+        requestId: firstRequestId,
         customerAccountId: account.id,
         customerId: customer.id,
         items: summary.items,
@@ -3174,8 +3425,8 @@ export async function handleCustomerApi(request, response, pathname) {
         total: summary.total,
         totalFormatted: summary.totalFormatted,
         currency: summary.currency,
-        status: 'paid_sandbox',
-        paymentMethod: 'sandbox',
+        status: 'awaiting_support',
+        paymentMethod: 'support_callback',
         subscriptionIds,
         createdAt: nowIso,
       };
@@ -3185,29 +3436,31 @@ export async function handleCustomerApi(request, response, pathname) {
         id: uid('act'),
         customerId: customer.id,
         kind: 'subscription',
-        title: `ثبت سفارش آنلاین ${orderId} (${summary.totalFormatted})`,
-        detail: `پلن‌ها: ${summary.items.map((i) => `${i.title} (${i.termLabel})`).join('، ')}`,
+        title: `درخواست خرید مستقیم ${orderId} (${summary.totalFormatted})`,
+        detail: `پلن: ${summary.items.map((i) => `${i.title} (${i.termLabel})`).join('، ')} — در انتظار تماس پشتیبانی`,
         actorName: customer.name,
         createdAt: nowIso,
-        tone: 'success',
+        tone: 'info',
       });
 
-      // Clear cart after checkout
       account.cartItems = [];
       account.updatedAt = nowIso;
 
       return {
+        duplicate: false,
         order,
+        requestId: firstRequestId,
         customer: sanitizeCustomerAccount(account, store),
       };
     });
 
-    return sendJson(response, 201, {
+    return sendJson(response, result.duplicate ? 200 : 201, {
       ok: true,
-      sandbox: true,
+      duplicate: result.duplicate,
+      requestId: result.requestId,
       order: result.order,
       customer: result.customer,
-      message: 'سفارش شما با پرداخت آزمایشی ثبت شد. برای تراکنش واقعی، درگاه پرداخت بانکی باید متصل شود.',
+      message: 'پشتیبانی به زودی با شما تماس خواهد گرفت.',
     });
   }
 
@@ -3339,12 +3592,21 @@ export async function handleUnifiedLoginApi(request, response) {
           role: 'customer',
           expiresAt: Date.now() + SESSION_TTL_MS,
         });
-        const fallbackDest =
-          updated.cart?.itemCount > 0
-            ? '/checkout.html'
-            : updated.hasDedicatedTenant
-              ? updated.dashboardUrl
-              : '/landing#pricing';
+        const liveStoreCheck = await readStore();
+        const activeTenantInfo = findActiveTenantForCustomer(liveStoreCheck, updated.customerId);
+        const cookies = [
+          buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false),
+          buildNamedSessionCookie(STAFF_SESSION_COOKIE, '', request, true),
+        ];
+        if (activeTenantInfo) {
+          await initializeTenantWorkspaceFiles(activeTenantInfo.tenant.slug);
+          const tToken = issueTenantSessionToken(activeTenantInfo.tenant);
+          cookies.push(buildTenantSessionCookie(tToken, request, false));
+        } else {
+          cookies.push(buildNamedSessionCookie(TENANT_SESSION_COOKIE, '', request, true));
+        }
+
+        const fallbackDest = activeTenantInfo ? '/' : '/landing#pricing';
         const nextRedirect = !updated.profileComplete ? '' : safeReturn || fallbackDest;
         return sendJson(
           response,
@@ -3357,11 +3619,7 @@ export async function handleUnifiedLoginApi(request, response) {
             redirectTo: nextRedirect,
           },
           {
-            'Set-Cookie': [
-              buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false),
-              buildNamedSessionCookie(STAFF_SESSION_COOKIE, '', request, true),
-              buildNamedSessionCookie(TENANT_SESSION_COOKIE, '', request, true),
-            ],
+            'Set-Cookie': cookies,
           }
         );
       }

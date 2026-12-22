@@ -270,7 +270,7 @@ export const SUBSCRIPTION_TIERS = Object.freeze([
     pricePlaceholder: 'تعرفه: پس از مشاوره',
     termPlaceholder: 'دوره اشتراک: قابل تنظیم',
     summary: 'مدیریت میزها، بوفه و مالی با پنل اختصاصی گیم‌نت شما.',
-    ctaLabel: 'افزودن به سبد خرید',
+    ctaLabel: 'خرید پلن عادی',
     highlights: [
       { label: 'پنل اختصاصی با نام، لوگوی گیم‌نت و داده مجزا', included: true },
       { label: 'میزهای PS4، PS5، PC، بیلیارد و تایمر زنده', included: true },
@@ -286,7 +286,7 @@ export const SUBSCRIPTION_TIERS = Object.freeze([
     pricePlaceholder: 'تعرفه: پس از مشاوره',
     termPlaceholder: 'دوره اشتراک: قابل تنظیم',
     summary: 'امکانات پلن عادی به‌همراه باشگاه مشتریان و تورنومنت داخلی.',
-    ctaLabel: 'افزودن به سبد خرید',
+    ctaLabel: 'خرید پلن نقره‌ای',
     highlights: [
       { label: 'تمام امکانات پلن عادی و پنل اختصاصی برندشده', included: true },
       { label: 'باشگاه مشتریان، کیف پول و تخفیف خودکار', included: true },
@@ -302,7 +302,7 @@ export const SUBSCRIPTION_TIERS = Object.freeze([
     pricePlaceholder: 'تعرفه: پس از مشاوره',
     termPlaceholder: 'دوره اشتراک: قابل تنظیم',
     summary: 'مدیریت بصری سه‌بعدی سالن و حضور در شبکه رقابت گیم‌نت‌ها.',
-    ctaLabel: 'افزودن به سبد خرید',
+    ctaLabel: 'خرید پلن طلایی',
     highlights: [
       { label: 'تمام امکانات پلن نقره‌ای و باشگاه مشتریان', included: true },
       { label: 'طراح سه‌بعدی سالن با قفل چیدمان و تایمر زنده', included: true },
@@ -318,7 +318,7 @@ export const SUBSCRIPTION_TIERS = Object.freeze([
     pricePlaceholder: 'تعرفه: اختصاصی',
     termPlaceholder: 'دوره اشتراک: قابل تنظیم',
     summary: 'دسترسی کامل به تمام ابزارها با پیکربندی و پشتیبانی اختصاصی.',
-    ctaLabel: 'افزودن به سبد خرید',
+    ctaLabel: 'خرید پلن ویژه',
     highlights: [
       { label: 'تمام ابزارهای مدیریت سالن، بوفه و گزارش مالی', included: true },
       { label: 'طراح سه‌بعدی کامل با قفل چیدمان و طبقات', included: true },

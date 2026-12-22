@@ -232,6 +232,13 @@ const server = createServer(async (request, response) => {
         }
         try {
           const form = await readForm(request);
+          if (tenantCtx && !isActionAllowedForPlan(tenantCtx.planId, file, form)) {
+            const feature = getFeatureForAction(file, form);
+            const needed = getRequiredPlanLabelForFeature(feature);
+            return json(response, 403, {
+              error: `این قابلیت در ${tenantCtx.planLabel} فعال نیست. برای استفاده به ${needed} ارتقا دهید.`,
+            });
+          }
           const result = await runWithDataDir(tenantCtx?.dataDir || null, () => runAction(file, form));
           if (result.location) return response.writeHead(303, { Location: result.location }).end();
           if (isHtmlNav) {

@@ -2,7 +2,7 @@
  * Unified Login & Expandable Customer Registration Controller (/login.html)
  * Default view: Single clean "ورود" card (accepts staff, registered customers with password, or tenants).
  * Clicking "ثبت‌نام" (or "ورود سریع با کد یکبار مصرف") reveals the Path A OTP & profile completion flow,
- * then redirects to checkout (if cart preserved) or /landing#pricing so customers can purchase their plan.
+ * then redirects directly to /checkout.html?plan=<tierId> (or /landing#pricing) without a shopping cart.
  */
 
 import {
@@ -11,16 +11,33 @@ import {
   normalizeOtpCode,
   isValidOtpCode,
   validateCustomerProfile,
+  getPlanById,
+  formatToman,
   toPersianDigits,
 } from './auth-commerce.mjs';
-import { readLocalCart, fetchCustomerSession } from './cart-store.js';
+
+async function fetchCustomerSession() {
+  try {
+    const res = await fetch('/api/customer/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { authenticated: false, profileComplete: false, customer: null };
+    return await res.json();
+  } catch {
+    return { authenticated: false, profileComplete: false, customer: null };
+  }
+}
 
 const params = new URLSearchParams(window.location.search);
 const requestedMode = params.get('mode') || '';
 const requestedStep = params.get('step') || '';
+const selectedPlan = getPlanById(params.get('plan') || '');
 const tenantSlug = String(params.get('tenant') || '').trim().toLowerCase();
 const rawReturn = params.get('return') || '';
 const safeReturn = rawReturn ? sanitizeReturnUrl(rawReturn, '/landing#pricing') : '';
+const effectiveReturn =
+  safeReturn || (selectedPlan ? `/checkout.html?plan=${encodeURIComponent(selectedPlan.id)}` : '');
 
 const THEME_KEY = 'mg_theme_v1';
 const state = {
@@ -42,7 +59,7 @@ const dom = {
   pageEyebrow: document.getElementById('pageEyebrow'),
   pageTitle: document.getElementById('pageMainTitle'),
   pageSubtitle: document.getElementById('pageMainSubtitle'),
-  cartBanner: document.getElementById('cartPreservedBanner'),
+  planBanner: document.getElementById('selectedPlanBanner'),
   shell: document.getElementById('authShell'),
 
   // Single unified Login card
@@ -308,8 +325,7 @@ function bindEvents() {
         : {
             username: identifier,
             password,
-            returnUrl: safeReturn,
-            cartItems: readLocalCart(),
+            returnUrl: effectiveReturn,
           };
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -335,7 +351,7 @@ function bindEvents() {
         window.location.href = data.redirectUrl || data.redirectTo || '/';
         return;
       }
-      window.location.href = sanitizeReturnUrl(data.redirectTo, safeReturn || '/landing#pricing');
+      window.location.href = sanitizeReturnUrl(effectiveReturn || data.redirectTo, '/landing#pricing');
     } catch {
       dom.loginError.textContent = 'ارتباط با سرور برقرار نشد.';
     } finally {
@@ -388,8 +404,7 @@ function bindEvents() {
         body: JSON.stringify({
           identifier: state.identifier,
           code,
-          returnUrl: safeReturn,
-          cartItems: readLocalCart(),
+          returnUrl: effectiveReturn,
         }),
       });
       const data = await res.json();
@@ -404,10 +419,7 @@ function bindEvents() {
         dom.profFirstName.focus();
         return;
       }
-      const nextUrl =
-        safeReturn ||
-        (data.customer?.cart?.itemCount > 0 ? '/checkout.html' : data.redirectTo || '/landing#pricing');
-      window.location.href = sanitizeReturnUrl(nextUrl, '/landing#pricing');
+      window.location.href = sanitizeReturnUrl(effectiveReturn || data.redirectTo, '/landing#pricing');
     } catch {
       dom.otpVerifyError.textContent = 'ارتباط با سرور برقرار نشد.';
     } finally {
@@ -457,8 +469,7 @@ function bindEvents() {
 
     dom.profileBtn.disabled = true;
     try {
-      const localCart = readLocalCart();
-      const targetReturn = safeReturn || (localCart.length > 0 ? '/checkout.html' : '/landing#pricing');
+      const targetReturn = effectiveReturn || '/landing#pricing';
       const res = await fetch('/api/customer/profile', {
         method: 'POST',
         credentials: 'same-origin',
@@ -475,7 +486,7 @@ function bindEvents() {
         dom.profileError.textContent = data.error || 'ذخیره اطلاعات ناموفق بود.';
         return;
       }
-      window.location.href = sanitizeReturnUrl(data.redirectTo, targetReturn);
+      window.location.href = sanitizeReturnUrl(effectiveReturn || data.redirectTo, targetReturn);
     } catch {
       dom.profileError.textContent = 'ارتباط با سرور برقرار نشد.';
     } finally {
@@ -488,9 +499,9 @@ async function init() {
   applyTheme(document.documentElement.getAttribute('data-theme'));
   bindEvents();
 
-  const localCart = readLocalCart();
-  if (localCart.length > 0 && (safeReturn === '/checkout.html' || safeReturn.startsWith('/checkout'))) {
-    dom.cartBanner.hidden = false;
+  if (selectedPlan && dom.planBanner) {
+    dom.planBanner.textContent = `پلن انتخابی شما: ${selectedPlan.title} (${formatToman(selectedPlan.monthlyPrice)} / ماه). پس از ثبت‌نام و تکمیل اطلاعات پروفایل، مستقیماً به صفحه پرداخت هدایت می‌شوید.`;
+    dom.planBanner.hidden = false;
   }
 
   if (tenantSlug) {
@@ -499,20 +510,23 @@ async function init() {
     return;
   }
 
-  if (requestedMode === 'register' || requestedMode === 'otp') {
-    showView('register', { intent: requestedMode, step: 1 });
+  if (requestedMode === 'register' || requestedMode === 'otp' || requestedStep === 'profile') {
+    showView('register', {
+      intent: requestedMode === 'otp' ? 'otp' : 'register',
+      step: requestedStep === 'profile' ? 3 : 1,
+    });
   } else {
     showView('login');
   }
 
-  // If a customer is already signed in and came specifically to finish their profile
+  // If a customer is already signed in, jump directly to profile completion or checkout
   const session = await fetchCustomerSession();
   if (session?.authenticated && session.customer) {
-    if (!session.profileComplete && (requestedStep === 'profile' || localCart.length > 0)) {
+    if (!session.profileComplete && (requestedStep === 'profile' || selectedPlan)) {
       populateProfileForm(session.customer);
       showView('register', { intent: 'register', step: 3 });
-    } else if (safeReturn && session.profileComplete) {
-      window.location.href = safeReturn;
+    } else if (effectiveReturn && session.profileComplete) {
+      window.location.href = effectiveReturn;
     }
   }
 }
