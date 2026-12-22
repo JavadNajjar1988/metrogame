@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="name">
+  <title id="name">متروگیم</title>
+  <defs>
+    <linearGradient id="violet" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#8855ff"/>
+      <stop offset=".55" stop-color="#6731ed"/>
+      <stop offset="1" stop-color="#4517bd"/>
+    </linearGradient>
+  </defs>
+  <rect width="96" height="96" rx="24" fill="url(#violet)"/>
+  <path fill="#fff" d="M10 62 17 31Q19 22 29 22H34L48 39 62 22H67Q77 22 79 31L86 62C89 76 76 81 68 71L60 61H36L28 71C20 81 7 76 10 62Z"/>
+  <path d="M21 43H35M28 36V50" stroke="#5723cf" stroke-width="5.6" stroke-linecap="round"/>
+  <circle cx="64" cy="47" r="4.3" fill="#5723cf"/>
+  <circle cx="72" cy="38" r="4.3" fill="#5723cf"/>
+  <path d="M41 20H55L48 29Z" fill="#59ffdc"/>
+</svg>

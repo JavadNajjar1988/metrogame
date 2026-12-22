@@ -611,7 +611,7 @@ function buildPrintableReceiptInnerHtml() {
       <!-- Receipt Official Header -->
       <header class="mg-receipt-header">
         <div class="mg-receipt-brand">
-          <img src="src/assets/images/metrogame_emblem_1794207267121.jpg" alt="لوگوی مترو گیم" class="mg-receipt-logo" onerror="this.style.display='none'">
+          <img src="/assets/images/metrogame-mark.svg" alt="لوگوی مترو گیم" class="mg-receipt-logo" onerror="this.style.display='none'">
           <div>
             <h1 class="mg-receipt-club-name">باشگاه بازی و گیم‌نت مترو گیم</h1>
             <p class="mg-receipt-doc-subtitle">خلاصه دقیق وضعیت و صورت‌حساب رسمی تسویه میز</p>
