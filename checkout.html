@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تسویه‌حساب و پرداخت | مترو گیم</title>
+  <meta name="description" content="بررسی خلاصه سفارش اشتراک و پرداخت مستقیم در مترو گیم بدون نیاز به ورود مجدد اطلاعات.">
+  <link rel="shortcut icon" href="assets/images/landing/metrogame-emblem.jpg" type="image/jpeg">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('mg_theme_v1');
+        document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-2">
+</head>
+<body class="gdac-body">
+  <header class="gdac-topbar">
+    <div class="gdac-topbar-inner">
+      <a href="/landing" class="gdac-brand">
+        <img src="assets/images/landing/metrogame-emblem.jpg" alt="لوگوی مترو گیم" width="34" height="34">
+        <span>مترو گیم</span>
+      </a>
+      <div class="gdac-topbar-actions">
+        <button type="button" id="themeToggleBtn" class="gdac-icon-btn" aria-label="تغییر تم">
+          <svg id="themeSunIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l1.41 1.41M19.07 4.93l1.41 1.41"></path>
+          </svg>
+          <svg id="themeMoonIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a href="/profile.html" class="gdac-btn gdac-btn-secondary gdac-btn-sm">حساب کاربری</a>
+        <a href="/landing#pricing" class="gdac-btn gdac-btn-ghost gdac-btn-sm">مشاهده پلن‌ها</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="gdac-wrap-narrow">
+    <div class="gdac-hero-head">
+      <span class="gdac-eyebrow">تایید نهایی سفارش</span>
+      <h1>خلاصه سفارش و پرداخت</h1>
+      <p>اطلاعات مجموعه شما از حساب کاربریتان خوانده می‌شود؛ نیازی به وارد کردن مجدد اطلاعات نیست.</p>
+    </div>
+
+    <div id="checkoutLoading" class="gdac-card" style="text-align:center;">
+      در حال بارگذاری سبد خرید و اطلاعات حساب کاربری...
+    </div>
+
+    <div id="checkoutEmpty" class="gdac-card" hidden style="text-align:center;">
+      <h2 class="gdac-card-title">سبد خرید شما خالی است</h2>
+      <p class="gdac-card-sub" style="margin-bottom:20px;">ابتدا یک پلن اشتراک از صفحه اصلی انتخاب کنید و به سبد خرید بیفزایید.</p>
+      <a href="/landing#pricing" class="gdac-btn gdac-btn-primary">انتخاب پلن اشتراک</a>
+    </div>
+
+    <div id="checkoutMain" class="gdac-checkout-grid" hidden>
+      <!-- Order Summary -->
+      <section class="gdac-card" aria-labelledby="orderSummaryTitle">
+        <div class="gdac-card-head">
+          <div>
+            <div class="gdac-card-kicker">اقلام سفارش</div>
+            <h2 class="gdac-card-title" id="orderSummaryTitle">پلن‌های انتخابی</h2>
+          </div>
+          <a href="/landing#pricing" class="gdac-btn gdac-btn-secondary gdac-btn-sm">افزودن پلن</a>
+        </div>
+
+        <div id="checkoutOrderItems"></div>
+
+        <div class="gdac-order-total">
+          <span>مبلغ قابل پرداخت</span>
+          <span id="checkoutTotalAmount">۰ تومان</span>
+        </div>
+
+        <div class="gdac-notice is-warning" style="margin-top:18px;margin-bottom:0;">
+          درگاه پرداخت بانکی واقعی در این محیط متصل نیست؛ ثبت پرداخت به‌صورت <strong>آزمایشی (Sandbox)</strong> انجام می‌شود تا کل فرآیند خرید را بدون تراکنش بانکی بررسی کنید.
+        </div>
+
+        <p class="gdac-error" id="checkoutError" role="alert" style="margin-top:12px;"></p>
+
+        <button type="button" id="payNowBtn" class="gdac-btn gdac-btn-primary gdac-btn-block" style="margin-top:10px;">
+          تایید سفارش و پرداخت مستقیم
+        </button>
+      </section>
+
+      <!-- Account Info Summary (read-only from saved profile) -->
+      <aside class="gdac-card" aria-labelledby="accountSummaryTitle">
+        <div class="gdac-card-head">
+          <div>
+            <div class="gdac-card-kicker">خوانده‌شده از حساب کاربری</div>
+            <h2 class="gdac-card-title" id="accountSummaryTitle">مشخصات خریدار</h2>
+          </div>
+          <a href="/profile.html?return=%2Fcheckout.html" class="gdac-btn gdac-btn-secondary gdac-btn-sm">ویرایش</a>
+        </div>
+
+        <div id="checkoutLogoRow" class="gdac-logo-row" hidden style="margin-bottom:14px;">
+          <div class="gdac-logo-preview">
+            <img id="checkoutLogoImg" src="" alt="لوگوی گیم‌نت">
+          </div>
+          <div class="gdac-logo-meta">
+            <strong id="checkoutCenterNameBadge"></strong>
+            <span>لوگوی ذخیره‌شده در پروفایل شما</span>
+          </div>
+        </div>
+
+        <div class="gdac-summary-kv" id="checkoutCustomerKv"></div>
+      </aside>
+    </div>
+
+    <!-- Payment Success Receipt -->
+    <section id="checkoutSuccess" class="gdac-card gdac-receipt" hidden>
+      <div class="gdac-receipt-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12.5l4.5 4.5L19 7.5"></path>
+        </svg>
+      </div>
+      <h2 class="gdac-card-title" style="font-size:24px;">سفارش شما با موفقیت ثبت شد</h2>
+      <p class="gdac-card-sub" id="receiptMessage" style="max-width:520px;margin:8px auto 20px;"></p>
+
+      <div class="gdac-summary-kv" id="receiptDetails" style="max-width:560px;margin:0 auto 24px;text-align:right;"></div>
+
+      <div class="gdac-inline-row" style="justify-content:center;">
+        <a href="/profile.html" class="gdac-btn gdac-btn-primary">مشاهده اشتراک‌ها و پروفایل</a>
+        <a href="/" id="receiptDashboardLink" class="gdac-btn gdac-btn-secondary">ورود به پنل گیم‌نت</a>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="JS/checkout.js?v=20261222-1"></script>
+</body>
+</html>

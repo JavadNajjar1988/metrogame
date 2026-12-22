@@ -1,76 +1,306 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ورود به پنل مدیریت | مترو گیم</title>
-  <link rel="icon" href="src/assets/images/metrogame_emblem_1794207267121.jpg" type="image/jpeg">
-  <script>(function(){try{var t=localStorage.getItem('mg_theme_v1');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');var a=localStorage.getItem('mg_accent_palette_v1');document.documentElement.setAttribute('data-accent',a||'violet');}catch(e){}})();</script>
-  <link href="assets/bootstrap/bootstrap.min.css" rel="stylesheet">
-  <link href="assets/bootstrap/bootstrap-rtl.css" rel="stylesheet">
-  <link href="assets/css/gaming-dashboard.css?v=20261211-2" rel="stylesheet">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ورود و ثبت‌نام | مترو گیم</title>
+  <meta name="description" content="ورود یکپارچه به حساب کاربری و ثبت‌نام مشتریان جدید مترو گیم با تایید کد یکبار مصرف.">
+  <link rel="shortcut icon" href="assets/images/landing/metrogame-emblem.jpg" type="image/jpeg">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('mg_theme_v1');
+        document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-3">
 </head>
-<body class="mg-tenant-login-body">
-  <main class="mg-card mg-tenant-login-card">
-    <div class="mg-tenant-login-head">
-      <img
-        id="tenantLoginLogo"
-        src="src/assets/images/metrogame_emblem_1794207267121.jpg"
-        alt="لوگوی گیم‌نت"
-        class="mg-brand-logo mg-tenant-login-logo"
-        referrerPolicy="no-referrer"
-      >
-      <span id="tenantPlanBadge" class="mg-tenant-plan-tag" hidden></span>
-      <h1 id="tenantLoginTitle" class="mg-tenant-login-title">ورود به پنل اختصاصی گیم‌نت</h1>
-      <p id="tenantLoginSubtitle" class="mg-tenant-login-subtitle">نام کاربری و رمز عبور اختصاصی مجموعه خود را وارد کنید</p>
+<body class="gdac-body">
+  <header class="gdac-topbar">
+    <div class="gdac-topbar-inner">
+      <a href="/landing" class="gdac-brand">
+        <img src="assets/images/landing/metrogame-emblem.jpg" alt="لوگوی مترو گیم" width="34" height="34">
+        <span>مترو گیم</span>
+      </a>
+      <div class="gdac-topbar-actions">
+        <button type="button" id="themeToggleBtn" class="gdac-icon-btn" aria-label="تغییر تم روشن یا تاریک" title="تغییر تم">
+          <svg id="themeSunIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l1.41 1.41M19.07 4.93l1.41 1.41"></path>
+          </svg>
+          <svg id="themeMoonIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a href="/landing" class="gdac-btn gdac-btn-secondary gdac-btn-sm">بازگشت به صفحه اصلی</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="gdac-wrap">
+    <div class="gdac-hero-head">
+      <span class="gdac-eyebrow" id="pageEyebrow">حساب کاربری مترو گیم</span>
+      <h1 id="pageMainTitle">ورود</h1>
+      <p id="pageMainSubtitle">
+        نام کاربری، شماره موبایل یا ایمیل و رمز عبور خود را وارد کنید.
+      </p>
     </div>
 
-    <div id="tenantLoginNotice" class="mg-login-notice" hidden role="status"></div>
+    <div class="gdac-notice is-accent" id="cartPreservedBanner" hidden style="max-width: 560px; margin: 0 auto 20px;">
+      سبد خرید شما ذخیره شده است. پس از ورود یا ثبت‌نام، به‌صورت خودکار به صفحه تسویه‌حساب بازگردانده می‌شوید.
+    </div>
 
-    <form id="tenantLoginForm" class="mg-tenant-login-form" novalidate>
-      <div class="mg-form-group">
-        <label for="loginUsername" class="mg-label">نام کاربری مدیر</label>
-        <input
-          type="text"
-          id="loginUsername"
-          name="username"
-          class="form-control mg-input"
-          dir="ltr"
-          autocomplete="username"
-          autocapitalize="none"
-          spellcheck="false"
-          placeholder="مثلاً pars-arena"
-          required
-        >
-      </div>
-      <div class="mg-form-group">
-        <label for="loginPassword" class="mg-label">رمز عبور اختصاصی</label>
-        <input
-          type="password"
-          id="loginPassword"
-          name="password"
-          class="form-control mg-input"
-          dir="ltr"
-          autocomplete="current-password"
-          placeholder="••••••••••••"
-          required
-        >
-      </div>
+    <div class="gdac-single-shell" id="authShell">
+      <!-- UNIFIED LOGIN CARD (Modeled after Option B) -->
+      <section class="gdac-card gdac-auth-card-anim" id="loginCard" aria-labelledby="loginCardTitle">
+        <div class="gdac-card-head">
+          <div>
+            <h2 class="gdac-card-title" id="loginCardTitle">ورود</h2>
+            <p class="gdac-card-sub" id="loginCardSub">
+              ورود به حساب کاربری گیم‌نت یا داشبورد مدیریت.
+            </p>
+          </div>
+          <div class="gdac-card-icon is-staff" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3Z"></path>
+              <path d="M9.5 12.2l1.7 1.7 3.5-3.6"></path>
+            </svg>
+          </div>
+        </div>
 
-      <p id="tenantLoginError" class="mg-login-error" role="alert" aria-live="assertive"></p>
+        <!-- Legacy tenant notice when ?tenant=<slug> is present -->
+        <div class="gdac-notice" id="tenantNotice" hidden>در حال بررسی اطلاعات پنل اختصاصی...</div>
 
-      <button type="submit" id="tenantLoginSubmitBtn" class="btn btn-primary mg-btn mg-btn-primary mg-btn-block">
-        ورود به پیشخوان مدیریت
-      </button>
-    </form>
+        <form id="unifiedLoginForm" class="gdac-form" novalidate>
+          <div class="gdac-field">
+            <label for="loginIdentifier">نام کاربری، شماره موبایل یا ایمیل</label>
+            <input
+              type="text"
+              id="loginIdentifier"
+              name="username"
+              class="gdac-input is-ltr"
+              autocomplete="username"
+              placeholder="09123456789 یا username"
+              required
+            >
+          </div>
+          <div class="gdac-field">
+            <label for="loginPassword">رمز عبور</label>
+            <input
+              type="password"
+              id="loginPassword"
+              name="password"
+              class="gdac-input is-ltr"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              required
+            >
+          </div>
+          <p class="gdac-error" id="loginError" role="alert"></p>
+          <button type="submit" id="loginSubmitBtn" class="gdac-btn gdac-btn-primary gdac-btn-block">
+            ورود
+          </button>
+        </form>
 
-    <div class="mg-tenant-login-foot">
-      <a href="/landing" class="mg-login-foot-link">بازگشت به صفحه اصلی</a>
-      <a href="/" id="tenantDemoLink" class="mg-login-foot-link">مشاهده نسخه دمو</a>
+        <div class="gdac-divider"><span>یا</span></div>
+
+        <div class="gdac-register-cta">
+          <p>هنوز حساب کاربری ندارید؟</p>
+          <button type="button" id="openRegisterBtn" class="gdac-btn gdac-btn-secondary gdac-btn-block">
+            ثبت‌نام
+          </button>
+          <button type="button" id="openOtpLoginBtn" class="gdac-btn gdac-btn-ghost gdac-btn-sm" style="justify-self:center;">
+            ورود سریع با کد یکبار مصرف (OTP)
+          </button>
+        </div>
+      </section>
+
+      <!-- PATH A: CUSTOMER REGISTRATION & OTP FLOW (Hidden until user clicks "ثبت‌نام") -->
+      <section class="gdac-card is-highlighted gdac-auth-card-anim" id="registerCard" hidden aria-labelledby="registerCardTitle">
+        <div class="gdac-card-head">
+          <div>
+            <div class="gdac-card-kicker">ثبت‌نام مشتریان گیم‌نت</div>
+            <h2 class="gdac-card-title" id="registerCardTitle">ایجاد حساب کاربری</h2>
+            <p class="gdac-card-sub" id="registerCardSub">
+              با شماره موبایل یا ایمیل (از جمله Gmail) ثبت‌نام اولیه را انجام دهید و سپس پلن مورد نیاز خود را خریداری کنید.
+            </p>
+          </div>
+          <div class="gdac-card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M5 20a7 7 0 0 1 14 0"></path>
+            </svg>
+          </div>
+        </div>
+
+        <div class="gdac-steps" aria-label="مراحل ثبت‌نام مشتری">
+          <div class="gdac-step is-active" data-step-indicator="1">
+            <span class="gdac-step-num">۱</span>
+            <span>موبایل یا ایمیل</span>
+          </div>
+          <div class="gdac-step" data-step-indicator="2">
+            <span class="gdac-step-num">۲</span>
+            <span>تایید کد OTP</span>
+          </div>
+          <div class="gdac-step" data-step-indicator="3">
+            <span class="gdac-step-num">۳</span>
+            <span>تکمیل پروفایل</span>
+          </div>
+        </div>
+
+        <!-- Step 1: Identifier -->
+        <form id="otpRequestForm" class="gdac-form" novalidate>
+          <div class="gdac-field">
+            <label for="custIdentifier">شماره موبایل یا نشانی ایمیل</label>
+            <input
+              type="text"
+              id="custIdentifier"
+              name="identifier"
+              class="gdac-input is-ltr"
+              placeholder="09123456789 یا you@gmail.com"
+              autocomplete="username"
+              required
+            >
+            <span class="gdac-hint">
+              تنها یکی از دو روش موبایل یا ایمیل برای ثبت‌نام اولیه کافی است.
+            </span>
+          </div>
+          <p class="gdac-error" id="otpRequestError" role="alert"></p>
+          <button type="submit" id="otpRequestBtn" class="gdac-btn gdac-btn-primary gdac-btn-block">
+            دریافت کد تایید یکبار مصرف
+          </button>
+        </form>
+
+        <!-- Step 2: OTP Verify -->
+        <form id="otpVerifyForm" class="gdac-form" hidden novalidate>
+          <div class="gdac-notice" id="otpSentNotice"></div>
+          <div class="gdac-notice is-warning" id="devOtpBox" hidden>
+            <span>حالت توسعه (سرویس ارسال پیامک/ایمیل متصل نیست):</span>
+            <div class="gdac-dev-otp">
+              <span>کد تایید آزمایشی:</span>
+              <code id="devOtpCode">------</code>
+              <button type="button" id="fillDevOtpBtn" class="gdac-btn gdac-btn-secondary gdac-btn-sm">درج خودکار</button>
+            </div>
+          </div>
+          <div class="gdac-field">
+            <label for="otpCodeInput">کد تایید ۶ رقمی</label>
+            <input
+              type="text"
+              id="otpCodeInput"
+              name="code"
+              class="gdac-input is-otp"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="------"
+              autocomplete="one-time-code"
+              required
+            >
+          </div>
+          <p class="gdac-error" id="otpVerifyError" role="alert"></p>
+          <button type="submit" id="otpVerifyBtn" class="gdac-btn gdac-btn-primary gdac-btn-block">
+            تایید کد و ادامه
+          </button>
+          <div class="gdac-inline-row">
+            <button type="button" id="changeIdentifierBtn" class="gdac-btn gdac-btn-ghost gdac-btn-sm">ویرایش موبایل / ایمیل</button>
+            <button type="button" id="resendOtpBtn" class="gdac-btn gdac-btn-secondary gdac-btn-sm" disabled>ارسال مجدد</button>
+          </div>
+        </form>
+
+        <!-- Step 3: Profile Completion + optional password for future direct logins -->
+        <form id="profileCompleteForm" class="gdac-form" hidden novalidate>
+          <div class="gdac-notice is-accent">
+            اطلاعات پروفایل فقط یک‌بار ثبت می‌شود و پس از آن مستقیماً به بخش انتخاب و خرید پلن هدایت می‌شوید.
+          </div>
+
+          <div class="gdac-logo-row">
+            <div class="gdac-logo-preview" id="profileLogoPreviewWrap">
+              <img id="profileLogoPreviewImg" src="" alt="پیش‌نمایش لوگوی گیم‌نت" hidden>
+              <svg id="profileLogoPlaceholder" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+                <circle cx="9" cy="9.5" r="1.5"></circle>
+                <path d="M21 15l-5-5-7 7"></path>
+              </svg>
+            </div>
+            <div class="gdac-logo-meta">
+              <strong>لوگوی گیم‌نت (اختیاری)</strong>
+              <span>فرمت PNG، JPG یا WebP — قابل ویرایش در هر زمان</span>
+            </div>
+            <div class="gdac-logo-actions">
+              <label for="profileLogoInput" class="gdac-btn gdac-btn-secondary gdac-btn-sm">انتخاب لوگو</label>
+              <button type="button" id="profileLogoRemoveBtn" class="gdac-btn gdac-btn-danger gdac-btn-sm" hidden>حذف</button>
+              <input type="file" id="profileLogoInput" class="gdac-sr-only" accept="image/png,image/jpeg,image/webp">
+            </div>
+          </div>
+
+          <div class="gdac-form-grid">
+            <div class="gdac-field">
+              <label for="profFirstName">نام مدیر *</label>
+              <input type="text" id="profFirstName" class="gdac-input" placeholder="مثلاً آرش" autocomplete="given-name" required>
+            </div>
+            <div class="gdac-field">
+              <label for="profLastName">نام خانوادگی مدیر *</label>
+              <input type="text" id="profLastName" class="gdac-input" placeholder="مثلاً محمدی" autocomplete="family-name" required>
+            </div>
+            <div class="gdac-field">
+              <label for="profCenterName">نام گیم‌نت / مرکز بازی *</label>
+              <input type="text" id="profCenterName" class="gdac-input" placeholder="مثلاً گیم‌نت مترو" required>
+            </div>
+            <div class="gdac-field">
+              <label for="profCity">شهر *</label>
+              <input type="text" id="profCity" class="gdac-input" list="iranCitiesList" placeholder="مثلاً تهران" autocomplete="address-level2" required>
+              <datalist id="iranCitiesList">
+                <option value="تهران"></option>
+                <option value="مشهد"></option>
+                <option value="اصفهان"></option>
+                <option value="شیراز"></option>
+                <option value="تبریز"></option>
+                <option value="کرج"></option>
+                <option value="اهواز"></option>
+                <option value="قم"></option>
+                <option value="رشت"></option>
+                <option value="یزد"></option>
+              </datalist>
+            </div>
+            <div class="gdac-field">
+              <label for="profPhone">شماره موبایل *</label>
+              <input type="tel" id="profPhone" class="gdac-input is-ltr" placeholder="09123456789" inputmode="tel" autocomplete="tel" required>
+            </div>
+            <div class="gdac-field">
+              <label for="profEmail">ایمیل (اختیاری)</label>
+              <input type="email" id="profEmail" class="gdac-input is-ltr" placeholder="owner@gmail.com" autocomplete="email">
+            </div>
+            <div class="gdac-field is-full">
+              <label for="profPassword">رمز عبور برای ورودهای بعدی (اختیاری · حداقل ۶ کاراکتر)</label>
+              <input type="password" id="profPassword" class="gdac-input is-ltr" placeholder="••••••••" autocomplete="new-password">
+              <span class="gdac-hint">با تعیین رمز عبور می‌توانید دفعات بعد مستقیماً از فرم «ورود» وارد شوید.</span>
+            </div>
+            <div class="gdac-field is-full">
+              <label>روش ترجیحی ارتباط *</label>
+              <div class="gdac-channel-group" id="profileChannelGroup" role="radiogroup" aria-label="روش ترجیحی ارتباط">
+                <button type="button" class="gdac-channel-btn is-active" data-channel="phone" role="radio" aria-checked="true">تماس تلفنی</button>
+                <button type="button" class="gdac-channel-btn" data-channel="whatsapp" role="radio" aria-checked="false">واتساپ</button>
+                <button type="button" class="gdac-channel-btn" data-channel="telegram" role="radio" aria-checked="false">تلگرام</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="gdac-error" id="profileCompleteError" role="alert"></p>
+          <button type="submit" id="profileCompleteBtn" class="gdac-btn gdac-btn-primary gdac-btn-block">
+            تکمیل ثبت‌نام و ادامه به خرید پلن
+          </button>
+        </form>
+
+        <div class="gdac-divider"><span>قبلاً حساب ساخته‌اید؟</span></div>
+        <button type="button" id="backToLoginBtn" class="gdac-btn gdac-btn-secondary gdac-btn-block">
+          بازگشت به ورود
+        </button>
+      </section>
     </div>
   </main>
 
-  <script type="module" src="JS/tenant-login.js?v=20261211-2"></script>
+  <script type="module" src="JS/tenant-login.js?v=20261222-3"></script>
 </body>
 </html>

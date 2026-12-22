@@ -28,6 +28,7 @@
   </script>
 
   <link rel="stylesheet" href="assets/css/landing.css?v=20261211-2">
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-2">
 </head>
 <body class="gd-landing">
   <!-- Dynamic Scroll-Linked Atmospheric Glass Canvas (GPU-Composited Orbs + Mesh) -->
@@ -74,7 +75,22 @@
           </svg>
         </button>
 
-        <a href="/" class="gd-btn gd-btn-primary gd-header-cta-desktop">ورود به پنل</a>
+        <button
+          type="button"
+          id="gdCartToggleBtn"
+          class="gd-cart-btn"
+          aria-label="سبد خرید"
+          title="سبد خرید"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="20" r="1.5"></circle>
+            <circle cx="17" cy="20" r="1.5"></circle>
+            <path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.6a1 1 0 0 0 1-.8L21 7H6"></path>
+          </svg>
+          <span class="gd-cart-badge" id="gdCartBadge" hidden>۰</span>
+        </button>
+
+        <a href="/login.html" id="gdHeaderAccountLink" class="gd-btn gd-btn-primary gd-header-cta-desktop">ورود / ثبت‌نام</a>
 
         <button
           type="button"
@@ -997,12 +1013,12 @@
             دموی زنده را ببینید یا با چند کلیک و آپلود لوگوی مجموعه، سفارش پنل اختصاصی خود را ثبت کنید.
           </p>
           <div class="gd-hero-cta">
-            <button type="button" class="gd-btn gd-btn-primary gd-btn-lg gd-magnetic" data-open-inquiry="ultimate">
-              <span>ثبت سفارش و مشاوره</span>
+            <a href="#pricing" class="gd-btn gd-btn-primary gd-btn-lg gd-magnetic">
+              <span>انتخاب پلن و افزودن به سبد</span>
               <svg class="gd-btn-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"></path>
               </svg>
-            </button>
+            </a>
             <a href="/" class="gd-btn gd-btn-secondary gd-btn-lg">مشاهده دموی زنده</a>
           </div>
         </div>
@@ -1292,6 +1308,43 @@
     </div>
   </div>
 
-  <script type="module" src="JS/landing.js?v=20261212-3"></script>
+  <!-- =====================================================================
+       SHOPPING CART SLIDE-OVER DRAWER
+       ===================================================================== -->
+  <div class="gd-cart-backdrop" id="gdCartBackdrop" role="dialog" aria-modal="true" aria-labelledby="gdCartTitle" aria-hidden="true">
+    <aside class="gd-cart-drawer">
+      <div class="gd-cart-head">
+        <div>
+          <h3 id="gdCartTitle">سبد خرید اشتراک</h3>
+          <p id="gdCartSubtitle">پلن‌های انتخابی شما در سبد ذخیره می‌شوند.</p>
+        </div>
+        <button type="button" class="gdac-icon-btn" id="gdCartCloseBtn" aria-label="بستن سبد خرید">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 5l10 10M15 5 5 15"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="gd-cart-body" id="gdCartItems"></div>
+
+      <div class="gd-cart-foot" id="gdCartFooter">
+        <div class="gd-cart-summary-row">
+          <span>مجموع مدت اشتراک</span>
+          <strong id="gdCartTotalMonths">۰ ماه</strong>
+        </div>
+        <div class="gd-cart-summary-row is-total">
+          <span>مبلغ قابل پرداخت</span>
+          <strong id="gdCartTotalAmount">۰ تومان</strong>
+        </div>
+        <button type="button" class="gdac-btn gdac-btn-primary gdac-btn-block" id="gdCartCheckoutBtn">
+          ادامه و پرداخت
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="gd-cart-toast" id="gdCartToast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="JS/landing.js?v=20261222-1"></script>
 </body>
 </html>

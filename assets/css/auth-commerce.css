@@ -1,0 +1,1137 @@
+/* ==========================================================================
+   Game District / Metro Game — Auth, Cart Drawer, Checkout & Profile Styles
+   Reuses existing landing.css design tokens for full dark/light theme parity.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../fonts/vazirmatn/Vazirmatn-UI-FD-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../fonts/vazirmatn/Vazirmatn-UI-FD-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../fonts/vazirmatn/Vazirmatn-UI-FD-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../fonts/vazirmatn/Vazirmatn-UI-FD-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('../fonts/vazirmatn/Vazirmatn-UI-FD-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --gdac-bg: #07090f;
+  --gdac-surface: rgba(14, 19, 32, 0.84);
+  --gdac-surface-solid: #0f1525;
+  --gdac-surface-soft: rgba(255, 255, 255, 0.04);
+  --gdac-border: rgba(255, 255, 255, 0.1);
+  --gdac-border-strong: rgba(124, 140, 255, 0.35);
+  --gdac-text: #f1f5ff;
+  --gdac-text-secondary: #9aa7c7;
+  --gdac-text-muted: #7080a4;
+  --gdac-accent: #6366f1;
+  --gdac-accent-2: #0ea5e9;
+  --gdac-success: #10b981;
+  --gdac-warning: #f59e0b;
+  --gdac-danger: #ef4444;
+  --gdac-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.72);
+  --gdac-ring: 0 0 0 3px rgba(99, 102, 241, 0.24);
+  --gdac-radius: 20px;
+}
+
+[data-theme='light'] {
+  --gdac-bg: #f4f6fb;
+  --gdac-surface: rgba(255, 255, 255, 0.9);
+  --gdac-surface-solid: #ffffff;
+  --gdac-surface-soft: rgba(15, 23, 42, 0.04);
+  --gdac-border: rgba(15, 23, 42, 0.1);
+  --gdac-border-strong: rgba(79, 70, 229, 0.32);
+  --gdac-text: #0f172a;
+  --gdac-text-secondary: #475569;
+  --gdac-text-muted: #64748b;
+  --gdac-accent: #4f46e5;
+  --gdac-accent-2: #0284c7;
+  --gdac-success: #059669;
+  --gdac-warning: #d97706;
+  --gdac-danger: #dc2626;
+  --gdac-shadow: 0 24px 60px -28px rgba(15, 23, 42, 0.18);
+  --gdac-ring: 0 0 0 3px rgba(79, 70, 229, 0.18);
+}
+
+/* Guarantee author display rules (grid/flex) never override the hidden attribute */
+.gdac-body [hidden],
+.gd-cart-backdrop [hidden],
+.gdac-icon-btn [hidden],
+.gd-cart-badge[hidden] {
+  display: none !important;
+}
+
+/* Header Cart Button (Landing page) */
+.gd-cart-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+  color: var(--gdac-text);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.gd-cart-btn:hover {
+  border-color: var(--gdac-border-strong);
+  transform: translateY(-1px);
+}
+
+.gd-cart-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+.gd-cart-badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6366f1, #0ea5e9);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 19px;
+  text-align: center;
+  box-shadow: 0 6px 16px -4px rgba(99, 102, 241, 0.7);
+}
+
+.gd-cart-badge[hidden] {
+  display: none;
+}
+
+/* Cart Drawer (Landing Page) */
+.gd-cart-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(3, 6, 14, 0.62);
+  backdrop-filter: blur(8px);
+  display: flex;
+  justify-content: flex-start;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.gd-cart-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gd-cart-drawer {
+  width: min(440px, 100vw);
+  height: 100%;
+  background: var(--gdac-surface-solid);
+  border-inline-start: 1px solid var(--gdac-border);
+  box-shadow: var(--gdac-shadow);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-28px);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--gdac-text);
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+}
+
+.gd-cart-backdrop.is-open .gd-cart-drawer {
+  transform: translateX(0);
+}
+
+.gd-cart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--gdac-border);
+}
+
+.gd-cart-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.gd-cart-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--gdac-text-secondary);
+}
+
+.gd-cart-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gd-cart-empty {
+  margin: auto 0;
+  text-align: center;
+  padding: 36px 20px;
+  border: 1px dashed var(--gdac-border);
+  border-radius: 16px;
+  color: var(--gdac-text-secondary);
+}
+
+.gd-cart-empty strong {
+  display: block;
+  color: var(--gdac-text);
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.gd-cart-item {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+}
+
+.gd-cart-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gd-cart-item-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.gd-cart-item-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--gdac-text-secondary);
+}
+
+.gd-cart-remove {
+  border: 0;
+  background: transparent;
+  color: var(--gdac-danger);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.gd-cart-remove:hover {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.gd-cart-item-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gd-cart-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--gdac-border);
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--gdac-bg);
+}
+
+.gd-cart-qty button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--gdac-surface-soft);
+  color: var(--gdac-text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gd-cart-qty span {
+  min-width: 58px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.gd-cart-price {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--gdac-text);
+}
+
+.gd-cart-foot {
+  border-top: 1px solid var(--gdac-border);
+  padding: 18px 22px 22px;
+  display: grid;
+  gap: 12px;
+  background: var(--gdac-surface);
+}
+
+.gd-cart-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  color: var(--gdac-text-secondary);
+}
+
+.gd-cart-summary-row.is-total {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--gdac-text);
+  padding-top: 8px;
+  border-top: 1px solid var(--gdac-border);
+}
+
+.gd-cart-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  z-index: 160;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.gd-cart-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==========================================================================
+   STANDALONE AUTH / CHECKOUT / PROFILE PAGES
+   ========================================================================== */
+.gdac-body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+  background:
+    radial-gradient(900px 480px at 85% -5%, rgba(99, 102, 241, 0.2), transparent 62%),
+    radial-gradient(760px 440px at 10% 105%, rgba(14, 165, 233, 0.16), transparent 62%),
+    var(--gdac-bg);
+  color: var(--gdac-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-theme='light'] .gdac-body {
+  background:
+    radial-gradient(900px 480px at 85% -5%, rgba(79, 70, 229, 0.1), transparent 62%),
+    radial-gradient(760px 440px at 10% 105%, rgba(2, 132, 199, 0.08), transparent 62%),
+    var(--gdac-bg);
+}
+
+.gdac-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--gdac-bg) 78%, transparent);
+  border-bottom: 1px solid var(--gdac-border);
+}
+
+.gdac-topbar-inner {
+  width: min(1160px, 100% - 32px);
+  margin: 0 auto;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gdac-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gdac-text);
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.gdac-brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--gdac-border);
+}
+
+.gdac-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gdac-wrap {
+  width: min(1160px, 100% - 32px);
+  margin: 0 auto;
+  padding: 36px 0 64px;
+}
+
+.gdac-wrap-narrow {
+  width: min(920px, 100% - 32px);
+  margin: 0 auto;
+  padding: 36px 0 64px;
+}
+
+.gdac-hero-head {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 30px;
+}
+
+.gdac-eyebrow {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gdac-accent);
+  margin-bottom: 8px;
+}
+
+.gdac-hero-head h1 {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 3.6vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.gdac-hero-head p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--gdac-text-secondary);
+}
+
+/* Mobile Tab Switcher on Login Page */
+.gdac-mobile-tabs {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface);
+  margin-bottom: 18px;
+}
+
+.gdac-mobile-tab {
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gdac-text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.gdac-mobile-tab.is-active {
+  background: linear-gradient(135deg, #6366f1, #0ea5e9);
+  color: #fff;
+}
+
+/* Dual Path Login Grid */
+.gdac-auth-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr;
+  gap: 22px;
+  align-items: start;
+}
+
+/* Single Centered Auth Card Shell (Unified Login -> Expandable Register) */
+.gdac-single-shell {
+  width: min(460px, 100%);
+  margin: 0 auto;
+}
+
+.gdac-single-shell.is-wide {
+  width: min(620px, 100%);
+}
+
+.gdac-auth-card-anim {
+  animation: gdacCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gdacCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gdac-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
+  color: var(--gdac-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gdac-divider::before,
+.gdac-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--gdac-border);
+}
+
+.gdac-register-cta {
+  text-align: center;
+  display: grid;
+  gap: 10px;
+}
+
+.gdac-register-cta p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gdac-text-secondary);
+}
+
+.gdac-card {
+  border-radius: var(--gdac-radius);
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--gdac-shadow);
+  padding: 28px;
+}
+
+.gdac-card.is-highlighted {
+  border-color: var(--gdac-border-strong);
+}
+
+.gdac-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.gdac-card-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(14, 165, 233, 0.16));
+  border: 1px solid var(--gdac-border-strong);
+  color: #a5b4fc;
+}
+
+[data-theme='light'] .gdac-card-icon {
+  color: #4f46e5;
+}
+
+.gdac-card-icon.is-staff {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(14, 165, 233, 0.14));
+  border-color: rgba(16, 185, 129, 0.34);
+  color: #34d399;
+}
+
+[data-theme='light'] .gdac-card-icon.is-staff {
+  color: #059669;
+}
+
+.gdac-card-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.gdac-card-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gdac-text-muted);
+  margin-bottom: 4px;
+}
+
+.gdac-card-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.gdac-card-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--gdac-text-secondary);
+}
+
+/* Progress Steps for Customer Auth */
+.gdac-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.gdac-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gdac-text-muted);
+}
+
+.gdac-step.is-active {
+  border-color: var(--gdac-border-strong);
+  color: var(--gdac-text);
+  background: rgba(99, 102, 241, 0.12);
+}
+
+.gdac-step.is-done {
+  border-color: rgba(16, 185, 129, 0.34);
+  color: var(--gdac-success);
+}
+
+.gdac-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* Notices */
+.gdac-notice {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--gdac-text-secondary);
+  margin-bottom: 16px;
+}
+
+.gdac-notice.is-accent {
+  border-color: var(--gdac-border-strong);
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--gdac-text);
+}
+
+.gdac-notice.is-warning {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--gdac-text);
+}
+
+.gdac-notice.is-success {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--gdac-text);
+}
+
+.gdac-dev-otp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(245, 158, 11, 0.35);
+}
+
+.gdac-dev-otp code {
+  direction: ltr;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--gdac-warning);
+}
+
+/* Forms */
+.gdac-form {
+  display: grid;
+  gap: 14px;
+}
+
+.gdac-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.gdac-field {
+  display: grid;
+  gap: 6px;
+}
+
+.gdac-field.is-full {
+  grid-column: 1 / -1;
+}
+
+.gdac-field label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gdac-text);
+}
+
+.gdac-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-bg);
+  color: var(--gdac-text);
+  font-family: inherit;
+  font-size: 14px;
+  box-sizing: border-box;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.gdac-input:focus {
+  outline: none;
+  border-color: var(--gdac-accent);
+  box-shadow: var(--gdac-ring);
+}
+
+.gdac-input.is-ltr {
+  direction: ltr;
+  text-align: left;
+}
+
+.gdac-input.is-otp {
+  direction: ltr;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.35em;
+  min-height: 54px;
+}
+
+.gdac-hint {
+  font-size: 12px;
+  color: var(--gdac-text-muted);
+}
+
+.gdac-error {
+  min-height: 18px;
+  margin: 0;
+  font-size: 12.8px;
+  font-weight: 600;
+  color: var(--gdac-danger);
+}
+
+/* Contact Channel Radio Buttons */
+.gdac-channel-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.gdac-channel-btn {
+  min-height: 42px;
+  border-radius: 11px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-bg);
+  color: var(--gdac-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.gdac-channel-btn.is-active {
+  border-color: var(--gdac-accent);
+  background: rgba(99, 102, 241, 0.16);
+  color: var(--gdac-text);
+}
+
+/* Logo Upload */
+.gdac-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--gdac-border);
+  background: var(--gdac-surface-soft);
+}
+
+.gdac-logo-preview {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-bg);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  color: var(--gdac-text-muted);
+}
+
+.gdac-logo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gdac-logo-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--gdac-text-secondary);
+}
+
+.gdac-logo-meta strong {
+  display: block;
+  color: var(--gdac-text);
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.gdac-logo-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Buttons */
+.gdac-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.gdac-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gdac-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.gdac-btn-primary {
+  background: linear-gradient(135deg, #6366f1, #0ea5e9);
+  color: #fff;
+  box-shadow: 0 12px 28px -12px rgba(99, 102, 241, 0.7);
+}
+
+.gdac-btn-secondary {
+  background: var(--gdac-surface-soft);
+  border-color: var(--gdac-border);
+  color: var(--gdac-text);
+}
+
+.gdac-btn-ghost {
+  background: transparent;
+  color: var(--gdac-text-secondary);
+}
+
+.gdac-btn-danger {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.34);
+  color: var(--gdac-danger);
+}
+
+.gdac-btn-sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+.gdac-btn-block {
+  width: 100%;
+}
+
+.gdac-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+  color: var(--gdac-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.gdac-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.gdac-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Checkout Layout */
+.gdac-checkout-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.gdac-order-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--gdac-border);
+}
+
+.gdac-order-item > div:first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.gdac-order-item:last-child {
+  border-bottom: 0;
+}
+
+.gdac-order-total {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--gdac-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.gdac-summary-kv {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.gdac-kv-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+}
+
+.gdac-kv-box span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--gdac-text-muted);
+  margin-bottom: 4px;
+}
+
+.gdac-kv-box strong {
+  font-size: 13.5px;
+  color: var(--gdac-text);
+  word-break: break-word;
+}
+
+/* Profile Layout */
+.gdac-profile-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.gdac-sub-card {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--gdac-border);
+  background: var(--gdac-surface-soft);
+  display: grid;
+  gap: 8px;
+}
+
+.gdac-sub-card + .gdac-sub-card {
+  margin-top: 12px;
+}
+
+.gdac-status-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gdac-success);
+}
+
+.gdac-status-text.is-warning {
+  color: var(--gdac-warning);
+}
+
+.gdac-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.gdac-receipt {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.gdac-receipt-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 16px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  color: var(--gdac-success);
+}
+
+.gdac-receipt-icon svg {
+  width: 30px;
+  height: 30px;
+}
+
+@media (max-width: 920px) {
+  .gdac-auth-grid,
+  .gdac-checkout-grid,
+  .gdac-profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gdac-mobile-tabs {
+    display: grid;
+  }
+
+  .gdac-auth-grid[data-active-tab='customer'] [data-auth-panel='support'],
+  .gdac-auth-grid[data-active-tab='support'] [data-auth-panel='customer'] {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .gdac-card {
+    padding: 20px;
+  }
+
+  .gdac-form-grid,
+  .gdac-summary-kv {
+    grid-template-columns: 1fr;
+  }
+
+  .gdac-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .gdac-step {
+    padding: 8px 6px;
+    font-size: 11px;
+    justify-content: center;
+    text-align: center;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .gdac-channel-group {
+    grid-template-columns: 1fr;
+  }
+
+  .gdac-logo-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gdac-topbar-inner {
+    height: 62px;
+  }
+}

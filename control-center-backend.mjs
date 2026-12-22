@@ -7,7 +7,7 @@
 import { readFile, writeFile, rename, mkdir, access } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   INTERNAL_ROLES,
   SUBSCRIPTION_PLANS,
@@ -43,6 +43,27 @@ import {
   buildInitialPasswordFromBytes,
   buildEmptyTenantDataDefaults,
 } from './JS/tenant-provisioning.mjs';
+import {
+  PLAN_CATALOG,
+  parseIdentifier,
+  maskIdentifier,
+  normalizePhone,
+  normalizeEmail,
+  isValidPhone,
+  isValidEmail,
+  normalizeOtpCode,
+  isValidOtpCode,
+  validateCustomerProfile,
+  isProfileComplete,
+  mergeProfileDefaults,
+  normalizeCartItems,
+  mergeCarts,
+  calculateCartSummary,
+  sanitizeReturnUrl,
+  toControlCenterPlanId,
+  fromControlCenterPlanId,
+  formatToman,
+} from './JS/auth-commerce.mjs';
 
 const BASE_DIR = fileURLToPath(new URL('.', import.meta.url));
 const TENANTS_ROOT = resolve(BASE_DIR, 'tenants');
@@ -53,11 +74,18 @@ const PUBLIC_RATE_LIMIT_MAX = 15;
 const AUTH_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const AUTH_RATE_LIMIT_MAX = 25;
 const TENANT_SESSION_COOKIE = 'mg_tenant_session';
+const STAFF_SESSION_COOKIE = 'mg_staff_session';
+const CUSTOMER_SESSION_COOKIE = 'mg_customer_session';
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
 const DUMMY_SCRYPT_SALT = '00112233445566778899aabbccddeeff';
 const DUMMY_SCRYPT_HASH = scryptSync('dummy-control-center-timing-equalizer', DUMMY_SCRYPT_SALT, 64).toString('hex');
 
 const sessions = new Map();
 const tenantSessions = new Map();
+const customerSessions = new Map();
+const otpChallenges = new Map();
+const otpRateHits = new Map();
 const publicRateHits = new Map();
 const authRateHits = new Map();
 const tenantAuthRateHits = new Map();
@@ -711,6 +739,8 @@ async function readStore() {
     parsed.tenants ||= [];
     parsed.tickets ||= [];
     parsed.activities ||= [];
+    parsed.customerAccounts ||= [];
+    parsed.orders ||= [];
     return parsed;
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -816,15 +846,34 @@ function revokeSessionsForStaff(staffId, exceptToken = null) {
   }
 }
 
-function getSessionFromRequest(request) {
-  const authHeader = String(request.headers.authorization || '');
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+export function getStaffSessionFromRequest(request) {
+  const authHeader = String(request.headers?.authorization || '');
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const cookies = parseCookies(request);
+  const cookieToken = String(cookies[STAFF_SESSION_COOKIE] || '').trim();
+  const token = bearerToken || cookieToken;
   if (!token) return null;
   const session = sessions.get(token);
   if (!session) return null;
   if (Date.now() > session.expiresAt) {
     sessions.delete(token);
+    return null;
+  }
+  return { ...session, authSource: bearerToken ? 'bearer' : 'cookie' };
+}
+
+function getSessionFromRequest(request) {
+  return getStaffSessionFromRequest(request);
+}
+
+export function getCustomerSessionFromRequest(request) {
+  const cookies = parseCookies(request);
+  const token = String(cookies[CUSTOMER_SESSION_COOKIE] || '').trim();
+  if (!token) return null;
+  const session = customerSessions.get(token);
+  if (!session) return null;
+  if (Date.now() > session.expiresAt) {
+    customerSessions.delete(token);
     return null;
   }
   return session;
@@ -1052,12 +1101,13 @@ async function readJsonBody(request, maxBytes = 128 * 1024) {
   }
 }
 
-function sendJson(response, status, body) {
+function sendJson(response, status, body, extraHeaders = {}) {
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': String(payload.byteLength),
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   }).end(payload);
 }
 
@@ -1332,7 +1382,9 @@ export async function handleControlCenterApi(request, response, pathname) {
       const session = createSession(adminStaff);
       return { token: session.token, state: sanitizeStoreForClient(store, session) };
     });
-    return sendJson(response, 201, result);
+    return sendJson(response, 201, result, {
+      'Set-Cookie': buildNamedSessionCookie(STAFF_SESSION_COOKIE, result.token, request, false),
+    });
   }
 
   // 3. Login strictly with manager-defined username + verified password
@@ -1353,18 +1405,46 @@ export async function handleControlCenterApi(request, response, pathname) {
       return sendJson(response, 409, { error: 'ابتدا باید نام کاربری مدیر و رمز عبور اولیه مرکز کنترل را تعریف کنید.' });
     }
 
-    const staff = store.team.find(
+    const envSalesUser = normalizeUsername(process.env.SALES_USERNAME || '');
+    const envSalesPass = String(process.env.SALES_PASSWORD ?? '');
+    const isEnvSalesMatch =
+      Boolean(envSalesUser && envSalesPass) &&
+      username === envSalesUser &&
+      safeEqualStrings(passcode, envSalesPass);
+
+    let staff = store.team.find(
       (m) => m.active !== false && normalizeUsername(m.username) === username
     );
-    if (!verifyStaffPassword(store, staff, passcode)) {
+
+    if (isEnvSalesMatch) {
+      if (!staff) {
+        staff = {
+          id: 'staff-sales-env',
+          name: 'تیم فروش و پشتیبانی',
+          username: envSalesUser,
+          role: 'manager',
+          title: 'فروش و پشتیبانی',
+          email: 'sales@metrogame.ir',
+          active: true,
+        };
+      }
+    } else if (!verifyStaffPassword(store, staff, passcode)) {
       return sendJson(response, 401, { error: 'نام کاربری یا رمز عبور نادرست است.' });
     }
 
     const session = createSession(staff);
-    return sendJson(response, 200, {
-      token: session.token,
-      state: sanitizeStoreForClient(store, session),
-    });
+    return sendJson(
+      response,
+      200,
+      {
+        token: session.token,
+        redirectTo: '/control-center',
+        state: sanitizeStoreForClient(store, session),
+      },
+      {
+        'Set-Cookie': buildNamedSessionCookie(STAFF_SESSION_COOKIE, session.token, request, false),
+      }
+    );
   }
 
   // 4. Public inquiry submission (from Landing Page or external web forms)
@@ -1391,16 +1471,33 @@ export async function handleControlCenterApi(request, response, pathname) {
     });
   }
 
-  // ---- AUTHENTICATION BARRIER FOR ALL INTERNAL CONTROL CENTER ENDPOINTS ----
+  // ---- AUTHENTICATION & RBAC BARRIER FOR ALL INTERNAL CONTROL CENTER ENDPOINTS ----
   const session = getSessionFromRequest(request);
   if (!session) {
+    const customerSession = getCustomerSessionFromRequest(request);
+    const tenantCtx = await getActiveTenantContext(request);
+    if (customerSession || tenantCtx) {
+      return sendJson(response, 403, {
+        error: 'دسترسی غیرمجاز: حساب کاربری شما اجازه دسترسی به داشبورد فروش و پشتیبانی را ندارد.',
+      });
+    }
     return sendJson(response, 401, { error: 'برای دسترسی به مرکز کنترل باید وارد حساب کاربری داخلی شوید.' });
+  }
+  if (session.authSource === 'cookie' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    if (!verifySameOriginRequest(request)) {
+      return sendJson(response, 403, { error: 'درخواست از مبدا غیرمجاز مسدود شد.' });
+    }
   }
 
   // 5. Logout
   if (pathname === '/api/control-center/auth/logout' && method === 'POST') {
     sessions.delete(session.token);
-    return sendJson(response, 200, { ok: true });
+    return sendJson(
+      response,
+      200,
+      { ok: true },
+      { 'Set-Cookie': buildNamedSessionCookie(STAFF_SESSION_COOKIE, '', request, true) }
+    );
   }
 
   // 6. Switch active internal staff profile (Platform Admin Only — server-enforced RBAC)
@@ -2158,10 +2255,10 @@ function isHttpsRequest(request) {
   return Boolean(request.socket?.encrypted);
 }
 
-function buildTenantSessionCookie(token, request, clear = false) {
+function buildNamedSessionCookie(cookieName, token, request, clear = false) {
   const secure = isHttpsRequest(request);
   const parts = [
-    `${TENANT_SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
+    `${cookieName}=${clear ? '' : encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     clear ? 'Max-Age=0' : `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
@@ -2172,6 +2269,10 @@ function buildTenantSessionCookie(token, request, clear = false) {
     parts.push('SameSite=Lax');
   }
   return parts.join('; ');
+}
+
+function buildTenantSessionCookie(token, request, clear = false) {
+  return buildNamedSessionCookie(TENANT_SESSION_COOKIE, token, request, clear);
 }
 
 export function verifySameOriginRequest(request) {
@@ -2555,5 +2656,763 @@ export async function handleTenantApi(request, response, pathname) {
   }
 
   return sendJson(response, 404, { error: 'مسیر API پنل اختصاصی یافت نشد.' });
+}
+
+/* ============================================================================
+   CUSTOMER AUTHENTICATION (OTP), PROFILE, CART & CHECKOUT API (/api/customer/*)
+   Completely separated from internal sales & support staff authentication.
+   ============================================================================ */
+
+function checkOtpRateLimit(key) {
+  const now = Date.now();
+  const hits = (otpRateHits.get(key) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= 12) return false;
+  hits.push(now);
+  otpRateHits.set(key, hits);
+  return true;
+}
+
+function sanitizeCustomerAccount(account, store) {
+  if (!account) return null;
+  const fullName = `${account.firstName || ''} ${account.lastName || ''}`.trim();
+  const subs = (store.subscriptions || [])
+    .filter((s) => account.customerId && s.customerId === account.customerId)
+    .map((s) => {
+      const planId = fromControlCenterPlanId(s.planId);
+      const catalogPlan = PLAN_CATALOG.find((p) => p.id === planId) || PLAN_CATALOG[0];
+      return {
+        id: s.id,
+        planId,
+        planLabel: catalogPlan.title,
+        status: s.status,
+        paymentStatus: s.paymentStatus,
+        startDateLabel: s.startDateLabel || 'در انتظار فعال‌سازی',
+        expirationDateLabel: s.expirationDateLabel || 'تعیین نشده',
+        renewalStatus: s.renewalStatus || '',
+        notes: s.notes || '',
+        createdAt: s.createdAt,
+      };
+    });
+
+  const orders = (store.orders || [])
+    .filter((o) => o.customerAccountId === account.id)
+    .map((o) => ({
+      id: o.id,
+      items: o.items,
+      subtotal: o.subtotal,
+      total: o.total,
+      totalFormatted: formatToman(o.total),
+      currency: o.currency || 'تومان',
+      status: o.status,
+      paymentMethod: o.paymentMethod,
+      createdAt: o.createdAt,
+    }));
+
+  const tenant = (store.tenants || []).find(
+    (t) => account.customerId && t.customerId === account.customerId
+  );
+
+  return {
+    id: account.id,
+    customerId: account.customerId || '',
+    role: 'customer',
+    firstName: account.firstName || '',
+    lastName: account.lastName || '',
+    fullName,
+    centerName: account.centerName || '',
+    phone: account.phone || '',
+    email: account.email || '',
+    city: account.city || '',
+    logoDataUrl: isSafeLogoDataUrl(account.logoDataUrl) ? account.logoDataUrl : '',
+    preferredContact: account.preferredContact || 'phone',
+    verifiedMethods: Array.isArray(account.verifiedMethods) ? account.verifiedMethods : [],
+    profileComplete: isProfileComplete(account),
+    cart: calculateCartSummary(account.cartItems || []),
+    subscriptions: subs,
+    orders,
+    dashboardUrl: tenant ? `/p/${tenant.slug}` : '/',
+    hasDedicatedTenant: Boolean(tenant),
+    createdAt: account.createdAt,
+    updatedAt: account.updatedAt,
+  };
+}
+
+function syncCustomerRecordFromAccount(store, account, nowIso) {
+  store.customers ||= [];
+  let customer =
+    (account.customerId && store.customers.find((c) => c.id === account.customerId)) ||
+    (account.phone && store.customers.find((c) => c.phone === account.phone)) ||
+    (account.email && store.customers.find((c) => String(c.email || '').toLowerCase() === account.email.toLowerCase()));
+
+  const fullName = `${account.firstName || ''} ${account.lastName || ''}`.trim() || 'مشتری جدید';
+  if (!customer) {
+    customer = {
+      id: uid('cust'),
+      name: fullName,
+      centerName: account.centerName || 'در انتظار تکمیل اطلاعات',
+      city: account.city || '',
+      phone: account.phone || '',
+      email: account.email || '',
+      stationCount: 'در انتظار تکمیل اطلاعات سالن',
+      contactChannel: account.preferredContact || 'phone',
+      requestedFeatures: [],
+      logoDataUrl: isSafeLogoDataUrl(account.logoDataUrl) ? account.logoDataUrl : '',
+      assignedTo: '',
+      createdAt: nowIso,
+      lastContactAt: '',
+      contactAttempts: 0,
+      tags: ['حساب مشتری سایت', ...(account.logoDataUrl ? ['دارای لوگو'] : [])],
+      isDemo: false,
+    };
+    store.customers.unshift(customer);
+  } else {
+    customer.name = fullName;
+    if (account.centerName) customer.centerName = account.centerName;
+    if (account.city) customer.city = account.city;
+    if (account.phone) customer.phone = account.phone;
+    if (account.email) customer.email = account.email;
+    if (account.preferredContact) customer.contactChannel = account.preferredContact;
+    if (account.logoDataUrl !== undefined) {
+      customer.logoDataUrl = isSafeLogoDataUrl(account.logoDataUrl) ? account.logoDataUrl : '';
+    }
+  }
+  account.customerId = customer.id;
+  return customer;
+}
+
+export async function handleCustomerApi(request, response, pathname) {
+  const method = request.method;
+
+  // 1. Current customer session & profile
+  if (pathname === '/api/customer/me' && method === 'GET') {
+    const sess = getCustomerSessionFromRequest(request);
+    if (!sess) {
+      return sendJson(response, 200, { authenticated: false });
+    }
+    const store = await readStore();
+    const account = (store.customerAccounts || []).find((a) => a.id === sess.accountId);
+    if (!account) {
+      customerSessions.delete(sess.token);
+      return sendJson(
+        response,
+        200,
+        { authenticated: false },
+        { 'Set-Cookie': buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, '', request, true) }
+      );
+    }
+    const sanitized = sanitizeCustomerAccount(account, store);
+    return sendJson(response, 200, {
+      authenticated: true,
+      role: 'customer',
+      profileComplete: sanitized.profileComplete,
+      customer: sanitized,
+    });
+  }
+
+  // 2. Request OTP (mobile phone OR email)
+  if (pathname === '/api/customer/otp/request' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const parsed = parseIdentifier(body.identifier);
+    if (!parsed.ok) {
+      return sendJson(response, 400, { error: parsed.error });
+    }
+    const ip = String(request.socket?.remoteAddress || 'unknown');
+    if (!checkOtpRateLimit(`ip:${ip}`) || !checkOtpRateLimit(`id:${parsed.value}`)) {
+      return sendJson(response, 429, {
+        error: 'تعداد درخواست‌های کد تایید بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.',
+      });
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const { salt, hash } = hashPasscode(code);
+    const challengeKey = `${parsed.method}:${parsed.value}`;
+    otpChallenges.set(challengeKey, {
+      method: parsed.method,
+      identifier: parsed.value,
+      codeSalt: salt,
+      codeHash: hash,
+      expiresAt: Date.now() + OTP_TTL_MS,
+      attempts: 0,
+      maxAttempts: OTP_MAX_ATTEMPTS,
+    });
+
+    const providerConfigured = Boolean(String(process.env.OTP_PROVIDER || '').trim());
+    const payload = {
+      ok: true,
+      method: parsed.method,
+      identifier: parsed.value,
+      maskedIdentifier: maskIdentifier(parsed.method, parsed.value),
+      expiresInSec: Math.floor(OTP_TTL_MS / 1000),
+      devMode: !providerConfigured,
+      message: providerConfigured
+        ? parsed.method === 'phone'
+          ? 'کد تایید ۶ رقمی به شماره موبایل شما پیامک شد.'
+          : 'کد تایید ۶ رقمی به نشانی ایمیل شما ارسال شد.'
+        : 'در حالت توسعه، کد تایید به‌صورت شبیه‌سازی‌شده نمایش داده شده است (سرویس پیامک/ایمیل متصل نیست).',
+    };
+    if (!providerConfigured) {
+      payload.devOtp = code;
+    }
+    return sendJson(response, 200, payload);
+  }
+
+  // 3. Verify OTP → login existing customer OR create new customer account
+  if (pathname === '/api/customer/otp/verify' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const parsed = parseIdentifier(body.identifier);
+    if (!parsed.ok) {
+      return sendJson(response, 400, { error: parsed.error });
+    }
+    const otp = normalizeOtpCode(body.code);
+    if (!isValidOtpCode(otp)) {
+      return sendJson(response, 400, { error: 'کد تایید باید دقیقاً ۶ رقم باشد.' });
+    }
+
+    const challengeKey = `${parsed.method}:${parsed.value}`;
+    const challenge = otpChallenges.get(challengeKey);
+    if (!challenge) {
+      return sendJson(response, 400, { error: 'کد تایید فعالی یافت نشد. ابتدا کد جدید دریافت کنید.' });
+    }
+    if (Date.now() > challenge.expiresAt) {
+      otpChallenges.delete(challengeKey);
+      return sendJson(response, 400, { error: 'کد تایید منقضی شده است. لطفاً کد جدید دریافت کنید.' });
+    }
+    if (challenge.attempts >= challenge.maxAttempts) {
+      otpChallenges.delete(challengeKey);
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های اشتباه بیش از حد مجاز است. کد جدید دریافت کنید.' });
+    }
+
+    const { hash } = hashPasscode(otp, challenge.codeSalt);
+    if (!safeEqualStrings(hash, challenge.codeHash)) {
+      challenge.attempts += 1;
+      const remaining = Math.max(0, challenge.maxAttempts - challenge.attempts);
+      return sendJson(response, 401, {
+        error: remaining > 0
+          ? `کد تایید اشتباه است. (${remaining} تلاش باقی‌مانده)`
+          : 'کد تایید اشتباه بود و باطل شد. لطفاً کد جدید دریافت کنید.',
+      });
+    }
+
+    otpChallenges.delete(challengeKey);
+    const safeReturn = sanitizeReturnUrl(body.returnUrl, '');
+    const localCartItems = normalizeCartItems(body.cartItems || []);
+
+    const outcome = await mutateStore((store) => {
+      store.customerAccounts ||= [];
+      const nowIso = new Date().toISOString();
+      let account = store.customerAccounts.find((a) =>
+        parsed.method === 'phone'
+          ? a.phone === parsed.value
+          : String(a.email || '').toLowerCase() === parsed.value
+      );
+      let isNewUser = false;
+      if (!account) {
+        isNewUser = true;
+        const defaults = mergeProfileDefaults({}, parsed.method, parsed.value);
+        account = {
+          id: uid('cacc'),
+          customerId: '',
+          role: 'customer',
+          ...defaults,
+          verifiedMethods: [parsed.method],
+          cartItems: localCartItems,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          lastLoginAt: nowIso,
+        };
+        store.customerAccounts.unshift(account);
+      } else {
+        account.lastLoginAt = nowIso;
+        account.updatedAt = nowIso;
+        account.verifiedMethods ||= [];
+        if (!account.verifiedMethods.includes(parsed.method)) {
+          account.verifiedMethods.push(parsed.method);
+        }
+        if (localCartItems.length > 0) {
+          account.cartItems = mergeCarts(account.cartItems || [], localCartItems);
+        }
+        const merged = mergeProfileDefaults(account, parsed.method, parsed.value);
+        Object.assign(account, merged);
+      }
+
+      const sanitized = sanitizeCustomerAccount(account, store);
+      return { accountId: account.id, isNewUser, profileComplete: sanitized.profileComplete, customer: sanitized };
+    });
+
+    const token = randomBytes(32).toString('hex');
+    customerSessions.set(token, {
+      token,
+      accountId: outcome.accountId,
+      role: 'customer',
+      expiresAt: Date.now() + SESSION_TTL_MS,
+    });
+
+    const nextRedirect = !outcome.profileComplete
+      ? ''
+      : safeReturn || outcome.customer.dashboardUrl || '/profile.html';
+
+    return sendJson(
+      response,
+      200,
+      {
+        ok: true,
+        authenticated: true,
+        isNewUser: outcome.isNewUser,
+        profileComplete: outcome.profileComplete,
+        customer: outcome.customer,
+        redirectTo: nextRedirect,
+      },
+      {
+        'Set-Cookie': buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false),
+      }
+    );
+  }
+
+  // ---- AUTH BARRIER FOR PROTECTED CUSTOMER ENDPOINTS ----
+  const session = getCustomerSessionFromRequest(request);
+  if (!session) {
+    return sendJson(response, 401, { error: 'برای انجام این عملیات ابتدا وارد حساب کاربری مشتری شوید.' });
+  }
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !verifySameOriginRequest(request)) {
+    return sendJson(response, 403, { error: 'درخواست از مبدا غیرمجاز مسدود شد.' });
+  }
+
+  // 4. Customer logout
+  if (pathname === '/api/customer/logout' && method === 'POST') {
+    customerSessions.delete(session.token);
+    return sendJson(
+      response,
+      200,
+      { ok: true },
+      { 'Set-Cookie': buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, '', request, true) }
+    );
+  }
+
+  // 5. Save / update customer profile
+  if (pathname === '/api/customer/profile' && method === 'POST') {
+    const body = await readJsonBody(request, 360 * 1024);
+    const check = validateCustomerProfile(body);
+    if (!check.ok) {
+      const firstError = Object.values(check.errors)[0] || 'اطلاعات پروفایل ناقص است.';
+      return sendJson(response, 400, { error: firstError, errors: check.errors });
+    }
+    if (check.normalized.logoDataUrl && !verifyRasterLogoMagicBytes(check.normalized.logoDataUrl)) {
+      return sendJson(response, 400, {
+        error: 'فایل لوگو معتبر نیست. فقط تصویر واقعی PNG، JPG یا WebP مجاز است.',
+      });
+    }
+
+    const rawPassword = typeof body.password === 'string' ? body.password.trim() : '';
+    if (rawPassword && (rawPassword.length < 6 || rawPassword.length > 128)) {
+      return sendJson(response, 400, {
+        error: 'رمز عبور حساب کاربری باید بین ۶ تا ۱۲۸ کاراکتر باشد.',
+      });
+    }
+
+    const safeReturn = sanitizeReturnUrl(body.returnUrl, '');
+    const updated = await mutateStore((store) => {
+      const account = (store.customerAccounts || []).find((a) => a.id === session.accountId);
+      if (!account) {
+        throw Object.assign(new Error('حساب کاربری یافت نشد.'), { status: 404 });
+      }
+      const nowIso = new Date().toISOString();
+      account.firstName = check.normalized.firstName;
+      account.lastName = check.normalized.lastName;
+      account.centerName = check.normalized.centerName;
+      account.phone = check.normalized.phone;
+      account.email = check.normalized.email;
+      account.city = check.normalized.city;
+      account.preferredContact = check.normalized.preferredContact;
+      if (body.removeLogo) {
+        account.logoDataUrl = '';
+      } else if (check.normalized.logoDataUrl) {
+        account.logoDataUrl = check.normalized.logoDataUrl;
+      }
+      if (rawPassword) {
+        const { salt, hash } = hashPasscode(rawPassword);
+        account.passwordSalt = salt;
+        account.passwordHash = hash;
+      }
+      account.updatedAt = nowIso;
+
+      syncCustomerRecordFromAccount(store, account, nowIso);
+      return sanitizeCustomerAccount(account, store);
+    });
+
+    const fallbackDest =
+      updated.cart?.itemCount > 0
+        ? '/checkout.html'
+        : updated.hasDedicatedTenant
+          ? updated.dashboardUrl
+          : '/landing#pricing';
+
+    return sendJson(response, 200, {
+      ok: true,
+      profileComplete: updated.profileComplete,
+      customer: updated,
+      redirectTo: safeReturn || fallbackDest,
+    });
+  }
+
+  // 6. Get / replace customer cart
+  if (pathname === '/api/customer/cart' && method === 'GET') {
+    const store = await readStore();
+    const account = (store.customerAccounts || []).find((a) => a.id === session.accountId);
+    if (!account) return sendJson(response, 404, { error: 'حساب کاربری یافت نشد.' });
+    return sendJson(response, 200, { cart: calculateCartSummary(account.cartItems || []) });
+  }
+
+  if (pathname === '/api/customer/cart' && method === 'PUT') {
+    const body = await readJsonBody(request);
+    const items = normalizeCartItems(body.items || []);
+    const cart = await mutateStore((store) => {
+      const account = (store.customerAccounts || []).find((a) => a.id === session.accountId);
+      if (!account) throw Object.assign(new Error('حساب کاربری یافت نشد.'), { status: 404 });
+      account.cartItems = items;
+      account.updatedAt = new Date().toISOString();
+      return calculateCartSummary(account.cartItems);
+    });
+    return sendJson(response, 200, { ok: true, cart });
+  }
+
+  // 7. Frictionless Checkout — reuses stored profile, computes prices server-side
+  if (pathname === '/api/customer/checkout' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const result = await mutateStore((store) => {
+      const account = (store.customerAccounts || []).find((a) => a.id === session.accountId);
+      if (!account) {
+        throw Object.assign(new Error('حساب کاربری یافت نشد.'), { status: 404 });
+      }
+      if (!isProfileComplete(account)) {
+        throw Object.assign(new Error('لطفاً پیش از پرداخت، اطلاعات پروفایل خود را تکمیل کنید.'), {
+          status: 400,
+          code: 'PROFILE_INCOMPLETE',
+        });
+      }
+
+      const incomingItems = Array.isArray(body.items) && body.items.length > 0
+        ? normalizeCartItems(body.items)
+        : normalizeCartItems(account.cartItems || []);
+      const summary = calculateCartSummary(incomingItems);
+      if (summary.items.length === 0) {
+        throw Object.assign(new Error('سبد خرید شما خالی است. ابتدا یک پلن اشتراک انتخاب کنید.'), {
+          status: 400,
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const customer = syncCustomerRecordFromAccount(store, account, nowIso);
+      const orderNum = 5001 + (store.orders?.length || 0);
+      const orderId = `ORD-${orderNum}`;
+
+      store.orders ||= [];
+      store.subscriptions ||= [];
+      store.requests ||= [];
+      store.activities ||= [];
+
+      const subscriptionIds = [];
+      for (const item of summary.items) {
+        const ccPlanId = toControlCenterPlanId(item.planId);
+        const subId = `SUB-${205 + store.subscriptions.length}`;
+        const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date());
+        const endDate = new Date(Date.now() + item.quantity * 30 * 24 * 3600 * 1000);
+        const endLabel = new Intl.DateTimeFormat('fa-IR').format(endDate);
+
+        store.subscriptions.unshift({
+          id: subId,
+          customerId: customer.id,
+          centerName: customer.centerName,
+          planId: ccPlanId,
+          status: 'active',
+          paymentStatus: 'pending_verification',
+          startDateLabel: startLabel,
+          expirationDateLabel: endLabel,
+          renewalStatus: `${item.termLabel} · پرداخت آزمایشی`,
+          notes: `ثبت‌شده از سبد خرید (${orderId}) — در انتظار تایید درگاه پرداخت واقعی / تیم فروش.`,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          isDemo: false,
+        });
+        subscriptionIds.push(subId);
+
+        const nextReqNum = 1042 + store.requests.length;
+        store.requests.unshift({
+          id: `REQ-${nextReqNum}`,
+          customerId: customer.id,
+          customerName: customer.name,
+          centerName: customer.centerName,
+          city: customer.city || '',
+          phone: customer.phone,
+          email: customer.email || '',
+          planId: ccPlanId,
+          source: 'checkout_cart',
+          stationCount: customer.stationCount || '',
+          contactChannel: customer.contactChannel || 'phone',
+          requestedFeatures: [],
+          logoDataUrl: customer.logoDataUrl || '',
+          salesStatus: 'awaiting_payment',
+          pipelineStage: 'awaiting_payment',
+          assignedTo: '',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          nextFollowUpAt: shiftHours(Date.now(), 2),
+          contactAttempts: 0,
+          lastContactOutcome: '',
+          internalNotes: `سفارش سبد خرید ${orderId} · ${item.title} (${item.termLabel}) · مبلغ: ${item.lineTotalFormatted} (پرداخت شبیه‌سازی‌شده)`,
+          paymentVerified: false,
+          lossReason: '',
+          isDemo: false,
+        });
+      }
+
+      const order = {
+        id: orderId,
+        customerAccountId: account.id,
+        customerId: customer.id,
+        items: summary.items,
+        subtotal: summary.subtotal,
+        total: summary.total,
+        totalFormatted: summary.totalFormatted,
+        currency: summary.currency,
+        status: 'paid_sandbox',
+        paymentMethod: 'sandbox',
+        subscriptionIds,
+        createdAt: nowIso,
+      };
+      store.orders.unshift(order);
+
+      store.activities.unshift({
+        id: uid('act'),
+        customerId: customer.id,
+        kind: 'subscription',
+        title: `ثبت سفارش آنلاین ${orderId} (${summary.totalFormatted})`,
+        detail: `پلن‌ها: ${summary.items.map((i) => `${i.title} (${i.termLabel})`).join('، ')}`,
+        actorName: customer.name,
+        createdAt: nowIso,
+        tone: 'success',
+      });
+
+      // Clear cart after checkout
+      account.cartItems = [];
+      account.updatedAt = nowIso;
+
+      return {
+        order,
+        customer: sanitizeCustomerAccount(account, store),
+      };
+    });
+
+    return sendJson(response, 201, {
+      ok: true,
+      sandbox: true,
+      order: result.order,
+      customer: result.customer,
+      message: 'سفارش شما با پرداخت آزمایشی ثبت شد. برای تراکنش واقعی، درگاه پرداخت بانکی باید متصل شود.',
+    });
+  }
+
+  return sendJson(response, 404, { error: 'مسیر API حساب مشتری یافت نشد.' });
+}
+
+/* ============================================================================
+   UNIFIED LOGIN ENDPOINT (POST /api/auth/login)
+   Routes staff -> /control-center, customers -> checkout/profile, tenants -> /
+   with strictly separated HttpOnly cookies per role.
+   ============================================================================ */
+export async function handleUnifiedLoginApi(request, response) {
+  if (request.method !== 'POST') {
+    response.setHeader('Allow', 'POST');
+    return sendJson(response, 405, { error: 'روش درخواست مجاز نیست.' });
+  }
+  if (!checkAuthRateLimit(request)) {
+    return sendJson(response, 429, {
+      error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.',
+    });
+  }
+
+  const body = await readJsonBody(request);
+  const rawIdentifier = String(body.username ?? body.identifier ?? '').trim();
+  const password = String(body.password ?? body.passcode ?? '').trim();
+  const safeReturn = sanitizeReturnUrl(body.returnUrl, '');
+  const localCartItems = normalizeCartItems(body.cartItems || []);
+
+  if (!rawIdentifier || !password) {
+    return sendJson(response, 400, {
+      error: 'نام کاربری (یا موبایل / ایمیل) و رمز عبور را وارد کنید.',
+    });
+  }
+
+  const store = await readStore();
+  const usernameKey = normalizeUsername(rawIdentifier);
+
+  // 1. Check internal Sales & Support / Staff accounts first
+  if (getAuthMode(store) !== 'needs_claim' && usernameKey) {
+    const envSalesUser = normalizeUsername(process.env.SALES_USERNAME || '');
+    const envSalesPass = String(process.env.SALES_PASSWORD ?? '');
+    const isEnvSalesMatch =
+      Boolean(envSalesUser && envSalesPass) &&
+      usernameKey === envSalesUser &&
+      safeEqualStrings(password, envSalesPass);
+
+    let staff = store.team.find(
+      (m) => m.active !== false && normalizeUsername(m.username) === usernameKey
+    );
+
+    if (isEnvSalesMatch) {
+      if (!staff) {
+        staff = {
+          id: 'staff-sales-env',
+          name: 'تیم فروش و پشتیبانی',
+          username: envSalesUser,
+          role: 'manager',
+          title: 'فروش و پشتیبانی',
+          email: 'sales@metrogame.ir',
+          active: true,
+        };
+      }
+      const session = createSession(staff);
+      return sendJson(
+        response,
+        200,
+        {
+          ok: true,
+          role: 'staff',
+          redirectTo: '/control-center',
+        },
+        {
+          'Set-Cookie': [
+            buildNamedSessionCookie(STAFF_SESSION_COOKIE, session.token, request, false),
+            buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, '', request, true),
+            buildNamedSessionCookie(TENANT_SESSION_COOKIE, '', request, true),
+          ],
+        }
+      );
+    }
+
+    if (staff && verifyStaffPassword(store, staff, password)) {
+      const session = createSession(staff);
+      return sendJson(
+        response,
+        200,
+        {
+          ok: true,
+          role: 'staff',
+          redirectTo: '/control-center',
+        },
+        {
+          'Set-Cookie': [
+            buildNamedSessionCookie(STAFF_SESSION_COOKIE, session.token, request, false),
+            buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, '', request, true),
+            buildNamedSessionCookie(TENANT_SESSION_COOKIE, '', request, true),
+          ],
+        }
+      );
+    }
+  }
+
+  // 2. Check registered customer accounts (phone or email + password)
+  const normPhone = isValidPhone(rawIdentifier) ? normalizePhone(rawIdentifier) : '';
+  const normEmail = isValidEmail(rawIdentifier) ? normalizeEmail(rawIdentifier) : '';
+  const customerAcc = (store.customerAccounts || []).find(
+    (a) =>
+      (normPhone && a.phone === normPhone) ||
+      (normEmail && String(a.email || '').toLowerCase() === normEmail)
+  );
+  if (customerAcc && customerAcc.passwordHash && customerAcc.passwordSalt) {
+    const { hash } = hashPasscode(password, customerAcc.passwordSalt);
+    if (safeEqualStrings(hash, customerAcc.passwordHash)) {
+      const updated = await mutateStore((liveStore) => {
+        const acc = (liveStore.customerAccounts || []).find((a) => a.id === customerAcc.id);
+        if (!acc) return null;
+        acc.lastLoginAt = new Date().toISOString();
+        acc.updatedAt = acc.lastLoginAt;
+        if (localCartItems.length > 0) {
+          acc.cartItems = mergeCarts(acc.cartItems || [], localCartItems);
+        }
+        return sanitizeCustomerAccount(acc, liveStore);
+      });
+      if (updated) {
+        const token = randomBytes(32).toString('hex');
+        customerSessions.set(token, {
+          token,
+          accountId: updated.id,
+          role: 'customer',
+          expiresAt: Date.now() + SESSION_TTL_MS,
+        });
+        const fallbackDest =
+          updated.cart?.itemCount > 0
+            ? '/checkout.html'
+            : updated.hasDedicatedTenant
+              ? updated.dashboardUrl
+              : '/landing#pricing';
+        const nextRedirect = !updated.profileComplete ? '' : safeReturn || fallbackDest;
+        return sendJson(
+          response,
+          200,
+          {
+            ok: true,
+            role: 'customer',
+            profileComplete: updated.profileComplete,
+            customer: updated,
+            redirectTo: nextRedirect,
+          },
+          {
+            'Set-Cookie': [
+              buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, token, request, false),
+              buildNamedSessionCookie(STAFF_SESSION_COOKIE, '', request, true),
+              buildNamedSessionCookie(TENANT_SESSION_COOKIE, '', request, true),
+            ],
+          }
+        );
+      }
+    }
+  }
+
+  // 3. Check legacy dedicated tenant panel accounts (username + password)
+  if (usernameKey) {
+    const tenant = (store.tenants || []).find(
+      (t) => normalizeUsername(t.username) === usernameKey
+    );
+    if (tenant && tenant.passwordHash && tenant.passwordSalt) {
+      const { hash } = hashPasscode(password, tenant.passwordSalt);
+      if (safeEqualStrings(hash, tenant.passwordHash)) {
+        const sub = (store.subscriptions || []).find(
+          (s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId
+        );
+        if (!isTenantSubscriptionActive(sub?.status || tenant.status || 'active')) {
+          return sendJson(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
+        }
+        const token = randomBytes(32).toString('hex');
+        tenantSessions.set(token, {
+          token,
+          tenantId: tenant.id,
+          expiresAt: Date.now() + SESSION_TTL_MS,
+        });
+        return sendJson(
+          response,
+          200,
+          {
+            ok: true,
+            role: 'tenant',
+            redirectTo: '/',
+          },
+          {
+            'Set-Cookie': [
+              buildNamedSessionCookie(TENANT_SESSION_COOKIE, token, request, false),
+              buildNamedSessionCookie(STAFF_SESSION_COOKIE, '', request, true),
+              buildNamedSessionCookie(CUSTOMER_SESSION_COOKIE, '', request, true),
+            ],
+          }
+        );
+      }
+    }
+  }
+
+  // Equalize timing when no account matched
+  const { hash: dummyHash } = hashPasscode(password, DUMMY_SCRYPT_SALT);
+  safeEqualStrings(dummyHash, DUMMY_SCRYPT_HASH);
+  return sendJson(response, 401, {
+    error: 'نام کاربری / شماره / ایمیل یا رمز عبور نادرست است.',
+  });
 }
 

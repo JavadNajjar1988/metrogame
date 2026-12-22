@@ -5,10 +5,15 @@ import { isAction, isDataFile, readData, runAction, runWithDataDir } from './bac
 import {
   handleControlCenterApi,
   handleTenantApi,
+  handleCustomerApi,
+  handleUnifiedLoginApi,
   getActiveTenantContext,
+  getStaffSessionFromRequest,
+  getCustomerSessionFromRequest,
   getPublicTenantBySlug,
   verifySameOriginRequest,
 } from './control-center-backend.mjs';
+import { evaluateControlCenterAccess } from './JS/auth-commerce.mjs';
 import {
   isActionAllowedForPlan,
   getFeatureForAction,
@@ -108,6 +113,10 @@ const server = createServer(async (request, response) => {
       file = 'landing.html';
     } else if (pathname === '/control-center' || pathname === '/control-center/') {
       file = 'control-center.html';
+    } else if (pathname === '/checkout' || pathname === '/checkout/') {
+      file = 'checkout.html';
+    } else if (pathname === '/profile' || pathname === '/profile/' || pathname === '/account' || pathname === '/account/') {
+      file = 'profile.html';
     } else {
       file = pathname.slice(1);
     }
@@ -122,6 +131,62 @@ const server = createServer(async (request, response) => {
 
     if (pathname.startsWith('/api/tenant/')) {
       return await handleTenantApi(request, response, pathname);
+    }
+
+    if (pathname === '/api/auth/login') {
+      return await handleUnifiedLoginApi(request, response);
+    }
+
+    if (pathname.startsWith('/api/customer/')) {
+      return await handleCustomerApi(request, response, pathname);
+    }
+
+    // Strict server-side RBAC guard for the existing Sales Management Dashboard
+    if (file === 'control-center.html' && ['GET', 'HEAD'].includes(request.method)) {
+      const staffSess = getStaffSessionFromRequest(request);
+      const customerSess = getCustomerSessionFromRequest(request);
+      const tenantCtx = await getActiveTenantContext(request);
+      const decision = evaluateControlCenterAccess({
+        isApi: false,
+        hasStaffSession: Boolean(staffSess),
+        hasCustomerSession: Boolean(customerSess),
+        hasTenantSession: Boolean(tenantCtx && !tenantCtx.suspended),
+      });
+      if (!decision.allow) {
+        if (decision.action === 'redirect_support_login') {
+          return response.writeHead(302, { Location: '/login.html?tab=support' }).end();
+        }
+        const deniedHtml = Buffer.from(
+          `<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>عدم دسترسی | مترو گیم</title>
+  <link rel="stylesheet" href="assets/css/landing.css">
+</head>
+<body style="min-height:100vh;display:grid;place-items:center;padding:24px;background:#07090f;color:#eef2ff;font-family:'Vazirmatn',Tahoma,sans-serif;">
+  <main style="max-width:480px;width:100%;padding:32px;border-radius:20px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,20,34,0.88);text-align:center;">
+    <div style="font-size:13px;font-weight:700;color:#f87171;margin-bottom:8px;">خطای ۴۰۳ · دسترسی غیرمجاز</div>
+    <h1 style="font-size:22px;margin:0 0 12px;">شما اجازه دسترسی به داشبورد فروش و پشتیبانی را ندارید</h1>
+    <p style="font-size:14px;line-height:1.8;color:#a5b4fc;margin:0 0 24px;">این بخش به‌صورت اختصاصی برای تیم فروش و پشتیبانی مترو گیم در نظر گرفته شده است. حساب کاربری مشتریان فقط به پروفایل، سفارش‌ها و پنل اختصاصی گیم‌نت خود دسترسی دارد.</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+      <a href="/profile.html" class="gd-btn gd-btn-primary">رفتن به حساب کاربری</a>
+      <a href="/landing" class="gd-btn gd-btn-secondary">بازگشت به صفحه اصلی</a>
+    </div>
+  </main>
+</body>
+</html>`,
+          'utf8'
+        );
+        return response
+          .writeHead(403, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Length': String(deniedHtml.byteLength),
+            'Cache-Control': 'no-store',
+          })
+          .end(deniedHtml);
+      }
     }
 
     // Dedicated tenant panel entry URL: /p/<slug>

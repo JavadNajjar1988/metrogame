@@ -15,7 +15,8 @@
       "role": "admin",
       "title": "مدیر پلتفرم",
       "email": "arash@metrogame.ir",
-      "active": true
+      "active": true,
+      "username": "admin"
     },
     {
       "id": "staff-2",
@@ -23,7 +24,8 @@
       "role": "manager",
       "title": "مدیر فروش و پشتیبانی",
       "email": "sara@metrogame.ir",
-      "active": true
+      "active": true,
+      "username": ""
     },
     {
       "id": "staff-3",
@@ -31,7 +33,8 @@
       "role": "sales_rep",
       "title": "کارشناس ارشد فروش",
       "email": "amir@metrogame.ir",
-      "active": true
+      "active": true,
+      "username": ""
     },
     {
       "id": "staff-4",
@@ -39,7 +42,8 @@
       "role": "sales_rep",
       "title": "کارشناس مشاوره و فروش",
       "email": "niloufar@metrogame.ir",
-      "active": true
+      "active": true,
+      "username": ""
     },
     {
       "id": "staff-5",
@@ -47,7 +51,19 @@
       "role": "support_rep",
       "title": "کارشناس پشتیبانی فنی",
       "email": "pouya@metrogame.ir",
-      "active": true
+      "active": true,
+      "username": ""
+    },
+    {
+      "id": "staff-sales",
+      "name": "تیم فروش و پشتیبانی",
+      "username": "sales",
+      "role": "manager",
+      "title": "فروش و پشتیبانی",
+      "email": "sales@metrogame.ir",
+      "active": true,
+      "passwordSalt": "4033ebea043ab855661126572dd164b8",
+      "passwordHash": "983e9e8e099e0fec4a2293af2f196d0568f9f091dabdbbba4dd16ced81267a961d3c6e71a5127dc0b3017311d230d541ae032956c4dedd4d450ce4fcc1e7bd43"
     }
   ],
   "customers": [
@@ -633,5 +649,8 @@
       "createdAt": "2026-12-02T02:29:08.906Z",
       "tone": "info"
     }
-  ]
+  ],
+  "customerAccounts": [],
+  "orders": [],
+  "tenants": []
 }

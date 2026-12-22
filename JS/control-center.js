@@ -248,6 +248,16 @@ async function initAuthGate() {
     const status = await api('/api/control-center/auth/status');
     authMode = status.authMode;
 
+    if (status.authenticated) {
+      const state = await api('/api/control-center/state');
+      ui.data = state;
+      dom.authGate.hidden = true;
+      dom.appShell.hidden = false;
+      startLiveSync();
+      renderAll();
+      return;
+    }
+
     if (authMode === 'needs_claim') {
       dom.authNotice.textContent =
         'اولین راه‌اندازی: نام کاربری مدیر و رمز عبور پنل (حداقل ۸ کاراکتر) را تعیین کنید تا دسترسی فعال شود.';
@@ -3964,9 +3974,7 @@ async function performLogout() {
   } catch {}
   authToken = null;
   ui.data = null;
-  showAuthGate();
-  initAuthGate();
-  showToast('خروج از حساب کاربری انجام شد.');
+  window.location.href = '/login.html?tab=support';
 }
 
 function renderSpotlightResults() {
