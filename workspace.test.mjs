@@ -48,7 +48,9 @@ test('workspace isolation, provisioning and revenue reconciliation', async t => 
   }
   const publicHome=await fetch(origin+'/');
   assert.equal(publicHome.status,200);
-  assert.match(await publicHome.text(),/href="\/control-center"[^>]*>ورود مدیران/);
+  const homeMarkup=await publicHome.text();
+  assert.match(homeMarkup,/href="\/login"[^>]*>ورود مشتریان/);
+  assert.doesNotMatch(homeMarkup,/href="\/(?:control-center|admin)"/);
   for(const [path,status,location] of [
     ['/landing',308,'/'],['/login.html?tenant=example',308,'/login?tenant=example'],
     ['/admin',308,'/control-center'],['/index.html',308,'/dashboard'],['/dashboard',303,'/login'],
