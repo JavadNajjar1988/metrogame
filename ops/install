@@ -10,7 +10,7 @@ cp -n "$ip" ip.previous
 cp app.conf /etc/nginx/snippets/metro-app.conf
 if [[ ! -f /etc/nginx/snippets/metro-port.conf ]]; then echo 'proxy_pass http://127.0.0.1:3022;' >/etc/nginx/snippets/metro-port.conf;fi
 echo 'log_format metro_safe "$time_iso8601 $request_method $uri $status $request_time";' > /etc/nginx/conf.d/00-metro-log.conf
-cp -n domain-http /etc/nginx/conf.d/metrogames-live.conf
+cp -n domain-http /etc/nginx/conf.d/metrogamenet-live.conf
 cp ip.conf "$ip"
 if ! nginx -t;then cp ip.previous "$ip";exit 1;fi
 systemctl reload nginx

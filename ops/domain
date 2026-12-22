@@ -3,20 +3,20 @@ set -euo pipefail
 cd /opt/metro-ops
 if [[ -f domain-active ]]; then exit 0; fi
 for ns in 1.1.1.1 8.8.8.8; do
-  if [[ "$(dig @"$ns" +short metrogames.ir A)" != 45.11.186.123 ]];then echo "waiting for DNS metrogames.ir";exit 0;fi
-  if [[ -n "$(dig @"$ns" +short metrogames.ir AAAA)" ]];then echo "check IPv6";exit 0;fi
+  if [[ "$(dig @"$ns" +short metrogamenet.ir A)" != 45.11.186.123 ]];then echo "waiting for DNS metrogamenet.ir";exit 0;fi
+  if [[ -n "$(dig @"$ns" +short metrogamenet.ir AAAA)" ]];then echo "check IPv6";exit 0;fi
 done
-/opt/certbot/bin/certbot certonly --non-interactive --webroot -w /var/www/metrogame-acme --keep-until-expiring -d metrogames.ir
-conf=/etc/nginx/conf.d/metrogames-live.conf
+/opt/certbot/bin/certbot certonly --non-interactive --webroot -w /var/www/metrogame-acme --keep-until-expiring -d metrogamenet.ir
+conf=/etc/nginx/conf.d/metrogamenet-live.conf
 cp "$conf" domain.previous
 trap 'cp domain.previous "$conf"; nginx -t && systemctl reload nginx' ERR
-sed 's/return 503;/return 308 https:\/\/metrogames.ir$request_uri;/' domain-http > "$conf"
+sed 's/return 503;/return 308 https:\/\/metrogamenet.ir$request_uri;/' domain-http > "$conf"
 cat >> "$conf" <<'NGINX'
 server {
  listen 443 ssl;
- server_name metrogames.ir;
- ssl_certificate /etc/letsencrypt/live/metrogames.ir/fullchain.pem;
- ssl_certificate_key /etc/letsencrypt/live/metrogames.ir/privkey.pem;
+ server_name metrogamenet.ir;
+ ssl_certificate /etc/letsencrypt/live/metrogamenet.ir/fullchain.pem;
+ ssl_certificate_key /etc/letsencrypt/live/metrogamenet.ir/privkey.pem;
  ssl_protocols TLSv1.2 TLSv1.3;
  add_header Strict-Transport-Security "max-age=86400" always;
  include /etc/nginx/snippets/metro-app.conf;
@@ -25,5 +25,5 @@ NGINX
 nginx -t
 systemctl reload nginx
 sleep 2
-curl -fsS --resolve metrogames.ir:443:45.11.186.123 https://metrogames.ir/api/control-center/auth/status | grep claimed
+curl -fsS --resolve metrogamenet.ir:443:45.11.186.123 https://metrogamenet.ir/api/control-center/auth/status | grep claimed
 touch domain-active

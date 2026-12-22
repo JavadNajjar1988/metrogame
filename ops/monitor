@@ -15,7 +15,7 @@ ram=round(100*(1-mem['MemAvailable']/mem['MemTotal']))
 disk=shutil.disk_usage('/')
 used=round(100*disk.used/disk.total)
 now=int(time.time())
-for host in ['45.11.186.123:3021']+(['metrogames.ir'] if Path('domain-active').exists() else []):
+for host in ['45.11.186.123:3021']+(['metrogamenet.ir'] if Path('domain-active').exists() else []):
     try:
         url='https://'+host+'/api/control-center/auth/status'
         reply=run('curl','-fsS','--max-time','7',url)
@@ -33,7 +33,7 @@ except Exception:
     name=digest=''
     alerts.append('backup missing')
 if not Path('last-restore').exists() or now-Path('last-restore').stat().st_mtime>172800: alerts.append('restore check overdue')
-for cert in ['45.11.186.123']+(['metrogames.ir'] if Path('domain-active').exists() else []):
+for cert in ['45.11.186.123']+(['metrogamenet.ir'] if Path('domain-active').exists() else []):
     try: run('openssl','x509','-checkend','129600','-noout','-in','/etc/letsencrypt/live/'+cert+'/cert.pem')
     except Exception: alerts.append('certificate '+cert)
 for unit in ('backup','restore-check','domain'):

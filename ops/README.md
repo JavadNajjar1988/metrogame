@@ -46,6 +46,6 @@ Run /opt/metro-ops/release metro-pg:TAG with a tested, backward-compatible image
 The optional second argument drill forces rollback after the proxy switch.
 The previous container remains stopped. Sessions are held in memory so users
 may need to log in again. Schema rollback is separate. The domain job waits for
-the apex metrogames.ir A record to resolve solely to 45.11.186.123 with no AAAA,
+the apex metrogamenet.ir A record to resolve solely to 45.11.186.123 with no AAAA,
 then requests a certificate and switches to HTTPS. The host renewal timer
 saba-certbot-renew.timer renews all configured certificates and reloads Nginx.

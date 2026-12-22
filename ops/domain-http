@@ -1,6 +1,6 @@
 server {
  listen 80;
- server_name metrogames.ir;
+ server_name metrogamenet.ir;
  location ^~ /.well-known/acme-challenge/ { root /var/www/metrogame-acme; try_files $uri =404; }
  location / { return 503; }
 }
