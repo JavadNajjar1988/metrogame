@@ -16,7 +16,9 @@ import {
 import { evaluateControlCenterAccess } from './JS/auth-commerce.mjs';
 import {
   isActionAllowedForPlan,
+  isDataFileAllowedForPlan,
   getFeatureForAction,
+  getFeatureForDataFile,
   getRequiredPlanLabelForFeature,
   isValidTenantSlug,
 } from './JS/tenant-provisioning.mjs';
@@ -305,6 +307,11 @@ const server = createServer(async (request, response) => {
           readData('tournament_challenges.json'),
           readData('tournament_direct_challenges.json'),
         ]);
+        const canLoyalty = !tenantCtx || isDataFileAllowedForPlan(tenantCtx.planId, 'customer_data.json');
+        const canStudio3d = !tenantCtx || isDataFileAllowedForPlan(tenantCtx.planId, 'gamenet_layout.json');
+        const canTournaments = !tenantCtx || isDataFileAllowedForPlan(tenantCtx.planId, 'tournaments.json');
+        const canInterCenter =
+          !tenantCtx || isDataFileAllowedForPlan(tenantCtx.planId, 'tournament_challenges.json');
         return {
           'data.json': data,
           'reservations.json': reservations,
@@ -314,15 +321,15 @@ const server = createServer(async (request, response) => {
           'buffet_temporary.json': buffet_temporary,
           'cashPay.json': cashPay,
           'creditpay.json': creditpay,
-          'customerPay.json': customerPay,
+          'customerPay.json': canLoyalty ? customerPay : [],
           'debtpay.json': debtpay,
-          'customer_data.json': customer_data,
-          'gamenet_layout.json': gamenet_layout,
-          'loyalty_config.json': loyalty_config,
-          'tournaments.json': tournaments,
-          'tournament_teams.json': tournament_teams,
-          'tournament_challenges.json': tournament_challenges,
-          'tournament_direct_challenges.json': tournament_direct_challenges,
+          'customer_data.json': canLoyalty ? customer_data : [],
+          'gamenet_layout.json': canStudio3d ? gamenet_layout : {},
+          'loyalty_config.json': canLoyalty ? loyalty_config : {},
+          'tournaments.json': canTournaments ? tournaments : [],
+          'tournament_teams.json': canTournaments ? tournament_teams : [],
+          'tournament_challenges.json': canInterCenter ? tournament_challenges : [],
+          'tournament_direct_challenges.json': canInterCenter ? tournament_direct_challenges : [],
         };
       });
       return await sendCompressedJson(request, response, 200, bundlePayload);
@@ -332,6 +339,13 @@ const server = createServer(async (request, response) => {
       const tenantCtx = await getActiveTenantContext(request);
       if (tenantCtx?.suspended) {
         return json(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
+      }
+      if (tenantCtx && !isDataFileAllowedForPlan(tenantCtx.planId, file)) {
+        const feature = getFeatureForDataFile(file);
+        const needed = getRequiredPlanLabelForFeature(feature);
+        return json(response, 403, {
+          error: `این قابلیت در ${tenantCtx.planLabel} فعال نیست. برای استفاده به ${needed} ارتقا دهید.`,
+        });
       }
       const fileData = await runWithDataDir(tenantCtx?.dataDir || null, () => readData(file));
       return await sendCompressedJson(request, response, 200, fileData);

@@ -185,11 +185,29 @@ export function getFeatureForAction(actionName, form = null) {
     name === 'editCustomerCharge.php' ||
     name === 'delete_customer.php' ||
     name === 'loyalty_config.php' ||
-    name === 'customer_loyalty.php'
+    name === 'customer_loyalty.php' ||
+    name === 'customerpay.php'
   ) {
     return 'loyalty';
   }
   return 'core';
+}
+
+export function getFeatureForDataFile(fileName) {
+  const name = String(fileName || '').trim();
+  if (name === 'gamenet_layout.json') return 'studio3d';
+  if (name === 'tournaments.json' || name === 'tournament_teams.json') return 'tournaments';
+  if (name === 'tournament_challenges.json' || name === 'tournament_direct_challenges.json') {
+    return 'interCenterNetwork';
+  }
+  if (name === 'customer_data.json' || name === 'loyalty_config.json' || name === 'customerPay.json') {
+    return 'loyalty';
+  }
+  return 'core';
+}
+
+export function isDataFileAllowedForPlan(planId, fileName) {
+  return canPlanAccessFeature(planId, getFeatureForDataFile(fileName));
 }
 
 export function isActionAllowedForPlan(planId, actionName, form = null) {

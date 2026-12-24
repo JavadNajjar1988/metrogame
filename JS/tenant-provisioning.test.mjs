@@ -6,6 +6,8 @@ import {
   getPlanEntitlements,
   canPlanAccessFeature,
   isActionAllowedForPlan,
+  getFeatureForDataFile,
+  isDataFileAllowedForPlan,
   isTenantSubscriptionActive,
   isValidTenantSlug,
   transliterateToSlugBase,
@@ -48,9 +50,11 @@ test('isActionAllowedForPlan enforces backend action gating by subscription tier
   assert.equal(isActionAllowedForPlan('basic', 'tournaments_api.php'), false);
   assert.equal(isActionAllowedForPlan('basic', 'costomers.php'), false);
   assert.equal(isActionAllowedForPlan('basic', 'customer_loyalty.php'), false);
+  assert.equal(isActionAllowedForPlan('basic', 'customerpay.php'), false);
 
   assert.equal(isActionAllowedForPlan('silver', 'costomers.php'), true);
   assert.equal(isActionAllowedForPlan('silver', 'customer_loyalty.php'), true);
+  assert.equal(isActionAllowedForPlan('silver', 'customerpay.php'), true);
   assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php'), true);
   assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create', scope: 'internal' }), true);
   assert.equal(isActionAllowedForPlan('silver', 'tournaments_api.php', { action: 'create', scope: 'inter_center' }), false);
@@ -64,6 +68,28 @@ test('isActionAllowedForPlan enforces backend action gating by subscription tier
   assert.equal(isActionAllowedForPlan('gold', 'tournaments_api.php', { action: 'create_direct_challenge' }), true);
   assert.equal(isActionAllowedForPlan('ultimate', 'save_layout.php'), true);
   assert.equal(isActionAllowedForPlan('ultimate', 'tournaments_api.php', { action: 'create_challenge' }), true);
+});
+
+test('isDataFileAllowedForPlan enforces GET data-file gating across all plans', () => {
+  assert.equal(getFeatureForDataFile('gamenet_layout.json'), 'studio3d');
+  assert.equal(getFeatureForDataFile('tournaments.json'), 'tournaments');
+  assert.equal(getFeatureForDataFile('tournament_challenges.json'), 'interCenterNetwork');
+  assert.equal(getFeatureForDataFile('customer_data.json'), 'loyalty');
+  assert.equal(getFeatureForDataFile('data.json'), 'core');
+
+  assert.equal(isDataFileAllowedForPlan('basic', 'data.json'), true);
+  assert.equal(isDataFileAllowedForPlan('basic', 'tournaments.json'), false);
+  assert.equal(isDataFileAllowedForPlan('basic', 'gamenet_layout.json'), false);
+  assert.equal(isDataFileAllowedForPlan('basic', 'customer_data.json'), false);
+
+  assert.equal(isDataFileAllowedForPlan('silver', 'tournaments.json'), true);
+  assert.equal(isDataFileAllowedForPlan('silver', 'customer_data.json'), true);
+  assert.equal(isDataFileAllowedForPlan('silver', 'gamenet_layout.json'), false);
+  assert.equal(isDataFileAllowedForPlan('silver', 'tournament_challenges.json'), false);
+
+  assert.equal(isDataFileAllowedForPlan('gold', 'gamenet_layout.json'), true);
+  assert.equal(isDataFileAllowedForPlan('gold', 'tournament_challenges.json'), true);
+  assert.equal(isDataFileAllowedForPlan('ultimate', 'gamenet_layout.json'), true);
 });
 
 test('isTenantSubscriptionActive allows active/expiring and blocks suspended/expired/inquiry', () => {

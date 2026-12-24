@@ -97,6 +97,25 @@ function uid(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
 }
 
+function nextSequentialId(items, prefix, minStart) {
+  const escapedPrefix = String(prefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escapedPrefix}-(\\d+)$`);
+  let maxNum = minStart - 1;
+  for (const item of items || []) {
+    const m = String(item?.id || '').match(pattern);
+    if (!m) continue;
+    const n = Number.parseInt(m[1], 10);
+    if (Number.isFinite(n) && n > maxNum) maxNum = n;
+  }
+  return `${prefix}-${maxNum + 1}`;
+}
+
+function getClientIp(request) {
+  const fwd = String(request.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  if (fwd) return fwd;
+  return String(request.socket?.remoteAddress || 'unknown').trim() || 'unknown';
+}
+
 function shiftHours(baseMs, hours) {
   return new Date(baseMs + hours * 3600 * 1000).toISOString();
 }
@@ -1065,17 +1084,46 @@ async function activateRequestAndProvisionPanel(store, reqItem, { actorName = '�
   store.customerAccounts ||= [];
   store.activities ||= [];
 
+  const matchedOrder =
+    store.orders.find((o) => o.requestId === reqItem.id) ||
+    store.orders.find(
+      (o) =>
+        !o.requestId &&
+        o.customerId === reqItem.customerId &&
+        o.status === 'awaiting_support' &&
+        Array.isArray(o.items) &&
+        o.items.length === 1 &&
+        normalizeTenantPlanId(o.items[0].planId) === planId
+    ) ||
+    null;
+
+  const matchedItem =
+    matchedOrder?.items?.find((i) => normalizeTenantPlanId(i.planId) === planId) ||
+    matchedOrder?.items?.[0] ||
+    null;
+  const durationMonths = Math.min(120, Math.max(1, Number.parseInt(matchedItem?.quantity, 10) || 1));
+
   let sub =
-    store.subscriptions.find((s) => s.customerId === reqItem.customerId && s.planId === ccPlanId) ||
-    store.subscriptions.find((s) => s.customerId === reqItem.customerId) ||
+    store.subscriptions.find((s) => s.requestId === reqItem.id) ||
+    (matchedOrder?.subscriptionIds?.length
+      ? store.subscriptions.find((s) => matchedOrder.subscriptionIds.includes(s.id))
+      : null) ||
+    store.subscriptions.find(
+      (s) => s.customerId === reqItem.customerId && s.planId === ccPlanId && s.status !== 'cancelled'
+    ) ||
+    store.subscriptions.find((s) => s.customerId === reqItem.customerId && s.status !== 'cancelled') ||
     null;
 
   const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs));
-  const endLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs + 30 * 24 * 3600 * 1000));
+  const endLabel = new Intl.DateTimeFormat('fa-IR').format(
+    new Date(nowMs + durationMonths * 30 * 24 * 3600 * 1000)
+  );
+  const termNote = durationMonths > 1 ? ` (${durationMonths} ماهه)` : '';
 
   if (!sub) {
     sub = {
-      id: `SUB-${205 + store.subscriptions.length}`,
+      id: nextSequentialId(store.subscriptions, 'SUB', 205),
+      requestId: reqItem.id,
       customerId: reqItem.customerId,
       centerName: reqItem.centerName,
       planId: ccPlanId,
@@ -1083,21 +1131,22 @@ async function activateRequestAndProvisionPanel(store, reqItem, { actorName = '�
       paymentStatus: 'verified',
       startDateLabel: startLabel,
       expirationDateLabel: endLabel,
-      renewalStatus: 'فعال',
-      notes: `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}.`,
+      renewalStatus: durationMonths > 1 ? `فعال · ${durationMonths} ماهه` : 'فعال',
+      notes: `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}${termNote}.`,
       createdAt: nowIso,
       updatedAt: nowIso,
       isDemo: false,
     };
     store.subscriptions.unshift(sub);
   } else {
+    sub.requestId = reqItem.id;
     sub.planId = ccPlanId;
     sub.status = 'active';
     sub.paymentStatus = 'verified';
     sub.startDateLabel = startLabel;
     sub.expirationDateLabel = endLabel;
-    sub.renewalStatus = 'فعال';
-    sub.notes = `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}.`;
+    sub.renewalStatus = durationMonths > 1 ? `فعال · ${durationMonths} ماهه` : 'فعال';
+    sub.notes = `فعال‌سازی ${sourceLabel} برای ${getPlanEntitlements(planId).label}${termNote}.`;
     sub.updatedAt = nowIso;
   }
 
@@ -1109,14 +1158,13 @@ async function activateRequestAndProvisionPanel(store, reqItem, { actorName = '�
     reqItem.tenantSlug = t.slug;
     reqItem.panelUrl = t.panelUrl;
 
-    for (const order of store.orders) {
-      if (order.requestId === reqItem.id || (order.customerId === reqItem.customerId && order.status === 'awaiting_support')) {
-        order.status = 'active';
-        order.tenantId = t.id;
-        order.tenantSlug = t.slug;
-        order.panelUrl = t.panelUrl;
-        order.activatedAt = nowIso;
-      }
+    // Strictly activate only the order belonging to THIS request (never unrelated unpaid orders!)
+    if (matchedOrder) {
+      matchedOrder.status = 'active';
+      matchedOrder.tenantId = t.id;
+      matchedOrder.tenantSlug = t.slug;
+      matchedOrder.panelUrl = t.panelUrl;
+      matchedOrder.activatedAt = nowIso;
     }
 
     const account = store.customerAccounts.find((a) => a.customerId === reqItem.customerId);
@@ -1180,13 +1228,22 @@ function issueTenantSessionToken(tenant) {
   return token;
 }
 
+function findSubscriptionForTenant(store, tenant) {
+  if (!tenant) return null;
+  const subs = store.subscriptions || [];
+  return (
+    (tenant.subscriptionId && subs.find((s) => s.id === tenant.subscriptionId)) ||
+    subs.find((s) => s.customerId === tenant.customerId && isTenantSubscriptionActive(s.status)) ||
+    subs.find((s) => s.customerId === tenant.customerId) ||
+    null
+  );
+}
+
 function findActiveTenantForCustomer(store, customerId) {
   if (!customerId) return null;
   const tenant = (store.tenants || []).find((t) => t.customerId === customerId);
   if (!tenant) return null;
-  const sub = (store.subscriptions || []).find(
-    (s) => s.id === tenant.subscriptionId || s.customerId === customerId
-  );
+  const sub = findSubscriptionForTenant(store, tenant);
   const effectiveStatus = sub?.status || tenant.status || 'active';
   if (!isTenantSubscriptionActive(effectiveStatus)) return null;
   return { tenant, sub, effectiveStatus };
@@ -1261,40 +1318,45 @@ function sendJson(response, status, body, extraHeaders = {}) {
   }).end(payload);
 }
 
+function checkSlidingRateLimit(storeMap, key, windowMs, maxHits) {
+  const now = Date.now();
+  const hits = (storeMap.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (hits.length >= maxHits) {
+    return false;
+  }
+  hits.push(now);
+  storeMap.set(key, hits);
+  return true;
+}
+
 function checkPublicRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
-  const now = Date.now();
-  const hits = (publicRateHits.get(ip) || []).filter((ts) => now - ts < PUBLIC_RATE_LIMIT_WINDOW_MS);
-  if (hits.length >= PUBLIC_RATE_LIMIT_MAX) {
-    return false;
-  }
-  hits.push(now);
-  publicRateHits.set(ip, hits);
-  return true;
+  const ip = getClientIp(request);
+  return checkSlidingRateLimit(publicRateHits, `ip:${ip}`, PUBLIC_RATE_LIMIT_WINDOW_MS, 150);
 }
 
-function checkAuthRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
-  const now = Date.now();
-  const hits = (authRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
-  if (hits.length >= AUTH_RATE_LIMIT_MAX) {
-    return false;
+function checkAuthRateLimit(request, identifierKey = '') {
+  const ip = getClientIp(request);
+  const normId = String(identifierKey || '').trim().toLowerCase();
+  if (normId) {
+    if (!checkSlidingRateLimit(authRateHits, `id:${ip}:${normId}`, AUTH_RATE_LIMIT_WINDOW_MS, 12)) {
+      return false;
+    }
+    // Generous global IP cap so random probes cannot lock out legitimate staff or customers sharing NAT/proxy
+    return checkSlidingRateLimit(authRateHits, `ip:${ip}`, AUTH_RATE_LIMIT_WINDOW_MS, 250);
   }
-  hits.push(now);
-  authRateHits.set(ip, hits);
-  return true;
+  return checkSlidingRateLimit(authRateHits, `ip:${ip}`, AUTH_RATE_LIMIT_WINDOW_MS, AUTH_RATE_LIMIT_MAX);
 }
 
-function checkTenantAuthRateLimit(request) {
-  const ip = String(request.socket?.remoteAddress || 'unknown');
-  const now = Date.now();
-  const hits = (tenantAuthRateHits.get(ip) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
-  if (hits.length >= 20) {
-    return false;
+function checkTenantAuthRateLimit(request, usernameKey = '') {
+  const ip = getClientIp(request);
+  const normUser = String(usernameKey || '').trim().toLowerCase();
+  if (normUser) {
+    if (!checkSlidingRateLimit(tenantAuthRateHits, `id:${ip}:${normUser}`, AUTH_RATE_LIMIT_WINDOW_MS, 12)) {
+      return false;
+    }
+    return checkSlidingRateLimit(tenantAuthRateHits, `ip:${ip}`, AUTH_RATE_LIMIT_WINDOW_MS, 200);
   }
-  hits.push(now);
-  tenantAuthRateHits.set(ip, hits);
-  return true;
+  return checkSlidingRateLimit(tenantAuthRateHits, `ip:${ip}`, AUTH_RATE_LIMIT_WINDOW_MS, 200);
 }
 
 function checkTenantTicketRateLimit(tenantId) {
@@ -1403,10 +1465,9 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
     if (normalized.logoDataUrl) customer.logoDataUrl = normalized.logoDataUrl;
   }
 
-  const nextNum = 1042 + store.requests.length;
   const assigned = Boolean(normalized.assignedTo);
   const reqRecord = {
-    id: `REQ-${nextNum}`,
+    id: nextSequentialId(store.requests, 'REQ', 1042),
     customerId: customer.id,
     customerName: normalized.customerName,
     centerName: normalized.centerName,
@@ -1453,7 +1514,8 @@ function createPurchaseInquiryRecord(store, normalized, actorName = 'ورودی 
   // Also register inquiry-level subscription tracking entry if none exists for customer
   if (!store.subscriptions.some((s) => s.customerId === customer.id)) {
     store.subscriptions.unshift({
-      id: `SUB-${205 + store.subscriptions.length}`,
+      id: nextSequentialId(store.subscriptions, 'SUB', 205),
+      requestId: reqRecord.id,
       customerId: customer.id,
       centerName: customer.centerName,
       planId: reqRecord.planId,
@@ -1539,15 +1601,15 @@ export async function handleControlCenterApi(request, response, pathname) {
 
   // 3. Login strictly with manager-defined username + verified password
   if (pathname === '/api/control-center/auth/login' && method === 'POST') {
-    if (!checkAuthRateLimit(request)) {
-      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
-    }
     const body = await readJsonBody(request);
     const username = normalizeUsername(body.username);
     const passcode = String(body.passcode ?? '').trim();
 
     if (!username || !passcode) {
       return sendJson(response, 400, { error: 'نام کاربری و رمز عبور را وارد کنید.' });
+    }
+    if (!checkAuthRateLimit(request, username)) {
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
     }
 
     const store = await readStore();
@@ -1819,7 +1881,10 @@ export async function handleControlCenterApi(request, response, pathname) {
         reqItem._lastProvisionedPanel = provisionedPanel;
       }
 
-      if (body.planId && SUBSCRIPTION_PLANS[body.planId]) {
+      if (body.planId !== undefined) {
+        if (!body.planId || !SUBSCRIPTION_PLANS[body.planId]) {
+          throw Object.assign(new Error('پلن انتخاب‌شده معتبر نیست.'), { status: 400 });
+        }
         reqItem.planId = body.planId;
       }
       if (body.internalNotes !== undefined) {
@@ -2071,18 +2136,25 @@ export async function handleControlCenterApi(request, response, pathname) {
       const sub = store.subscriptions.find((s) => s.id === subId);
       if (!sub) throw Object.assign(new Error('اشتراک یافت نشد.'), { status: 404 });
 
+      if (body.paymentStatus !== undefined && !PAYMENT_STATUSES.some((p) => p.id === body.paymentStatus)) {
+        throw Object.assign(new Error('وضعیت پرداخت ارسالی معتبر نیست.'), { status: 400 });
+      }
+      if (body.status !== undefined && !SUBSCRIPTION_STATUSES.some((s) => s.id === body.status)) {
+        throw Object.assign(new Error('وضعیت اشتراک ارسالی معتبر نیست.'), { status: 400 });
+      }
+      if (body.planId !== undefined && !SUBSCRIPTION_PLANS[body.planId]) {
+        throw Object.assign(new Error('پلن انتخاب‌شده معتبر نیست.'), { status: 400 });
+      }
+
       const nextPaymentStatus =
-        body.paymentStatus && PAYMENT_STATUSES.some((p) => p.id === body.paymentStatus)
-          ? body.paymentStatus
-          : sub.paymentStatus;
-      const nextStatus =
-        body.status && SUBSCRIPTION_STATUSES.some((s) => s.id === body.status) ? body.status : sub.status;
+        body.paymentStatus !== undefined ? body.paymentStatus : sub.paymentStatus;
+      const nextStatus = body.status !== undefined ? body.status : sub.status;
 
       if (nextStatus === 'active' && nextPaymentStatus !== 'verified') {
         throw Object.assign(new Error('برای فعال‌سازی اشتراک، ابتدا باید وضعیت پرداخت «تاییدشده» باشد.'), { status: 400 });
       }
 
-      if (body.planId && SUBSCRIPTION_PLANS[body.planId]) sub.planId = body.planId;
+      if (body.planId !== undefined) sub.planId = body.planId;
       sub.paymentStatus = nextPaymentStatus;
       sub.status = nextStatus;
       if (body.startDateLabel !== undefined) sub.startDateLabel = String(body.startDateLabel).trim().slice(0, 120);
@@ -2466,7 +2538,7 @@ export async function getActiveTenantContext(request) {
     return null;
   }
 
-  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+  const sub = findSubscriptionForTenant(store, tenant);
   const effectiveStatus = sub?.status || tenant.status || 'active';
   const effectivePlanId = normalizeTenantPlanId(sub?.planId || tenant.planId);
   const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
@@ -2511,7 +2583,7 @@ export async function getPublicTenantBySlug(slug) {
   const store = await readStore();
   const tenant = (store.tenants || []).find((t) => t.slug === clean);
   if (!tenant) return null;
-  const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+  const sub = findSubscriptionForTenant(store, tenant);
   const cust = (store.customers || []).find((c) => c.id === tenant.customerId);
   const planId = normalizeTenantPlanId(sub?.planId || tenant.planId);
   const status = sub?.status || tenant.status || 'active';
@@ -2578,10 +2650,6 @@ export async function handleTenantApi(request, response, pathname) {
     if (!verifySameOriginRequest(request)) {
       return sendJson(response, 403, { error: 'درخواست ورود از مبدا غیرمجاز مسدود شد.' });
     }
-    if (!checkTenantAuthRateLimit(request)) {
-      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
-    }
-
     const body = await readJsonBody(request);
     const username = normalizeUsername(body.username);
     const password = String(body.password ?? '').trim();
@@ -2589,6 +2657,9 @@ export async function handleTenantApi(request, response, pathname) {
 
     if (!username || !password) {
       return sendJson(response, 400, { error: 'نام کاربری و رمز عبور الزامی است.' });
+    }
+    if (!checkTenantAuthRateLimit(request, username)) {
+      return sendJson(response, 429, { error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.' });
     }
 
     const store = await readStore();
@@ -2614,7 +2685,7 @@ export async function handleTenantApi(request, response, pathname) {
       return sendJson(response, 403, { error: 'این نام کاربری مربوط به پنل اختصاصی انتخاب‌شده نیست.' });
     }
 
-    const sub = (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId);
+    const sub = findSubscriptionForTenant(store, tenant);
     const effectiveStatus = sub?.status || tenant.status || 'active';
     if (!isTenantSubscriptionActive(effectiveStatus)) {
       return sendJson(response, 403, {
@@ -2820,13 +2891,8 @@ export async function handleTenantApi(request, response, pathname) {
    Completely separated from internal sales & support staff authentication.
    ============================================================================ */
 
-function checkOtpRateLimit(key) {
-  const now = Date.now();
-  const hits = (otpRateHits.get(key) || []).filter((ts) => now - ts < AUTH_RATE_LIMIT_WINDOW_MS);
-  if (hits.length >= 12) return false;
-  hits.push(now);
-  otpRateHits.set(key, hits);
-  return true;
+function checkOtpRateLimit(key, maxHits = 12) {
+  return checkSlidingRateLimit(otpRateHits, key, AUTH_RATE_LIMIT_WINDOW_MS, maxHits);
 }
 
 function sanitizeCustomerAccount(account, store) {
@@ -2868,9 +2934,7 @@ function sanitizeCustomerAccount(account, store) {
   const tenant = (store.tenants || []).find(
     (t) => account.customerId && t.customerId === account.customerId
   );
-  const tenantSub = tenant
-    ? (store.subscriptions || []).find((s) => s.id === tenant.subscriptionId || s.customerId === account.customerId)
-    : null;
+  const tenantSub = tenant ? findSubscriptionForTenant(store, tenant) : null;
   const tenantStatus = tenant ? tenantSub?.status || tenant.status || 'active' : '';
   const hasActiveTenant = Boolean(tenant && isTenantSubscriptionActive(tenantStatus));
   const tenantPlanId = tenant ? normalizeTenantPlanId(tenantSub?.planId || tenant.planId) : '';
@@ -2987,8 +3051,9 @@ export async function handleCustomerApi(request, response, pathname) {
     if (!parsed.ok) {
       return sendJson(response, 400, { error: parsed.error });
     }
-    const ip = String(request.socket?.remoteAddress || 'unknown');
-    if (!checkOtpRateLimit(`ip:${ip}`) || !checkOtpRateLimit(`id:${parsed.value}`)) {
+    const ip = getClientIp(request);
+    // Strict limit per phone/email identifier; generous limit per IP so concurrent users behind shared NAT/proxy aren't blocked
+    if (!checkOtpRateLimit(`id:${parsed.value}`, 12) || !checkOtpRateLimit(`ip:${ip}`, 150)) {
       return sendJson(response, 429, {
         error: 'تعداد درخواست‌های کد تایید بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.',
       });
@@ -3333,6 +3398,7 @@ export async function handleCustomerApi(request, response, pathname) {
         const existingOrder = store.orders.find((o) => {
           if (o.customerAccountId !== account.id) return false;
           if (o.paymentMethod !== 'support_callback') return false;
+          if (o.status !== 'awaiting_support') return false;
           const age = nowMs - Date.parse(o.createdAt || '');
           if (!Number.isFinite(age) || age > dedupeWindowMs) return false;
           return Array.isArray(o.items) && o.items.length === 1 && o.items[0].planId === targetItem.planId;
@@ -3354,24 +3420,25 @@ export async function handleCustomerApi(request, response, pathname) {
         }
       }
 
-      const orderNum = 5001 + store.orders.length;
-      const orderId = `ORD-${orderNum}`;
+      const orderId = nextSequentialId(store.orders, 'ORD', 5001);
       const subscriptionIds = [];
       let firstRequestId = '';
 
       for (const item of summary.items) {
         const ccPlanId = toControlCenterPlanId(item.planId);
-        const subId = `SUB-${205 + store.subscriptions.length}`;
+        const reqId = nextSequentialId(store.requests, 'REQ', 1042);
+        const subId = nextSequentialId(store.subscriptions, 'SUB', 205);
         const startLabel = new Intl.DateTimeFormat('fa-IR').format(new Date(nowMs));
         const endDate = new Date(nowMs + item.quantity * 30 * 24 * 3600 * 1000);
         const endLabel = new Intl.DateTimeFormat('fa-IR').format(endDate);
 
         store.subscriptions.unshift({
           id: subId,
+          requestId: reqId,
           customerId: customer.id,
           centerName: customer.centerName,
           planId: ccPlanId,
-          status: 'pending',
+          status: 'awaiting_payment',
           paymentStatus: 'pending_verification',
           startDateLabel: startLabel,
           expirationDateLabel: endLabel,
@@ -3383,8 +3450,6 @@ export async function handleCustomerApi(request, response, pathname) {
         });
         subscriptionIds.push(subId);
 
-        const nextReqNum = 1042 + store.requests.length;
-        const reqId = `REQ-${nextReqNum}`;
         if (!firstRequestId) firstRequestId = reqId;
         store.requests.unshift({
           id: reqId,
@@ -3477,12 +3542,6 @@ export async function handleUnifiedLoginApi(request, response) {
     response.setHeader('Allow', 'POST');
     return sendJson(response, 405, { error: 'روش درخواست مجاز نیست.' });
   }
-  if (!checkAuthRateLimit(request)) {
-    return sendJson(response, 429, {
-      error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.',
-    });
-  }
-
   const body = await readJsonBody(request);
   const rawIdentifier = String(body.username ?? body.identifier ?? '').trim();
   const password = String(body.password ?? body.passcode ?? '').trim();
@@ -3492,6 +3551,12 @@ export async function handleUnifiedLoginApi(request, response) {
   if (!rawIdentifier || !password) {
     return sendJson(response, 400, {
       error: 'نام کاربری (یا موبایل / ایمیل) و رمز عبور را وارد کنید.',
+    });
+  }
+  const rateKey = normalizeUsername(rawIdentifier) || normalizePhone(rawIdentifier) || rawIdentifier.toLowerCase();
+  if (!checkAuthRateLimit(request, rateKey)) {
+    return sendJson(response, 429, {
+      error: 'تعداد تلاش‌های ورود بیش از حد مجاز است. چند دقیقه دیگر تلاش کنید.',
     });
   }
 
@@ -3634,9 +3699,7 @@ export async function handleUnifiedLoginApi(request, response) {
     if (tenant && tenant.passwordHash && tenant.passwordSalt) {
       const { hash } = hashPasscode(password, tenant.passwordSalt);
       if (safeEqualStrings(hash, tenant.passwordHash)) {
-        const sub = (store.subscriptions || []).find(
-          (s) => s.id === tenant.subscriptionId || s.customerId === tenant.customerId
-        );
+        const sub = findSubscriptionForTenant(store, tenant);
         if (!isTenantSubscriptionActive(sub?.status || tenant.status || 'active')) {
           return sendJson(response, 403, { error: 'اشتراک این پنل اختصاصی غیرفعال یا معلق شده است.' });
         }
