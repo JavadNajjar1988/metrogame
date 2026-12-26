@@ -102,13 +102,38 @@
     return data;
   }
 
+  async function canAccessInterCenterNetwork() {
+    let activeTenant = window.__MG_ACTIVE_TENANT__;
+    if (activeTenant === undefined) {
+      try {
+        const res = await fetch('/api/tenant/me', { credentials: 'same-origin', cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          activeTenant = data?.authenticated ? data.tenant : null;
+        } else {
+          activeTenant = null;
+        }
+      } catch {
+        activeTenant = null;
+      }
+    }
+    if (!activeTenant) return true;
+    const list = Array.isArray(activeTenant.entitlements) ? activeTenant.entitlements : [];
+    return list.includes('interCenterNetwork');
+  }
+
   async function fetchFreshData() {
     const ts = Date.now();
+    const allowNetwork = await canAccessInterCenterNetwork();
     const [trnRes, teamsRes, chalRes, directRes, custRes] = await Promise.all([
       fetch(`tournaments.json?_=${ts}`, { cache: 'no-store' }),
       fetch(`tournament_teams.json?_=${ts}`, { cache: 'no-store' }).catch(() => null),
-      fetch(`tournament_challenges.json?_=${ts}`, { cache: 'no-store' }).catch(() => null),
-      fetch(`tournament_direct_challenges.json?_=${ts}`, { cache: 'no-store' }).catch(() => null),
+      allowNetwork
+        ? fetch(`tournament_challenges.json?_=${ts}`, { cache: 'no-store' }).catch(() => null)
+        : Promise.resolve(null),
+      allowNetwork
+        ? fetch(`tournament_direct_challenges.json?_=${ts}`, { cache: 'no-store' }).catch(() => null)
+        : Promise.resolve(null),
       fetch(`customer_data.json?_=${ts}`, { cache: 'no-store' }).catch(() => null),
     ]);
 
@@ -122,13 +147,17 @@
       const tList = await teamsRes.json();
       state.teams = Array.isArray(tList) ? tList : [];
     }
-    if (chalRes && chalRes.ok) {
+    if (allowNetwork && chalRes && chalRes.ok) {
       const cList = await chalRes.json();
       state.challenges = Array.isArray(cList) ? cList : [];
+    } else if (!allowNetwork) {
+      state.challenges = [];
     }
-    if (directRes && directRes.ok) {
+    if (allowNetwork && directRes && directRes.ok) {
       const dList = await directRes.json();
       state.directChallenges = Array.isArray(dList) ? dList : [];
+    } else if (!allowNetwork) {
+      state.directChallenges = [];
     }
     if (custRes && custRes.ok) {
       const custObj = await custRes.json();

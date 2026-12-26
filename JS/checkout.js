@@ -29,6 +29,7 @@ const dom = {
   supportMetaRow: document.getElementById('supportMetaRow'),
   supportRequestId: document.getElementById('supportRequestId'),
   supportOrderId: document.getElementById('supportOrderId'),
+  supportStayHint: document.getElementById('supportStayHint'),
   enterPanelWrap: document.getElementById('enterPanelWrap'),
   enterPanelBtn: document.getElementById('enterPanelBtn'),
   error: document.getElementById('checkoutError'),
@@ -164,6 +165,7 @@ function handlePanelActivated(customer) {
   const activePlanLabel = customer.tenantPlanLabel || selectedPlan?.title || 'انتخابی';
   dom.supportTitle.textContent = 'پنل اختصاصی شما فعال شد!';
   dom.supportSub.textContent = `${activePlanLabel} با موفقیت برای گیم‌نت شما فعال شد. در حال انتقال خودکار به پنل مدیریت...`;
+  if (dom.supportStayHint) dom.supportStayHint.hidden = true;
   if (dom.enterPanelWrap) dom.enterPanelWrap.hidden = false;
   if (dom.enterPanelBtn) dom.enterPanelBtn.href = customer.panelEnterUrl || '/api/customer/enter-panel';
   if (selectedPlan) {
@@ -197,6 +199,32 @@ async function init() {
     applyTheme(cur === 'light' ? 'dark' : 'light');
   });
   dom.retryBtn?.addEventListener('click', submitDirectPurchaseRequest);
+  document.querySelectorAll('[data-copy-target]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.getAttribute('data-copy-target');
+      const val = targetId ? document.getElementById(targetId)?.textContent?.trim() : '';
+      if (!val || val === '—') return;
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      const prev = btn.textContent;
+      btn.textContent = 'کپی شد';
+      btn.classList.add('is-copied');
+      setTimeout(() => {
+        btn.textContent = prev || 'کپی';
+        btn.classList.remove('is-copied');
+      }, 1800);
+    });
+  });
 
   const session = await fetchCustomerSession();
   if (!session?.authenticated || !session.customer) {

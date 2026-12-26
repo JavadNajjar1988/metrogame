@@ -16,7 +16,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-5">
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261225-1">
 </head>
 <body class="gdac-body">
   <header class="gdac-topbar">
@@ -72,9 +72,18 @@
             درخواست خرید شما ثبت شد و همکاران فروش و پشتیبانی مترو گیم از طریق روش ارتباطی انتخاب‌شده در پروفایل شما، برای هماهنگی پرداخت و فعال‌سازی پنل تماس می‌گیرند.
           </p>
           <div class="gdac-support-meta" id="supportMetaRow" hidden>
-            <span>شماره پیگیری: <strong id="supportRequestId">—</strong></span>
-            <span>شماره سفارش: <strong id="supportOrderId">—</strong></span>
+            <span class="gdac-meta-chip">
+              شماره پیگیری: <strong id="supportRequestId" dir="ltr">—</strong>
+              <button type="button" class="gdac-copy-btn" data-copy-target="supportRequestId" aria-label="کپی شماره پیگیری">کپی</button>
+            </span>
+            <span class="gdac-meta-chip">
+              شماره سفارش: <strong id="supportOrderId" dir="ltr">—</strong>
+              <button type="button" class="gdac-copy-btn" data-copy-target="supportOrderId" aria-label="کپی شماره سفارش">کپی</button>
+            </span>
           </div>
+          <p class="gdac-stay-hint" id="supportStayHint">
+            این صفحه را باز نگه دارید تا به‌محض فعال‌سازی توسط پشتیبانی، به‌صورت خودکار وارد پنل شوید.
+          </p>
           <p class="gdac-error" id="checkoutError" role="alert" style="margin-top:4px;"></p>
           <div id="enterPanelWrap" hidden style="margin-top:8px;">
             <a href="/api/customer/enter-panel" id="enterPanelBtn" class="gdac-btn gdac-btn-primary gdac-btn-sm">ورود به پنل گیم‌نت</a>
@@ -136,6 +145,6 @@
     </div>
   </main>
 
-  <script type="module" src="JS/checkout.js?v=20261222-6"></script>
+  <script type="module" src="JS/checkout.js?v=20261225-1"></script>
 </body>
 </html>

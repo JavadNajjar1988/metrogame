@@ -16,7 +16,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261222-4">
+  <link rel="stylesheet" href="assets/css/auth-commerce.css?v=20261225-1">
 </head>
 <body class="gdac-body">
   <header class="gdac-topbar">
@@ -111,7 +111,7 @@
             ثبت‌نام
           </button>
           <button type="button" id="openOtpLoginBtn" class="gdac-btn gdac-btn-ghost gdac-btn-sm" style="justify-self:center;">
-            ورود سریع با کد یکبار مصرف (OTP)
+            ورود سریع با کد یکبار مصرف
           </button>
         </div>
       </section>
@@ -141,7 +141,7 @@
           </div>
           <div class="gdac-step" data-step-indicator="2">
             <span class="gdac-step-num">۲</span>
-            <span>تایید کد OTP</span>
+            <span>تایید کد</span>
           </div>
           <div class="gdac-step" data-step-indicator="3">
             <span class="gdac-step-num">۳</span>
@@ -158,7 +158,7 @@
               id="custIdentifier"
               name="identifier"
               class="gdac-input is-ltr"
-              placeholder="09123456789 یا you@gmail.com"
+              placeholder="09123456789 / you@gmail.com"
               autocomplete="username"
               required
             >
@@ -273,7 +273,7 @@
             <div class="gdac-field is-full">
               <label for="profPassword">رمز عبور برای ورودهای بعدی (اختیاری · حداقل ۶ کاراکتر)</label>
               <input type="password" id="profPassword" class="gdac-input is-ltr" placeholder="••••••••" autocomplete="new-password">
-              <span class="gdac-hint">با تعیین رمز عبور می‌توانید دفعات بعد مستقیماً از فرم «ورود» وارد شوید.</span>
+              <span class="gdac-hint">اختیاری است؛ حتی بدون تعیین رمز عبور هم می‌توانید با کد یکبار مصرف وارد شوید.</span>
             </div>
             <div class="gdac-field is-full">
               <label>روش ترجیحی ارتباط *</label>
@@ -291,14 +291,16 @@
           </button>
         </form>
 
-        <div class="gdac-divider"><span>قبلاً حساب ساخته‌اید؟</span></div>
-        <button type="button" id="backToLoginBtn" class="gdac-btn gdac-btn-secondary gdac-btn-block">
-          بازگشت به ورود
-        </button>
+        <div id="registerFooterLogin">
+          <div class="gdac-divider"><span>قبلاً حساب ساخته‌اید؟</span></div>
+          <button type="button" id="backToLoginBtn" class="gdac-btn gdac-btn-secondary gdac-btn-block">
+            بازگشت به ورود
+          </button>
+        </div>
       </section>
     </div>
   </main>
 
-  <script type="module" src="JS/tenant-login.js?v=20261222-4"></script>
+  <script type="module" src="JS/tenant-login.js?v=20261225-1"></script>
 </body>
 </html>

@@ -677,7 +677,7 @@ export function renderModernOverview(payload) {
   const floor = renderStationFloorCard(payload);
   setElText(
     'ovKpiStationsRatio',
-    `${toPersianDigits(metrics.occupiedStations || 0)} / ${toPersianDigits(metrics.stationCapacity || 12)}`
+    `${toPersianDigits(metrics.occupiedStations || 0)} از ${toPersianDigits(metrics.stationCapacity || 12)}`
   );
   setElText('ovKpiOccupancyPct', `${toPersianDigits(metrics.occupancyPercent || 0)}٪ اشغال`);
   setElText(

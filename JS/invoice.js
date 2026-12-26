@@ -145,6 +145,9 @@ function computeTotals() {
     ? Math.max(0, base.gameTotal - Math.min(base.gameTotal, discounted.discountAmount))
     : base.gameTotal;
 
+  // Match the exact rounded payable total shown on the receipt so reports never drift from cash collected
+  const settledGameTotal = Math.max(0, discounted.payable - base.buffetTotal);
+
   return {
     ...base,
     discountPercent: discounted.discountPercent,
@@ -152,6 +155,7 @@ function computeTotals() {
     payable: discounted.payable,
     roundingDiff: discounted.roundingDiff,
     netGameTotal,
+    settledGameTotal,
     loyaltyApplied: canApplyReward && discounted.discountAmount > 0,
   };
 }
@@ -520,7 +524,10 @@ function renderInvoicePageDom() {
   if (summaryGameStatus) {
     if (invoiceState.gameItems.length > 0) {
       const firstConsole = getConsoleTitle(invoiceState.gameItems[0].consoleType);
-      summaryGameStatus.textContent = `${toFaNum(invoiceState.gameItems.length)} سشن (${firstConsole})`;
+      const countText = `${toFaNum(invoiceState.gameItems.length)} سشن`;
+      summaryGameStatus.textContent = firstConsole.includes('(')
+        ? `${countText} — ${firstConsole}`
+        : `${countText} (${firstConsole})`;
     } else {
       summaryGameStatus.textContent = 'بدون کارکرد بازی';
     }
@@ -1363,7 +1370,7 @@ function bindInvoiceInteractions() {
           }
 
           const params = new URLSearchParams();
-          params.set('gameTotal', String(totals.netGameTotal));
+          params.set('gameTotal', String(totals.settledGameTotal));
           params.set('consoleType', primaryConsole);
           params.set('paydate', paydate);
           appendBuffetPayloadToForm(params, buffetPayment);
@@ -1477,7 +1484,7 @@ function bindInvoiceInteractions() {
         await commitCustomerLoyaltyUpdate(validation.customerId, totals);
 
         const payParams = new URLSearchParams();
-        payParams.set('gameTotal', String(totals.netGameTotal));
+        payParams.set('gameTotal', String(totals.settledGameTotal));
         payParams.set('consoleType', primaryConsole);
         payParams.set('paydate', paydate);
         appendBuffetPayloadToForm(payParams, buffetPayment);
@@ -1558,7 +1565,7 @@ function bindInvoiceInteractions() {
         }
 
         const debtParams = new URLSearchParams();
-        debtParams.set('gameTotal', String(totals.netGameTotal));
+        debtParams.set('gameTotal', String(totals.settledGameTotal));
         debtParams.set('consoleType', primaryConsole);
         debtParams.set('totalBuffetPrice', String(totals.buffetTotal));
         debtParams.set('paydate', paydate);

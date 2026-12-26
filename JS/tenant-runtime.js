@@ -936,22 +936,38 @@ function applyTenantPlanGating(tenant) {
       '[data-trn-tab="direct"]',
       '[data-trn-tab="leaderboard"]',
     ];
-    for (const sel of lockedTabs) {
-      document.querySelectorAll(sel).forEach((btn) => {
-        lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
-      });
-    }
-
     const lockedActions = [
       '#trnHeroDirectChallengeBtn',
       '#trnHeroPublishChallengeBtn',
       '[data-trn-action="open-direct-challenge"]',
       '[data-trn-action="open-challenge"]',
+      '[data-trn-jump-tab="challenges"]',
+      '[data-trn-jump-tab="direct"]',
+      '[data-trn-jump-tab="leaderboard"]',
     ];
-    for (const sel of lockedActions) {
-      document.querySelectorAll(sel).forEach((btn) => {
-        lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
+    const lockInterCenterControls = () => {
+      for (const sel of lockedTabs) {
+        document.querySelectorAll(sel).forEach((btn) => {
+          if (!btn.classList.contains('is-plan-locked')) {
+            lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
+          }
+        });
+      }
+      for (const sel of lockedActions) {
+        document.querySelectorAll(sel).forEach((btn) => {
+          if (!btn.classList.contains('is-plan-locked')) {
+            lockInteractiveElement(btn, 'interCenterNetwork', netLabel, tenant);
+          }
+        });
+      }
+    };
+    lockInterCenterControls();
+    if (!window.__mgTrnLockObserver) {
+      const obs = new MutationObserver(() => {
+        lockInterCenterControls();
       });
+      obs.observe(document.body, { childList: true, subtree: true });
+      window.__mgTrnLockObserver = obs;
     }
 
     // Lock inter-center option inside tournament creation scope selector and default to internal
@@ -970,6 +986,22 @@ function applyTenantPlanGating(tenant) {
   }
 }
 
+function syncTenantSessionCache(activeSlug) {
+  const nextSlug = String(activeSlug || '__demo__');
+  try {
+    const prevSlug = sessionStorage.getItem('mg_active_tenant_slug');
+    if (prevSlug !== nextSlug) {
+      sessionStorage.removeItem('mg_sidebar_badges');
+      sessionStorage.removeItem('mg_bundle_v1');
+      sessionStorage.setItem('mg_active_tenant_slug', nextSlug);
+      window.__mgBundlePromise = null;
+      window.__mgJsonPromises = {};
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function initTenantWorkspaceRuntime() {
   const page = getCurrentPageFilename();
   if (page === 'login.html') return null;
@@ -977,6 +1009,7 @@ export async function initTenantWorkspaceRuntime() {
   try {
     const res = await fetch('/api/tenant/me', { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok) {
+      syncTenantSessionCache('__demo__');
       mountDemoSupportButton();
       return null;
     }
@@ -986,9 +1019,11 @@ export async function initTenantWorkspaceRuntime() {
       return null;
     }
     if (!data?.authenticated || !data?.tenant) {
+      syncTenantSessionCache('__demo__');
       mountDemoSupportButton();
       return null;
     }
+    syncTenantSessionCache(data.tenant.slug);
     window.__MG_ACTIVE_TENANT__ = data.tenant;
     supportState.tenant = data.tenant;
     applyTenantBranding(data.tenant);

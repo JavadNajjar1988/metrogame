@@ -8,7 +8,7 @@ import {
   interpolateCountUp,
 } from './dashboard-metrics.mjs?v=20261109-3';
 import { renderModernOverview } from './overview-ui.js?v=20261207-6';
-import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=20261222-6';
+import { initTenantWorkspaceRuntime } from './tenant-runtime.js?v=20261226-2';
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -1417,14 +1417,12 @@ async function loadAndRenderKPIs(options = {}) {
   if (forceFresh) {
     getSharedBundle(true);
   }
-  const cachedBadges = forceFresh ? null : restoreCachedBadges();
   const hasFullKpiWidgets = Boolean(
     document.getElementById('ovKpiTotalRevenue') || document.getElementById('kpiActiveTables')
   );
 
   try {
     if (!hasFullKpiWidgets) {
-      if (cachedBadges && !forceFresh) return;
       const [dataRes, reservationsRes, debtPayRes, customerDataRes] = await Promise.all([
         fetchSharedJson('./data.json', { consoles: [] }),
         fetchSharedJson('./reservations.json', []),
@@ -1725,7 +1723,7 @@ function createInfoBangButton(getTipTextFn) {
   btn.type = 'button';
   btn.className = 'mg-info-bang';
   btn.setAttribute('aria-label', 'مشاهده توضیحات راهنما');
-  btn.innerHTML = `<span class="mg-info-bang-mark" aria-hidden="true">!</span>`;
+  btn.innerHTML = `<span class="mg-info-bang-mark" aria-hidden="true">i</span>`;
   btn._getTipText = getTipTextFn;
   return btn;
 }
@@ -3364,9 +3362,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initButtonMicroInteractions();
   initScrollAndEntranceAnimations();
   initExclamationTooltips();
-  initTenantWorkspaceRuntime();
   animateHeadingWords('mgTopbarTitle');
-  loadAndRenderKPIs();
+  Promise.resolve(initTenantWorkspaceRuntime()).finally(() => {
+    loadAndRenderKPIs({ forceFresh: true });
+  });
 
   window.addEventListener('mg:tables-updated', () => {
     loadAndRenderKPIs({ forceFresh: true });

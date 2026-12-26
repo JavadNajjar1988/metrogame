@@ -2731,14 +2731,13 @@ input[disabled] {
 .mg-income-legend-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: 5px;
+  padding: 7px 12px;
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.65);
   border: 1px solid rgba(148, 163, 184, 0.16);
   cursor: pointer;
   transition: all 0.2s ease;
-  white-space: nowrap;
 }
 
 .mg-income-legend-row.is-zero {
@@ -2757,9 +2756,9 @@ input[disabled] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   font-size: 11.5px;
-  white-space: nowrap;
 }
 
 .mg-income-legend-name {
@@ -5368,18 +5367,20 @@ input[type="number"]:focus {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: auto !important;
-  height: auto !important;
-  min-width: 12px !important;
-  padding: 0 3px !important;
-  margin: 0 2px !important;
-  border-radius: 0 !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  padding: 0 !important;
+  margin: 0 3px !important;
+  border-radius: 999px !important;
   background: transparent !important;
-  border: none !important;
+  border: 1px solid rgba(148, 163, 184, 0.32) !important;
   box-shadow: none !important;
-  color: #71717A !important;
-  font-size: 13.5px !important;
-  font-weight: 800 !important;
+  color: #94A3B8 !important;
+  font-family: Georgia, "Times New Roman", serif !important;
+  font-style: italic !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
   line-height: 1 !important;
   cursor: pointer !important;
   flex-shrink: 0 !important;
@@ -5387,8 +5388,10 @@ input[type="number"]:focus {
   -webkit-user-select: none !important;
   -webkit-touch-callout: none !important;
   touch-action: manipulation !important;
+  opacity: 0.72 !important;
   transition:
     color 0.16s ease,
+    border-color 0.16s ease,
     transform 0.16s ease,
     opacity 0.16s ease !important;
 }
@@ -5403,17 +5406,18 @@ input[type="number"]:focus {
 
 .mg-info-bang-mark {
   display: inline-block;
-  transform: none;
+  transform: translateY(-0.5px);
   pointer-events: none;
 }
 
 .mg-info-bang:hover,
 .mg-info-bang:focus-visible,
 .mg-info-bang.is-active {
-  background: transparent !important;
-  border: none !important;
-  color: #E4E4E7 !important;
-  transform: scale(1.12) !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  border-color: rgba(226, 232, 240, 0.55) !important;
+  color: #F4F4F5 !important;
+  opacity: 1 !important;
+  transform: scale(1.08) !important;
   box-shadow: none !important;
   outline: none !important;
 }
@@ -7629,7 +7633,7 @@ div:nth-of-type(2) > div:nth-of-type(1) > main:nth-of-type(1) > div#mgDynamicVie
   position: relative !important;
   isolation: isolate !important;
   display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 12px !important;
   width: 100% !important;
 }
@@ -18520,6 +18524,63 @@ button.mg-btn-primary.is-plan-locked .mg-plan-lock-badge {
     border-left: none;
     border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
     max-height: 190px;
+  }
+}
+
+@media (max-width: 680px) {
+  .mg-topbar {
+    padding-left: 16px !important;
+    padding-right: 14px !important;
+  }
+  .mg-topbar-left,
+  header.mg-topbar > div:nth-of-type(2) {
+    gap: 8px !important;
+    padding-left: 4px !important;
+  }
+  div:nth-of-type(2) > div:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button#mgNotifBtn:nth-of-type(1) > .mg-notif-count,
+  #mgNotifCount,
+  .mg-notif-count {
+    top: -3px !important;
+    left: -1px !important;
+    min-width: 17px !important;
+    height: 17px !important;
+    padding: 0 4px !important;
+    font-size: 9.5px !important;
+  }
+}
+
+html[data-theme="light"] .mg-info-bang {
+  border-color: rgba(71, 85, 105, 0.34) !important;
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .mg-info-bang:hover,
+html[data-theme="light"] .mg-info-bang:focus-visible,
+html[data-theme="light"] .mg-info-bang.is-active {
+  background: rgba(71, 85, 105, 0.1) !important;
+  border-color: rgba(15, 23, 42, 0.5) !important;
+  color: #0F172A !important;
+}
+
+@media (max-width: 900px) {
+  .mg-console-tariff-form .mg-device-radio-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .mg-console-tariff-form .mg-device-radio-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.mg-console-tariff-form .mg-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 680px) {
+  .mg-console-tariff-form .mg-form-grid {
+    grid-template-columns: 1fr !important;
   }
 }
 

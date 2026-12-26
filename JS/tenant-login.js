@@ -78,6 +78,7 @@ const dom = {
   registerTitle: document.getElementById('registerCardTitle'),
   registerSub: document.getElementById('registerCardSub'),
   backToLoginBtn: document.getElementById('backToLoginBtn'),
+  registerFooterLogin: document.getElementById('registerFooterLogin'),
   stepEls: Array.from(document.querySelectorAll('[data-step-indicator]')),
 
   otpRequestForm: document.getElementById('otpRequestForm'),
@@ -154,6 +155,7 @@ function setCustomerStep(stepNumber) {
   dom.otpRequestForm.hidden = stepNumber !== 1;
   dom.otpVerifyForm.hidden = stepNumber !== 2;
   dom.profileForm.hidden = stepNumber !== 3;
+  if (dom.registerFooterLogin) dom.registerFooterLogin.hidden = stepNumber === 3;
   dom.stepEls.forEach((el) => {
     const n = Number(el.dataset.stepIndicator);
     el.classList.toggle('is-active', n === stepNumber);
@@ -239,7 +241,17 @@ async function requestOtp(rawIdentifier) {
     state.method = data.method || parsed.method;
     state.devOtp = data.devOtp || '';
 
-    dom.otpSentNotice.textContent = `کد تایید ۶ رقمی برای ${data.maskedIdentifier} آماده شد. ${data.method === 'email' ? '(روش: ایمیل)' : '(روش: پیامک)'}`;
+    if (dom.otpSentNotice) {
+      dom.otpSentNotice.textContent = '';
+      const prefix = document.createTextNode('کد تایید ۶ رقمی برای ');
+      const bdi = document.createElement('bdi');
+      bdi.dir = 'ltr';
+      bdi.textContent = String(data.maskedIdentifier || '');
+      const suffix = document.createTextNode(
+        ` آماده شد. ${data.method === 'email' ? '(روش: ایمیل)' : '(روش: پیامک)'}`
+      );
+      dom.otpSentNotice.append(prefix, bdi, suffix);
+    }
     if (data.devMode && data.devOtp) {
       dom.devOtpCode.textContent = data.devOtp;
       dom.devOtpBox.hidden = false;

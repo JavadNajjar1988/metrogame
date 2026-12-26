@@ -2966,16 +2966,17 @@ function openProvisionedPanelModal(provisioned) {
   const password = provisioned.initialPassword || '';
   const shareText = [
     `پنل اختصاصی «${t.centerName}» فعال شد (${t.planLabel}):`,
-    `نشانی ورود: ${fullUrl}`,
-    `نام کاربری: ${t.username}`,
-    password ? `رمز عبور اولیه: ${password}` : '',
+    'می‌توانید مستقیم با همان شماره موبایل یا ایمیل ثبت‌نام‌شده و کد یکبار مصرف وارد شوید.',
+    `نشانی مستقیم پنل: ${fullUrl}`,
+    `نام کاربری ورود مستقیم (اختیاری): ${t.username}`,
+    password ? `رمز عبور ورود مستقیم (اختیاری): ${password}` : '',
   ]
     .filter(Boolean)
     .join('\n');
 
   openModal(
     provisioned.passwordReset ? 'رمز عبور جدید پنل اختصاصی تولید شد' : 'پنل اختصاصی گیم‌نت با موفقیت ساخته شد',
-    'اطلاعات زیر را برای مدیر گیم‌نت ارسال کنید. رمز عبور به دلایل امنیتی فقط همین یک‌بار نمایش داده می‌شود.',
+    'خریدار می‌تواند بلافاصله با موبایل/ایمیل خودش (یا از صفحه پرداخت باز) بدون نیاز به رمز دوم وارد شود. اطلاعات زیر برای ورود مستقیم اختیاری است.',
     `
       <div class="cc-provision-card">
         <div class="cc-customer-brand-row" style="margin-bottom:12px;">
@@ -3000,7 +3001,7 @@ function openProvisionedPanelModal(provisioned) {
 
         <div class="cc-cred-row">
           <div>
-            <span class="cc-cell-sub">نام کاربری مدیر</span>
+            <span class="cc-cell-sub">نام کاربری ورود مستقیم (اختیاری)</span>
             <strong class="cc-mono cc-ltr" id="ccProvUser">${esc(t.username)}</strong>
           </div>
           <button type="button" class="cc-btn cc-btn-xs" data-copy-text="${esc(t.username)}">کپی</button>
@@ -3011,7 +3012,7 @@ function openProvisionedPanelModal(provisioned) {
             ? `
               <div class="cc-cred-row is-secret">
                 <div>
-                  <span class="cc-cell-sub">رمز عبور اختصاصی (فقط یک‌بار قابل مشاهده)</span>
+                  <span class="cc-cell-sub">رمز عبور ورود مستقیم — اختیاری (فقط یک‌بار قابل مشاهده)</span>
                   <strong class="cc-mono cc-ltr" id="ccProvPass">${esc(password)}</strong>
                 </div>
                 <button type="button" class="cc-btn cc-btn-xs cc-btn-primary" data-copy-text="${esc(password)}">کپی رمز</button>
